@@ -4,18 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { filterExercises, useExercises } from "@/lib/exercises";
 import { capitalize, muscles, trackingTypeLabels } from "@/lib/labels";
 
 const SHOWN = 100;
 
 type TrackingType = keyof typeof trackingTypeLabels;
-
-function useExercises() {
-  return useQuery({
-    queryKey: ["exercises"],
-    queryFn: async () => (await ok(api.exercises.$get())).json(),
-  });
-}
 
 export default function ExercisesPage() {
   const exercises = useExercises();
@@ -24,14 +18,10 @@ export default function ExercisesPage() {
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string>();
 
-  const matches = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-    return (exercises.data ?? []).filter((e) => {
-      if (muscle && e.primaryMuscle !== muscle) return false;
-      const name = e.name.toLowerCase();
-      return words.every((w) => name.includes(w));
-    });
-  }, [exercises.data, search, muscle]);
+  const matches = useMemo(
+    () => filterExercises(exercises.data ?? [], search, muscle),
+    [exercises.data, search, muscle],
+  );
 
   return (
     <div className="flex flex-col gap-4">

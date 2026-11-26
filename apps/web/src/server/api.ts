@@ -4,6 +4,7 @@ import { db } from "./db";
 import { requireUser } from "./routes/_auth";
 import { exerciseRoutes } from "./routes/exercises";
 import { profileRoutes } from "./routes/profile";
+import { routineRoutes } from "./routes/routines";
 
 /**
  * The public HTTP API. Everything the web UI does goes through here, so
@@ -23,6 +24,7 @@ export const api = new Hono()
     return c.json({ id, name, email }, 200);
   })
   .route("/profile", profileRoutes)
-  .route("/exercises", exerciseRoutes);
+  .route("/exercises", exerciseRoutes)
+  .route("/routines", routineRoutes);
 
 export type Api = typeof api;

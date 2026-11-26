@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
 const tabs = [
+  { href: "/routines", label: "Routines" },
   { href: "/exercises", label: "Exercises" },
   { href: "/settings", label: "Settings" },
 ] as const;

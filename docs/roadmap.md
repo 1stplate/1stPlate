@@ -6,8 +6,8 @@ Each phase ends with something usable every day.
 
 - Live at https://1stplate.fly.dev (see [operations.md](operations.md)).
 - Working: accounts, settings (units, time zone), exercise library with
-  custom exercises.
-- **Next up:** routines, then the live workout logger (phase 2 below).
+  custom exercises, routines.
+- **Next up:** the live workout logger (phase 2 below).
 
 ## Open items outside the phases
 
@@ -38,8 +38,9 @@ Decide or do these when convenient; none blocks phase 2.
 
 - [x] Exercise library, seeded from an open dataset, plus custom exercises
 - [ ] Edit custom exercises (API exists, no screen yet)
-- [ ] Routines: API and screens to create, edit, reorder and delete routines,
+- [x] Routines: API and screens to create, edit, reorder and delete routines,
       their exercises (with superset groups and rest times) and target sets
+      (target RPE is in the API but has no input yet)
 - [ ] Live workout: start empty or from a routine (copying its exercises and
       sets), log sets, rest timer, previous performance beside each set,
       finish or discard
