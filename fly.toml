@@ -1,10 +1,11 @@
-# Deploy your own instance:
-#   fly launch --copy-config --no-deploy      (pick an app name and region)
-#   fly postgres create / fly mpg create      (then attach; sets DATABASE_URL)
-#   fly secrets set BETTER_AUTH_SECRET=$(openssl rand -base64 32) BETTER_AUTH_URL=https://<app>.fly.dev
-#   fly deploy
+# Deploy your own instance (replace the app name and region with yours):
+#   fly apps create <app>
+#   fly postgres create -n <app>-db -r <region>
+#   fly postgres attach <app>-db -a <app>          (sets DATABASE_URL)
+#   fly secrets set -a <app> BETTER_AUTH_SECRET=$(openssl rand -base64 32) BETTER_AUTH_URL=https://<app>.fly.dev
+#   fly deploy -a <app>
 app = "1stplate"
-primary_region = "syd"
+primary_region = "lax"
 
 [http_service]
   internal_port = 3000
