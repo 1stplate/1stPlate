@@ -33,6 +33,8 @@ export const exercise = pgTable(
     ownerId: text().references(() => user.id, { onDelete: "cascade" }),
     name: text().notNull(),
     trackingType: trackingType().notNull().default("weight_reps"),
+    /** "strength", "stretching", "cardio", ... Free text; used for filtering. */
+    category: text(),
     primaryMuscle: text(),
     secondaryMuscles: text().array().notNull().default([]),
     equipment: text(),

@@ -4,8 +4,8 @@ import * as schema from "./schema/index.ts";
 
 export * as schema from "./schema/index.ts";
 
-export function createDb(url: string) {
-  const client = postgres(url);
+export function createDb(url: string, options: { max?: number } = {}) {
+  const client = postgres(url, options);
   return drizzle({ client, schema, casing: "snake_case" });
 }
 

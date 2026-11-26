@@ -2,17 +2,20 @@
 
 Each phase ends with something usable every day.
 
-## 1. Foundation (in progress)
+## 1. Foundation
 
 - [x] Monorepo, Postgres schema, migrations on boot
 - [x] Email and password accounts
 - [x] API skeleton (`/api/v1`), Docker image, Fly config
-- [ ] Sign-up and sign-in screens, app shell, profile settings (units, time zone)
-- [ ] CI: lint, typecheck, build
+- [x] Sign-up and sign-in screens, app shell, profile settings (units, time zone)
+- [x] CI: lint, typecheck, build
+- [ ] Automated tests (API and end-to-end)
+- [ ] Password reset and email verification (needs outbound email)
 
-## 2. Training
+## 2. Training (in progress)
 
-- [ ] Exercise library, seeded from an open dataset, plus custom exercises
+- [x] Exercise library, seeded from an open dataset, plus custom exercises
+- [ ] Edit custom exercises (API exists, no screen yet)
 - [ ] Routines: build and reorder
 - [ ] Live workout: log sets, rest timer, previous performance beside each set
 - [ ] History, per-exercise progress, personal records

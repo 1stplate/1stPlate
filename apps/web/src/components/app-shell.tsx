@@ -1,0 +1,46 @@
+"use client";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { type ReactNode, useState } from "react";
+
+const tabs = [
+  { href: "/exercises", label: "Exercises" },
+  { href: "/settings", label: "Settings" },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const [queryClient] = useState(() => new QueryClient());
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-background dark:border-zinc-800">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-6 px-4 py-3">
+          <span className="font-semibold tracking-tight">1stplate</span>
+          <nav className="flex gap-1 text-sm">
+            {tabs.map((tab) => {
+              const active = pathname.startsWith(tab.href);
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
+                  className={`rounded-lg px-3 py-1.5 font-medium ${
+                    active
+                      ? "bg-zinc-100 dark:bg-zinc-800"
+                      : "text-zinc-600 hover:text-foreground dark:text-zinc-400"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
+    </QueryClientProvider>
+  );
+}

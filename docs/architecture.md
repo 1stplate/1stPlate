@@ -26,6 +26,10 @@ when the mobile app starts), not before.
 
 ## Rules
 
+- **Thin server rendering.** Signed-in screens are client components that
+  talk to the API through the typed client in `apps/web/src/lib/api.ts`. The
+  server renders the shell and checks the session; it does not query data for
+  pages. This keeps the web app and the future mobile app on the same path.
 - **API first.** The web UI reads and writes through `/api/v1`. No feature is
   UI-only. This is the extension mechanism: integrations, scripts, the mobile
   app and paid add-ons are all API clients. There is no plugin system.
@@ -42,6 +46,9 @@ when the mobile app starts), not before.
 - **Provenance on external data.** Rows from open datasets or device sync
   record `source` and `source_id`, which keeps licences separable and makes
   re-imports idempotent.
+- **Built-in data ships in the repo.** The exercise library
+  (`packages/db/seed`, from the public-domain free-exercise-db) loads on boot;
+  existing rows are never overwritten.
 - **Migrations run on boot,** under a Postgres advisory lock. Self-hosters
   upgrade by pulling a new image. `SKIP_MIGRATIONS=1` opts out.
 
@@ -55,5 +62,3 @@ when the mobile app starts), not before.
 - **Food data** (phase 3): USDA FoodData Central (public domain) and Open Food
   Facts (ODbL, share-alike). Needs a spike on search quality and on how to
   ship or fetch the dataset for self-hosters.
-- **Exercise seed data:** free-exercise-db (public domain) is the leading
-  candidate.
