@@ -1,0 +1,13 @@
+# 1stplate
+
+Open-source (AGPL) fitness tracker: training, nutrition, wellbeing. Read
+`docs/architecture.md` before making structural changes; its Rules section is
+binding. `docs/roadmap.md` says what is next.
+
+- pnpm workspace. `apps/web` is Next.js, `packages/db` is Drizzle.
+- Next.js here is newer than most training data. Follow `apps/web/AGENTS.md`:
+  check `apps/web/node_modules/next/dist/docs/` before writing Next code.
+- Schema change: edit `packages/db/src/schema`, run `pnpm db:generate`, commit
+  the migration. Never edit an applied migration.
+- Verify with `pnpm lint && pnpm typecheck && pnpm build`.
+- Local Postgres: `pnpm db:up`. Env lives in the repo-root `.env`.

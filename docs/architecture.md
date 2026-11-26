@@ -1,0 +1,59 @@
+# Architecture
+
+## Decisions
+
+| Decision | Choice | Why |
+|---|---|---|
+| Licence | AGPL-3.0-only | Self-hosting needs open source; AGPL keeps hosted forks open |
+| Shape | One app container + Postgres | Simplest possible self-host; no vendor-specific services |
+| Hosting (ours) | Fly.io | Runs the same image self-hosters use |
+| Language | TypeScript everywhere | One language across web, API and the future mobile app |
+| Web | Next.js (App Router), standalone output | UI and API in one deployable |
+| API | Hono, mounted at `/api/v1` | Small, typed, portable off Next.js if ever needed |
+| Auth | Better Auth, in-app | No external auth service; has Expo and API-key support for later |
+| Database | Postgres via Drizzle | Plain SQL migrations committed to the repo |
+| Mobile (later) | Expo / React Native | Needed for HealthKit and Health Connect; shares the API client |
+
+## Layout
+
+```
+apps/web        Next.js: UI, auth routes (/api/auth), public API (/api/v1)
+packages/db     Schema, migrations, client
+```
+
+Add packages when a second consumer appears (for example `packages/api-client`
+when the mobile app starts), not before.
+
+## Rules
+
+- **API first.** The web UI reads and writes through `/api/v1`. No feature is
+  UI-only. This is the extension mechanism: integrations, scripts, the mobile
+  app and paid add-ons are all API clients. There is no plugin system.
+- **SI units in storage.** Kilograms, metres, seconds, kilocalories. Unit
+  preference is display-only (`profile.unit_system`).
+- **UTC in storage.** The user's time zone (`profile.timezone`) decides which
+  calendar day a record belongs to.
+- **Derived values are computed, not stored.** Personal records, volume,
+  estimated 1RM, trend weight, energy expenditure.
+- **Sync-ready rows.** Every user-data table has a UUID primary key that the
+  client may generate, plus `updated_at` and soft-delete `deleted_at`. Workout
+  logging has to work with no signal, so the mobile app will write locally and
+  sync; these columns are what that needs.
+- **Provenance on external data.** Rows from open datasets or device sync
+  record `source` and `source_id`, which keeps licences separable and makes
+  re-imports idempotent.
+- **Migrations run on boot,** under a Postgres advisory lock. Self-hosters
+  upgrade by pulling a new image. `SKIP_MIGRATIONS=1` opts out.
+
+## Open questions
+
+- **Sync protocol** for offline writes: simple last-write-wins over
+  `updated_at`, or a sync engine. Decide when the mobile app starts; the web
+  app can be online-only until then.
+- **API description.** Generate OpenAPI from the Hono routes once there are
+  real endpoints, and add personal access tokens at the same time.
+- **Food data** (phase 3): USDA FoodData Central (public domain) and Open Food
+  Facts (ODbL, share-alike). Needs a spike on search quality and on how to
+  ship or fetch the dataset for self-hosters.
+- **Exercise seed data:** free-exercise-db (public domain) is the leading
+  candidate.

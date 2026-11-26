@@ -1,0 +1,16 @@
+{
+  "name": "1stplate",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@10.18.3",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "pnpm --filter @1stplate/web dev",
+    "build": "pnpm --filter @1stplate/web build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:up": "docker compose up -d db",
+    "db:generate": "pnpm --filter @1stplate/db generate",
+    "db:migrate": "pnpm --filter @1stplate/db migrate"
+  }
+}
