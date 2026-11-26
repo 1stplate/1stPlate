@@ -1,0 +1,744 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { InferRequestType } from "hono/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ExercisePicker } from "@/components/exercise-picker";
+import { Button, ErrorText, Input, Select } from "@/components/ui";
+import { api, ok } from "@/lib/api";
+import { setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
+import {
+  distanceUnit,
+  formatDistance,
+  formatDuration,
+  formatWeight,
+  parseDuration,
+  toKg,
+  toMetres,
+  type UnitSystem,
+  weightUnit,
+} from "@/lib/units";
+import { currentWorkoutKey, useNow, type WorkoutDetail } from "@/lib/workouts";
+
+type Body = InferRequestType<(typeof api.workouts)[":id"]["$put"]>["json"];
+type SetType = keyof typeof setTypeLabels;
+type TrackingType = keyof typeof trackingTypeLabels;
+type Previous = WorkoutDetail["previous"];
+type Field = "weight" | "reps" | "duration" | "distance";
+
+/** Form state: number fields stay as typed text; they convert on each save. */
+type DraftSet = {
+  id: string;
+  setType: SetType;
+  weight: string;
+  reps: string;
+  duration: string;
+  distance: string;
+  /** No input for this yet; carried through so saving does not drop it. */
+  rpe: number | null;
+  completedAt: string | null;
+};
+
+type DraftExercise = {
+  id: string;
+  exerciseId: string;
+  name: string;
+  trackingType: TrackingType;
+  supersetGroup: number | null;
+  restSeconds: number | null;
+  notes: string | null;
+  sets: DraftSet[];
+};
+
+type Draft = { name: string; notes: string | null; exercises: DraftExercise[] };
+
+/** Rest when the exercise has no rest time of its own. */
+const DEFAULT_REST = 90;
+const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+const SET_TYPE_ORDER: SetType[] = ["working", "warmup", "drop", "failure"];
+
+const FIELDS: Record<TrackingType, Field[]> = {
+  weight_reps: ["weight", "reps"],
+  bodyweight_reps: ["reps"],
+  duration: ["duration"],
+  distance_duration: ["distance", "duration"],
+};
+
+/** The fields a set needs before it can be ticked done. */
+const REQUIRED: Record<TrackingType, Field[]> = {
+  weight_reps: ["reps"],
+  bodyweight_reps: ["reps"],
+  duration: ["duration"],
+  distance_duration: ["distance", "duration"],
+};
+
+const emptySet = (): DraftSet => ({
+  id: crypto.randomUUID(),
+  setType: "working",
+  weight: "",
+  reps: "",
+  duration: "",
+  distance: "",
+  rpe: null,
+  completedAt: null,
+});
+
+type Values = {
+  weightKg: number | null;
+  reps: number | null;
+  durationS: number | null;
+  distanceM: number | null;
+};
+
+const fieldText = (v: Values, unit: UnitSystem): Record<Field, string> => ({
+  weight: v.weightKg === null ? "" : formatWeight(v.weightKg, unit),
+  reps: v.reps === null ? "" : String(v.reps),
+  duration: v.durationS === null ? "" : formatDuration(v.durationS),
+  distance: v.distanceM === null ? "" : formatDistance(v.distanceM, unit),
+});
+
+/** Parse one field; null when empty, undefined when it does not parse. */
+function parseField(field: Field, text: string, unit: UnitSystem): number | null | undefined {
+  const t = text.trim();
+  if (!t) return null;
+  if (field === "duration") return parseDuration(t);
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 0) return undefined;
+  if (field === "reps") return Number.isInteger(n) && n <= 1000 ? n : undefined;
+  if (field === "weight") return n <= 99_999 ? toKg(n, unit) : undefined;
+  return n <= 9999 ? toMetres(n, unit) : undefined;
+}
+
+function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
+  return {
+    name: w.name,
+    notes: w.notes,
+    exercises: w.exercises.map((e) => ({
+      id: e.id,
+      exerciseId: e.exerciseId,
+      name: e.exercise.name,
+      trackingType: e.exercise.trackingType,
+      supersetGroup: e.supersetGroup,
+      restSeconds: e.restSeconds,
+      notes: e.notes,
+      sets: e.sets.map((s) => ({
+        id: s.id,
+        setType: s.setType,
+        ...fieldText(s, unit),
+        rpe: s.rpe,
+        completedAt: s.completedAt,
+      })),
+    })),
+  };
+}
+
+/** Request body from the form. Fields that do not parse are sent empty. */
+function toBody(d: Draft, unit: UnitSystem): Body {
+  const value = (f: Field, s: DraftSet) => parseField(f, s[f], unit) ?? null;
+  return {
+    name: d.name.trim() || "Workout",
+    notes: d.notes,
+    exercises: d.exercises.map((e) => ({
+      id: e.id,
+      exerciseId: e.exerciseId,
+      supersetGroup: e.supersetGroup,
+      restSeconds: e.restSeconds,
+      notes: e.notes,
+      sets: e.sets.map((s) => ({
+        id: s.id,
+        setType: s.setType,
+        weightKg: value("weight", s),
+        reps: value("reps", s),
+        durationS: value("duration", s),
+        distanceM: value("distance", s),
+        rpe: s.rpe,
+        completedAt: s.completedAt,
+      })),
+    })),
+  };
+}
+
+type SaveStatus = "saved" | "saving" | "error";
+
+/**
+ * Saves the latest body a moment after it changes, one request at a time,
+ * retrying on failure. `flush` saves right away and resolves once the server
+ * has everything.
+ */
+function useAutosave(send: (body: Body) => Promise<void>) {
+  const [status, setStatus] = useState<SaveStatus>("saved");
+  const latest = useRef<Body | null>(null);
+  const sent = useRef<string>("");
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const retry = useRef<() => void>(undefined);
+
+  const flush = useCallback((): Promise<void> => {
+    clearTimeout(timer.current);
+    const run = queue.current.then(async () => {
+      const body = latest.current;
+      const json = JSON.stringify(body);
+      if (!body || json === sent.current) return;
+      setStatus("saving");
+      try {
+        await send(body);
+        sent.current = json;
+        setStatus(JSON.stringify(latest.current) === json ? "saved" : "saving");
+      } catch (err) {
+        setStatus("error");
+        timer.current = setTimeout(() => retry.current?.(), 5000);
+        throw err;
+      }
+    });
+    queue.current = run.catch(() => {});
+    return run;
+  }, [send]);
+
+  useEffect(() => {
+    retry.current = () => void flush().catch(() => {});
+  }, [flush]);
+
+  const schedule = useCallback(
+    (body: Body, initial = false) => {
+      latest.current = body;
+      if (initial) {
+        sent.current = JSON.stringify(body);
+        return;
+      }
+      setStatus((s) => (s === "error" ? s : "saving"));
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => void flush().catch(() => {}), 700);
+    },
+    [flush],
+  );
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return { status, schedule, flush };
+}
+
+/** Rest countdown, kept in localStorage so a reload does not lose it. */
+function useRestTimer(workoutId: string) {
+  const key = `1stplate.rest.${workoutId}`;
+  const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      return saved && saved.endsAt > Date.now() ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  const update = useCallback(
+    (next: { endsAt: number; total: number } | null) => {
+      setRest(next);
+      try {
+        if (next) localStorage.setItem(key, JSON.stringify(next));
+        else localStorage.removeItem(key);
+      } catch {
+        // Storage is a convenience; the timer still runs without it.
+      }
+    },
+    [key],
+  );
+  const start = useCallback(
+    (seconds: number) => update({ endsAt: Date.now() + seconds * 1000, total: seconds }),
+    [update],
+  );
+  const adjust = useCallback(
+    (by: number) => {
+      if (!rest) return;
+      // Adding time after the countdown ran out starts it again from now.
+      const endsAt = Math.max(rest.endsAt, Date.now()) + by * 1000;
+      update({ endsAt, total: Math.max(1, Math.ceil((endsAt - Date.now()) / 1000), rest.total) });
+    },
+    [rest, update],
+  );
+  const stop = useCallback(() => update(null), [update]);
+  return { rest, start, adjust, stop };
+}
+
+export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit: UnitSystem }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState(() => toDraft(workout, unit));
+  const [previous, setPrevious] = useState<Previous>(workout.previous);
+  const [picking, setPicking] = useState(workout.exercises.length === 0);
+  const [invalid, setInvalid] = useState<Set<string>>(new Set());
+  const [ending, setEnding] = useState<"finish" | "discard" | null>(null);
+  const timer = useRestTimer(workout.id);
+
+  const send = useCallback(
+    async (body: Body) => {
+      const saved = await (
+        await ok(api.workouts[":id"].$put({ param: { id: workout.id }, json: body }))
+      ).json();
+      // The draft stays as typed; only what the server adds is taken from the reply.
+      setPrevious(saved.previous);
+      queryClient.setQueryData(currentWorkoutKey, saved);
+    },
+    [workout.id, queryClient],
+  );
+  const autosave = useAutosave(send);
+  const { schedule } = autosave;
+
+  const first = useRef(true);
+  useEffect(() => {
+    schedule(toBody(draft, unit), first.current);
+    first.current = false;
+  }, [draft, unit, schedule]);
+
+  useEffect(() => {
+    if (autosave.status === "saved") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [autosave.status]);
+
+  const update = (change: (d: Draft) => Draft) => setDraft(change);
+  const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
+    update((d) => ({ ...d, exercises: d.exercises.map((e) => (e.id === id ? change(e) : e)) }));
+
+  function toggleDone(index: number, set: DraftSet) {
+    const e = draft.exercises[index];
+    if (set.completedAt) {
+      updateExercise(e.id, (x) => ({
+        ...x,
+        sets: x.sets.map((s) => (s.id === set.id ? { ...s, completedAt: null } : s)),
+      }));
+      return;
+    }
+    // Empty fields take last time's value for the same set, as shown beside it.
+    const n = e.sets.findIndex((s) => s.id === set.id);
+    const before = previous[e.exerciseId]?.sets[n];
+    const filled = { ...set };
+    if (before) {
+      const text = fieldText(before, unit);
+      for (const f of FIELDS[e.trackingType]) if (!filled[f].trim()) filled[f] = text[f];
+    }
+    const bad = FIELDS[e.trackingType].filter((f) => parseField(f, filled[f], unit) === undefined);
+    const missing = REQUIRED[e.trackingType].filter((f) => !filled[f].trim());
+    const problems = [...bad, ...(e.trackingType === "distance_duration" && missing.length < 2 ? [] : missing)];
+    if (problems.length > 0) {
+      setInvalid(new Set(problems.map((f) => `${set.id}:${f}`)));
+      return;
+    }
+    setInvalid(new Set());
+    updateExercise(e.id, (x) => ({
+      ...x,
+      sets: x.sets.map((s) => (s.id === set.id ? { ...filled, completedAt: new Date().toISOString() } : s)),
+    }));
+    // In a superset, rest comes after the last exercise of the round.
+    const next = draft.exercises[index + 1];
+    const midSuperset = e.supersetGroup !== null && next?.supersetGroup === e.supersetGroup;
+    if (!midSuperset) timer.start(e.restSeconds ?? DEFAULT_REST);
+  }
+
+  const finish = useMutation({
+    mutationFn: async () => {
+      await autosave.flush();
+      return (
+        await ok(api.workouts[":id"].finish.$post({ param: { id: workout.id }, json: {} }))
+      ).json();
+    },
+    onSuccess: () => {
+      timer.stop();
+      queryClient.setQueryData(currentWorkoutKey, null);
+      void queryClient.invalidateQueries({ queryKey: ["workouts"] });
+    },
+  });
+
+  const discard = useMutation({
+    mutationFn: () => ok(api.workouts[":id"].$delete({ param: { id: workout.id } })),
+    onSuccess: () => {
+      timer.stop();
+      queryClient.setQueryData(currentWorkoutKey, null);
+    },
+  });
+
+  const allSets = draft.exercises.flatMap((e) => e.sets);
+  const done = allSets.filter((s) => s.completedAt).length;
+  const undone = allSets.length - done;
+
+  return (
+    <div className="flex flex-col gap-4 pb-24">
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-3">
+          <Input
+            aria-label="Workout name"
+            value={draft.name}
+            maxLength={120}
+            onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
+            className="border-transparent px-0 text-2xl font-semibold tracking-tight focus:border-transparent dark:border-transparent dark:bg-transparent"
+          />
+          <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
+            Finish
+          </Button>
+        </div>
+        <div className="flex items-center gap-3 text-sm text-zinc-500">
+          <Elapsed since={workout.startedAt} />
+          <span>
+            {done} of {allSets.length} sets done
+          </span>
+          <SaveIndicator status={autosave.status} />
+        </div>
+      </div>
+
+      {ending && (
+        <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+          {ending === "finish" ? (
+            <>
+              <p className="text-sm">
+                {done === 0
+                  ? "No sets are ticked yet, so nothing would be saved. Discard the workout instead?"
+                  : undone > 0
+                    ? `Finish the workout? ${undone} ${undone === 1 ? "set that is" : "sets that are"} not ticked will be dropped.`
+                    : "Finish the workout?"}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {done > 0 && (
+                  <Button type="button" disabled={finish.isPending} onClick={() => finish.mutate()}>
+                    {finish.isPending ? "Finishing…" : "Finish workout"}
+                  </Button>
+                )}
+                {done === 0 && (
+                  <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
+                    Discard workout
+                  </Button>
+                )}
+                <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
+                  Keep going
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm">Discard this workout? Everything logged in it will be deleted.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
+                  {discard.isPending ? "Discarding…" : "Yes, discard"}
+                </Button>
+                <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
+                  Keep going
+                </Button>
+              </div>
+            </>
+          )}
+          <ErrorText>
+            {(finish.isError && "Could not finish the workout. Check your connection and try again.") ||
+              (discard.isError && "Could not discard the workout. Try again.")}
+          </ErrorText>
+        </div>
+      )}
+
+      <ol className="flex flex-col gap-3">
+        {draft.exercises.map((e, i) => (
+          <li key={e.id}>
+            <ExerciseCard
+              exercise={e}
+              unit={unit}
+              previous={previous[e.exerciseId]?.sets ?? []}
+              inSuperset={
+                e.supersetGroup !== null &&
+                (draft.exercises[i - 1]?.supersetGroup === e.supersetGroup ||
+                  draft.exercises[i + 1]?.supersetGroup === e.supersetGroup)
+              }
+              invalid={invalid}
+              onChange={(change) => updateExercise(e.id, change)}
+              onToggle={(s) => toggleDone(i, s)}
+              onRemove={() => update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }))}
+            />
+          </li>
+        ))}
+      </ol>
+
+      {picking ? (
+        <ExercisePicker
+          onPick={(x) =>
+            update((d) => ({
+              ...d,
+              exercises: [
+                ...d.exercises,
+                {
+                  id: crypto.randomUUID(),
+                  exerciseId: x.id,
+                  name: x.name,
+                  trackingType: x.trackingType,
+                  supersetGroup: null,
+                  restSeconds: null,
+                  notes: null,
+                  sets: [emptySet()],
+                },
+              ],
+            }))
+          }
+          onDone={() => setPicking(false)}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => setPicking(true)}>
+            Add exercises
+          </Button>
+          <Button type="button" variant="danger" onClick={() => setEnding("discard")}>
+            Discard workout
+          </Button>
+        </div>
+      )}
+
+      {timer.rest && <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />}
+    </div>
+  );
+}
+
+function Elapsed({ since }: { since: string }) {
+  const now = useNow();
+  const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
+  return <span className="tabular-nums">{formatDuration(seconds)}</span>;
+}
+
+function SaveIndicator({ status }: { status: SaveStatus }) {
+  if (status === "error") {
+    return <span className="text-red-600 dark:text-red-400">Not saved, retrying…</span>;
+  }
+  return <span>{status === "saving" ? "Saving…" : "Saved"}</span>;
+}
+
+const small =
+  "rounded-md px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800";
+
+type PreviousSet = Previous[string]["sets"][number];
+
+function ExerciseCard({
+  exercise: e,
+  unit,
+  previous,
+  inSuperset,
+  invalid,
+  onChange,
+  onToggle,
+  onRemove,
+}: {
+  exercise: DraftExercise;
+  unit: UnitSystem;
+  previous: PreviousSet[];
+  inSuperset: boolean;
+  invalid: Set<string>;
+  onChange: (change: (e: DraftExercise) => DraftExercise) => void;
+  onToggle: (s: DraftSet) => void;
+  onRemove: () => void;
+}) {
+  const setSet = (id: string, patch: Partial<DraftSet>) =>
+    onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+
+  const labels: Record<Field, string> = {
+    weight: weightUnit(unit),
+    reps: "Reps",
+    duration: "Time",
+    distance: distanceUnit(unit),
+  };
+  const fields = FIELDS[e.trackingType];
+
+  const describe = (p: PreviousSet) => {
+    const t = fieldText(p, unit);
+    switch (e.trackingType) {
+      case "weight_reps":
+        return t.weight ? `${t.weight} ${labels.weight} × ${t.reps || "–"}` : `${t.reps || "–"} reps`;
+      case "bodyweight_reps":
+        return `${t.reps || "–"} reps`;
+      case "duration":
+        return t.duration || "–";
+      case "distance_duration":
+        return [t.distance && `${t.distance} ${labels.distance}`, t.duration].filter(Boolean).join(" in ") || "–";
+    }
+  };
+
+  const restOptions =
+    e.restSeconds !== null && !REST_OPTIONS.includes(e.restSeconds)
+      ? [...REST_OPTIONS, e.restSeconds].sort((a, b) => a - b)
+      : REST_OPTIONS;
+
+  let working = 0;
+
+  return (
+    <div
+      className={`flex flex-col gap-3 rounded-xl border p-4 ${
+        inSuperset
+          ? "border-l-4 border-zinc-200 border-l-sky-500 dark:border-zinc-800 dark:border-l-sky-400"
+          : "border-zinc-200 dark:border-zinc-800"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h3 className="font-medium">{e.name}</h3>
+          {inSuperset && <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Superset</p>}
+        </div>
+        <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
+          Remove
+        </button>
+      </div>
+
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-zinc-500">
+          <tr>
+            <th className="w-9 pb-1 font-medium">Set</th>
+            <th className="pb-1 font-medium">Previous</th>
+            {fields.map((f) => (
+              <th key={f} className="w-20 pb-1 font-medium">
+                {labels[f]}
+              </th>
+            ))}
+            <th className="w-10 pb-1 text-center font-medium">Done</th>
+            <th className="w-7" />
+          </tr>
+        </thead>
+        <tbody>
+          {e.sets.map((s, n) => {
+            const mark = setTypeMarks[s.setType] ?? String(++working);
+            const before = previous[n];
+            const placeholder = before ? fieldText(before, unit) : undefined;
+            const doneRow = !!s.completedAt;
+            return (
+              <tr key={s.id} className={doneRow ? "bg-emerald-50 dark:bg-emerald-950/40" : ""}>
+                <td className="py-1 pl-1">
+                  <button
+                    type="button"
+                    className="w-7 rounded-md py-1 font-medium tabular-nums hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    title={`${setTypeLabels[s.setType]}. Tap to change.`}
+                    aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type`}
+                    onClick={() =>
+                      setSet(s.id, {
+                        setType: SET_TYPE_ORDER[(SET_TYPE_ORDER.indexOf(s.setType) + 1) % SET_TYPE_ORDER.length],
+                      })
+                    }
+                  >
+                    {mark}
+                  </button>
+                </td>
+                <td className="py-1 pr-2 text-zinc-500">{before ? describe(before) : "–"}</td>
+                {fields.map((f) => {
+                  const bad = invalid.has(`${s.id}:${f}`) || parseField(f, s[f], unit) === undefined;
+                  return (
+                    <td key={f} className="py-1 pr-2">
+                      <Input
+                        aria-label={`Set ${n + 1} ${labels[f]}`}
+                        aria-invalid={bad || undefined}
+                        inputMode={f === "reps" ? "numeric" : f === "duration" ? "text" : "decimal"}
+                        placeholder={placeholder?.[f] || "–"}
+                        value={s[f]}
+                        className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-red-500 dark:border-red-400" : ""}`}
+                        onChange={(ev) => setSet(s.id, { [f]: ev.target.value })}
+                      />
+                    </td>
+                  );
+                })}
+                <td className="py-1 text-center">
+                  <button
+                    type="button"
+                    aria-pressed={doneRow}
+                    aria-label={`Set ${n + 1} done`}
+                    onClick={() => onToggle(s)}
+                    className={`h-8 w-8 rounded-md border text-base font-semibold ${
+                      doneRow
+                        ? "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500"
+                        : "border-zinc-300 text-zinc-400 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    ✓
+                  </button>
+                </td>
+                <td className="py-1 text-right">
+                  <button
+                    type="button"
+                    className={small}
+                    aria-label={`Remove set ${n + 1}`}
+                    onClick={() => onChange((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <button
+          type="button"
+          className="font-medium text-zinc-700 hover:underline dark:text-zinc-300"
+          onClick={() =>
+            onChange((x) => {
+              const prev = x.sets.at(-1);
+              // A new set copies the last one's values, not whether it was done.
+              const next = prev ? { ...prev, id: crypto.randomUUID(), completedAt: null } : emptySet();
+              return { ...x, sets: [...x.sets, next] };
+            })
+          }
+        >
+          + Add set
+        </button>
+        <label className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+          Rest
+          <Select
+            className="w-auto px-2 py-1 text-sm"
+            value={e.restSeconds ?? ""}
+            onChange={(ev) =>
+              onChange((x) => ({ ...x, restSeconds: ev.target.value ? Number(ev.target.value) : null }))
+            }
+          >
+            <option value="">Default ({formatDuration(DEFAULT_REST)})</option>
+            {restOptions.map((s) => (
+              <option key={s} value={s}>
+                {formatDuration(s)}
+              </option>
+            ))}
+          </Select>
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function RestBar({
+  rest,
+  onAdjust,
+  onStop,
+}: {
+  rest: { endsAt: number; total: number };
+  onAdjust: (by: number) => void;
+  onStop: () => void;
+}) {
+  const now = useNow(250);
+  const left = Math.max(0, Math.ceil((rest.endsAt - now) / 1000));
+  const over = left === 0;
+
+  useEffect(() => {
+    if (!over) return;
+    navigator.vibrate?.([200, 100, 200]);
+    const t = setTimeout(onStop, 4000);
+    return () => clearTimeout(t);
+  }, [over, onStop]);
+
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-background dark:border-zinc-800">
+      <div
+        className="h-1 bg-sky-500 transition-[width] duration-200 dark:bg-sky-400"
+        style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}
+      />
+      <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-3">
+        <span className="text-sm text-zinc-500">{over ? "Rest over" : "Rest"}</span>
+        <span className="text-2xl font-semibold tabular-nums" role="timer" aria-live="off">
+          {formatDuration(left)}
+        </span>
+        <span className="ml-auto flex gap-2">
+          <Button type="button" variant="secondary" onClick={() => onAdjust(-15)} disabled={over}>
+            −15s
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => onAdjust(15)}>
+            +15s
+          </Button>
+          <Button type="button" onClick={onStop}>
+            {over ? "Close" : "Skip"}
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}

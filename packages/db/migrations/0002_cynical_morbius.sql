@@ -1,0 +1,2 @@
+ALTER TABLE "workout_exercise" ADD COLUMN "rest_seconds" integer;--> statement-breakpoint
+CREATE UNIQUE INDEX "workout_one_in_progress" ON "workout" USING btree ("user_id") WHERE "workout"."ended_at" is null and "workout"."deleted_at" is null;

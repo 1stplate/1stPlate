@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -103,7 +104,7 @@ export const routineSet = pgTable(
   (t) => [index().on(t.routineExerciseId)],
 );
 
-/** A performed session. `endedAt` null = in progress. */
+/** A performed session. `endedAt` null = in progress; a user has at most one. */
 export const workout = pgTable(
   "workout",
   {
@@ -118,7 +119,12 @@ export const workout = pgTable(
     endedAt: timestamp({ withTimezone: true }),
     ...syncColumns,
   },
-  (t) => [index().on(t.userId, t.startedAt)],
+  (t) => [
+    index().on(t.userId, t.startedAt),
+    uniqueIndex("workout_one_in_progress")
+      .on(t.userId)
+      .where(sql`${t.endedAt} is null and ${t.deletedAt} is null`),
+  ],
 );
 
 export const workoutExercise = pgTable(
@@ -133,6 +139,8 @@ export const workoutExercise = pgTable(
       .references(() => exercise.id),
     position: integer().notNull(),
     supersetGroup: integer(),
+    /** Copied from the routine; drives the rest timer. */
+    restSeconds: integer(),
     notes: text(),
     ...syncColumns,
   },

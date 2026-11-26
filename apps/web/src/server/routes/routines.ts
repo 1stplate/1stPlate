@@ -1,24 +1,13 @@
 import { schema } from "@1stplate/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, inArray, isNull, max, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, notInArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
+import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
 const { exercise, routine, routineExercise, routineSet } = schema;
-
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** Thrown inside a transaction to abort it and answer with an error status. */
-class ApiError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409,
-    readonly code: string,
-  ) {
-    super(code);
-  }
-}
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -65,12 +54,6 @@ const idParam = z.object({ id: z.uuid() });
 const ownedBy = (userId: string, id: string) =>
   and(eq(routine.id, id), eq(routine.userId, userId), isNull(routine.deletedAt));
 
-/** `excluded.<column>` for each key, so an upsert takes the incoming values. */
-const excluded = (keys: string[]) =>
-  Object.fromEntries(
-    keys.map((k) => [k, sql.raw(`excluded.${k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`)]),
-  );
-
 /**
  * Replace a routine's exercises and sets with `exercises`. Rows keep their ids:
  * known ids are updated (and revived if soft-deleted), new ids are inserted,
@@ -98,21 +81,7 @@ async function writeContent(
     throw new ApiError(400, "duplicate_id");
   }
 
-  // Referenced exercises must be built-in or the user's own. A deleted custom
-  // exercise stays usable so routines that already contain it still save.
-  const referenced = [...new Set(rows.map((r) => r.exerciseId))];
-  if (referenced.length > 0) {
-    const found = await tx
-      .select({ id: exercise.id })
-      .from(exercise)
-      .where(
-        and(
-          inArray(exercise.id, referenced),
-          or(isNull(exercise.ownerId), eq(exercise.ownerId, userId)),
-        ),
-      );
-    if (found.length !== referenced.length) throw new ApiError(400, "unknown_exercise");
-  }
+  await checkExercises(tx, userId, rows.map((r) => r.exerciseId));
 
   const now = new Date();
   const revive = { updatedAt: now, deletedAt: null };

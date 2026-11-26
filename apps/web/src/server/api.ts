@@ -5,6 +5,7 @@ import { requireUser } from "./routes/_auth";
 import { exerciseRoutes } from "./routes/exercises";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
+import { workoutRoutes } from "./routes/workouts";
 
 /**
  * The public HTTP API. Everything the web UI does goes through here, so
@@ -25,6 +26,7 @@ export const api = new Hono()
   })
   .route("/profile", profileRoutes)
   .route("/exercises", exerciseRoutes)
-  .route("/routines", routineRoutes);
+  .route("/routines", routineRoutes)
+  .route("/workouts", workoutRoutes);
 
 export type Api = typeof api;

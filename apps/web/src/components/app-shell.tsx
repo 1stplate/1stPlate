@@ -4,8 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
+import { formatDuration } from "@/lib/units";
+import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
 const tabs = [
+  { href: "/workout", label: "Workout" },
   { href: "/routines", label: "Routines" },
   { href: "/exercises", label: "Exercises" },
   { href: "/settings", label: "Settings" },
@@ -41,7 +44,28 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </div>
       </header>
+      {!pathname.startsWith("/workout") && <ResumeBanner />}
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
     </QueryClientProvider>
+  );
+}
+
+/** A way back to the workout in progress from anywhere else in the app. */
+function ResumeBanner() {
+  const current = useCurrentWorkout();
+  const now = useNow();
+  if (!current.data) return null;
+  const seconds = Math.max(0, Math.floor((now - Date.parse(current.data.startedAt)) / 1000));
+  return (
+    <Link
+      href="/workout"
+      className="block bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600"
+    >
+      <span className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 text-sm">
+        <span className="font-medium">{current.data.name}</span>
+        <span className="tabular-nums opacity-80">{formatDuration(seconds)}</span>
+        <span className="ml-auto font-medium">Resume →</span>
+      </span>
+    </Link>
   );
 }

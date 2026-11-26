@@ -1,12 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { ExercisePicker } from "@/components/exercise-picker";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { filterExercises, useExercises } from "@/lib/exercises";
+import { useUnitSystem } from "@/lib/profile";
 import { capitalize, setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
 import {
   distanceUnit,
@@ -149,14 +150,6 @@ function detach(list: DraftExercise[], index: number) {
   return list
     .filter((_, i) => i !== index)
     .map((e, i) => (i === 0 || (i === index && !removed.linked) ? { ...e, linked: false } : e));
-}
-
-function useUnitSystem() {
-  const profile = useQuery({
-    queryKey: ["profile"],
-    queryFn: async () => (await ok(api.profile.$get())).json(),
-  });
-  return profile.data?.unitSystem;
 }
 
 /** Create a routine (no `routine`) or edit one. */
@@ -519,68 +512,6 @@ function ExerciseCard({
           </label>
         )}
       </div>
-    </div>
-  );
-}
-
-function ExercisePicker({
-  onPick,
-  onDone,
-}: {
-  onPick: (e: { id: string; name: string; trackingType: TrackingType }) => void;
-  onDone: () => void;
-}) {
-  const exercises = useExercises();
-  const [search, setSearch] = useState("");
-  const [added, setAdded] = useState(0);
-  const matches = useMemo(
-    () => filterExercises(exercises.data ?? [], search).slice(0, 30),
-    [exercises.data, search],
-  );
-
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-medium">Add exercises</h3>
-        <Button type="button" variant="secondary" onClick={onDone}>
-          Done{added > 0 && ` (${added} added)`}
-        </Button>
-      </div>
-      <Input
-        type="search"
-        placeholder="Search exercises"
-        aria-label="Search exercises"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-      {exercises.isPending && <p className="text-sm text-zinc-500">Loading exercises…</p>}
-      <ErrorText>{exercises.isError && "Could not load exercises."}</ErrorText>
-      {exercises.isSuccess && matches.length === 0 && (
-        <p className="text-sm text-zinc-500">No exercises match.</p>
-      )}
-      <ul className="max-h-80 divide-y divide-zinc-200 overflow-y-auto dark:divide-zinc-800">
-        {matches.map((x) => (
-          <li key={x.id}>
-            <button
-              type="button"
-              className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900"
-              onClick={() => {
-                onPick(x);
-                setAdded((n) => n + 1);
-              }}
-            >
-              <span>
-                <span className="text-sm font-medium">{x.name}</span>
-                <span className="block text-xs text-zinc-500">
-                  {[x.primaryMuscle, x.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
-                    trackingTypeLabels[x.trackingType]}
-                </span>
-              </span>
-              <span className="text-sm text-zinc-500">Add</span>
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

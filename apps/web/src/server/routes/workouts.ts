@@ -1,0 +1,558 @@
+import { schema } from "@1stplate/db";
+import { zValidator } from "@hono/zod-validator";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { db } from "../db";
+import { type AuthEnv, requireUser } from "./_auth";
+import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
+
+const { exercise, routine, routineExercise, routineSet, workout, workoutExercise, workoutSet } = schema;
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
+const amount = (max: number) => z.number().min(0).max(max).nullable().default(null);
+const instant = z.iso.datetime({ offset: true }).transform((s) => new Date(s));
+
+const setBody = z.object({
+  /** Clients may supply ids for every row so workouts can be logged offline. */
+  id: z.uuid().optional(),
+  setType: z.enum(workoutSet.setType.enumValues).default("working"),
+  weightKg: amount(9999),
+  reps: count(1000),
+  durationS: count(86_400),
+  distanceM: amount(1_000_000),
+  rpe: z.number().min(1).max(10).nullable().default(null),
+  /** When the set was done; null = planned but not done yet. */
+  completedAt: instant.nullable().default(null),
+});
+
+const exerciseBody = z.object({
+  id: z.uuid().optional(),
+  exerciseId: z.uuid(),
+  /** Consecutive exercises sharing a value are performed as a superset. */
+  supersetGroup: count(1000),
+  restSeconds: count(3600),
+  notes: text(1000).nullable().default(null),
+  sets: z.array(setBody).max(50).default([]),
+});
+
+const contentBody = z.object({
+  name: text(120),
+  notes: text(2000).nullable().default(null),
+  startedAt: instant.optional(),
+  /** The full ordered list. Rows left out are deleted; array order sets position. */
+  exercises: z.array(exerciseBody).max(50).default([]),
+});
+
+const startBody = z.object({
+  id: z.uuid().optional(),
+  /** Copy this routine's exercises and target sets into the new workout. */
+  routineId: z.uuid().optional(),
+  /** Defaults to the routine's name, or "Workout". */
+  name: text(120).optional(),
+  startedAt: instant.optional(),
+});
+
+const finishBody = z.object({ endedAt: instant.optional() });
+const listQuery = z.object({
+  before: z.iso.datetime({ offset: true }).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+const idParam = z.object({ id: z.uuid() });
+
+const ownedBy = (userId: string, id: string) =>
+  and(eq(workout.id, id), eq(workout.userId, userId), isNull(workout.deletedAt));
+
+const inProgress = (userId: string) =>
+  and(eq(workout.userId, userId), isNull(workout.endedAt), isNull(workout.deletedAt));
+
+/**
+ * Replace a workout's exercises and sets with `exercises`, keeping row ids the
+ * same way routines do: known ids are updated (and revived if soft-deleted),
+ * new ids are inserted, live rows that are missing are soft-deleted.
+ */
+async function writeContent(
+  tx: Tx,
+  userId: string,
+  workoutId: string,
+  exercises: z.infer<typeof exerciseBody>[],
+) {
+  const rows = exercises.map((e) => ({ ...e, id: e.id ?? crypto.randomUUID() }));
+  const sets = rows.flatMap((e) =>
+    e.sets.map((s, position) => ({
+      ...s,
+      id: s.id ?? crypto.randomUUID(),
+      workoutExerciseId: e.id,
+      position,
+    })),
+  );
+  const exerciseIds = rows.map((r) => r.id);
+  const setIds = sets.map((s) => s.id);
+  if (new Set(exerciseIds).size !== exerciseIds.length || new Set(setIds).size !== setIds.length) {
+    throw new ApiError(400, "duplicate_id");
+  }
+  await checkExercises(tx, userId, rows.map((r) => r.exerciseId));
+
+  const now = new Date();
+  const revive = { updatedAt: now, deletedAt: null };
+  const inThisWorkout = tx
+    .select({ id: workoutExercise.id })
+    .from(workoutExercise)
+    .where(eq(workoutExercise.workoutId, workoutId));
+
+  if (rows.length > 0) {
+    // The conflict guard only lets an upsert touch rows already in this
+    // workout; an id that belongs to anything else returns no row.
+    const written = await tx
+      .insert(workoutExercise)
+      .values(
+        rows.map((r, position) => ({
+          id: r.id,
+          workoutId,
+          position,
+          exerciseId: r.exerciseId,
+          supersetGroup: r.supersetGroup,
+          restSeconds: r.restSeconds,
+          notes: r.notes,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: workoutExercise.id,
+        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "notes"]), ...revive },
+        setWhere: eq(workoutExercise.workoutId, workoutId),
+      })
+      .returning({ id: workoutExercise.id });
+    if (written.length !== rows.length) throw new ApiError(409, "id_conflict");
+  }
+
+  if (sets.length > 0) {
+    const written = await tx
+      .insert(workoutSet)
+      .values(sets)
+      .onConflictDoUpdate({
+        target: workoutSet.id,
+        set: {
+          ...excluded([
+            "workoutExerciseId",
+            "position",
+            "setType",
+            "weightKg",
+            "reps",
+            "durationS",
+            "distanceM",
+            "rpe",
+            "completedAt",
+          ]),
+          ...revive,
+        },
+        setWhere: inArray(workoutSet.workoutExerciseId, inThisWorkout),
+      })
+      .returning({ id: workoutSet.id });
+    if (written.length !== sets.length) throw new ApiError(409, "id_conflict");
+  }
+
+  await tx
+    .update(workoutSet)
+    .set({ deletedAt: now })
+    .where(
+      and(
+        isNull(workoutSet.deletedAt),
+        inArray(workoutSet.workoutExerciseId, inThisWorkout),
+        setIds.length > 0 ? notInArray(workoutSet.id, setIds) : undefined,
+      ),
+    );
+  await tx
+    .update(workoutExercise)
+    .set({ deletedAt: now })
+    .where(
+      and(
+        eq(workoutExercise.workoutId, workoutId),
+        isNull(workoutExercise.deletedAt),
+        exerciseIds.length > 0 ? notInArray(workoutExercise.id, exerciseIds) : undefined,
+      ),
+    );
+}
+
+/** A routine's exercises and target sets as workout content, targets filled in as values. */
+async function fromRoutine(tx: Tx, userId: string, routineId: string) {
+  const [head] = await tx
+    .select({ name: routine.name })
+    .from(routine)
+    .where(and(eq(routine.id, routineId), eq(routine.userId, userId), isNull(routine.deletedAt)));
+  if (!head) throw new ApiError(404, "routine_not_found");
+
+  const exercises = await tx
+    .select({
+      id: routineExercise.id,
+      exerciseId: routineExercise.exerciseId,
+      supersetGroup: routineExercise.supersetGroup,
+      restSeconds: routineExercise.restSeconds,
+      notes: routineExercise.notes,
+    })
+    .from(routineExercise)
+    .where(and(eq(routineExercise.routineId, routineId), isNull(routineExercise.deletedAt)))
+    .orderBy(asc(routineExercise.position));
+  const sets =
+    exercises.length === 0
+      ? []
+      : await tx
+          .select()
+          .from(routineSet)
+          .where(
+            and(
+              inArray(routineSet.routineExerciseId, exercises.map((e) => e.id)),
+              isNull(routineSet.deletedAt),
+            ),
+          )
+          .orderBy(asc(routineSet.position));
+
+  return {
+    name: head.name,
+    exercises: exercises.map(({ id, ...e }) => ({
+      ...e,
+      sets: sets
+        .filter((s) => s.routineExerciseId === id)
+        .map((s) => ({
+          setType: s.setType,
+          weightKg: s.targetWeightKg,
+          // A range like 8-12 starts at its low end; the lifter adds reps from there.
+          reps: s.targetRepsMin ?? s.targetRepsMax,
+          durationS: s.targetDurationS,
+          distanceM: s.targetDistanceM,
+          rpe: s.targetRpe,
+          completedAt: null,
+        })),
+    })),
+  };
+}
+
+/**
+ * For each exercise, the completed sets from the latest finished workout
+ * that started before `before` and is not `excludeId`.
+ */
+async function previousPerformance(
+  tx: Tx | typeof db,
+  userId: string,
+  exerciseIds: string[],
+  excludeId: string,
+  before: Date,
+) {
+  if (exerciseIds.length === 0) return {};
+  const latest = await tx
+    .selectDistinctOn([workoutExercise.exerciseId], {
+      id: workoutExercise.id,
+      exerciseId: workoutExercise.exerciseId,
+      startedAt: workout.startedAt,
+    })
+    .from(workoutExercise)
+    .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+    .where(
+      and(
+        eq(workout.userId, userId),
+        isNotNull(workout.endedAt),
+        isNull(workout.deletedAt),
+        ne(workout.id, excludeId),
+        lt(workout.startedAt, before),
+        isNull(workoutExercise.deletedAt),
+        inArray(workoutExercise.exerciseId, [...new Set(exerciseIds)]),
+        sql`exists (select 1 from ${workoutSet} where ${workoutSet.workoutExerciseId} = ${workoutExercise.id}
+          and ${workoutSet.completedAt} is not null and ${workoutSet.deletedAt} is null)`,
+      ),
+    )
+    .orderBy(workoutExercise.exerciseId, desc(workout.startedAt), asc(workoutExercise.position));
+  if (latest.length === 0) return {};
+
+  const sets = await tx
+    .select({
+      workoutExerciseId: workoutSet.workoutExerciseId,
+      set: {
+        setType: workoutSet.setType,
+        weightKg: workoutSet.weightKg,
+        reps: workoutSet.reps,
+        durationS: workoutSet.durationS,
+        distanceM: workoutSet.distanceM,
+        rpe: workoutSet.rpe,
+      },
+    })
+    .from(workoutSet)
+    .where(
+      and(
+        inArray(workoutSet.workoutExerciseId, latest.map((l) => l.id)),
+        isNotNull(workoutSet.completedAt),
+        isNull(workoutSet.deletedAt),
+      ),
+    )
+    .orderBy(asc(workoutSet.position));
+
+  return Object.fromEntries(
+    latest.map((l) => [
+      l.exerciseId,
+      {
+        startedAt: l.startedAt,
+        sets: sets.filter((s) => s.workoutExerciseId === l.id).map((s) => s.set),
+      },
+    ]),
+  );
+}
+
+/** A workout with its exercises, sets and previous performance. Undefined if not found. */
+async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
+  const [head] = await tx
+    .select({
+      id: workout.id,
+      routineId: workout.routineId,
+      name: workout.name,
+      notes: workout.notes,
+      startedAt: workout.startedAt,
+      endedAt: workout.endedAt,
+      updatedAt: workout.updatedAt,
+    })
+    .from(workout)
+    .where(ownedBy(userId, id));
+  if (!head) return undefined;
+
+  const exercises = await tx
+    .select({
+      id: workoutExercise.id,
+      exerciseId: workoutExercise.exerciseId,
+      supersetGroup: workoutExercise.supersetGroup,
+      restSeconds: workoutExercise.restSeconds,
+      notes: workoutExercise.notes,
+      exercise: {
+        name: exercise.name,
+        trackingType: exercise.trackingType,
+        primaryMuscle: exercise.primaryMuscle,
+        equipment: exercise.equipment,
+      },
+    })
+    .from(workoutExercise)
+    .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
+    .where(and(eq(workoutExercise.workoutId, id), isNull(workoutExercise.deletedAt)))
+    .orderBy(asc(workoutExercise.position));
+
+  const sets =
+    exercises.length === 0
+      ? []
+      : await tx
+          .select({
+            workoutExerciseId: workoutSet.workoutExerciseId,
+            set: {
+              id: workoutSet.id,
+              setType: workoutSet.setType,
+              weightKg: workoutSet.weightKg,
+              reps: workoutSet.reps,
+              durationS: workoutSet.durationS,
+              distanceM: workoutSet.distanceM,
+              rpe: workoutSet.rpe,
+              completedAt: workoutSet.completedAt,
+            },
+          })
+          .from(workoutSet)
+          .where(
+            and(
+              inArray(workoutSet.workoutExerciseId, exercises.map((e) => e.id)),
+              isNull(workoutSet.deletedAt),
+            ),
+          )
+          .orderBy(asc(workoutSet.position));
+
+  const previous = await previousPerformance(
+    tx,
+    userId,
+    exercises.map((e) => e.exerciseId),
+    id,
+    head.startedAt,
+  );
+
+  return {
+    ...head,
+    exercises: exercises.map((e) => ({
+      ...e,
+      sets: sets.filter((s) => s.workoutExerciseId === e.id).map((s) => s.set),
+    })),
+    /** Keyed by exercise id: what the user did last time. */
+    previous,
+  };
+}
+
+export const workoutRoutes = new Hono<AuthEnv>()
+  .use(requireUser)
+  .onError((err, c) => {
+    if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
+    throw err;
+  })
+  // Finished workouts, newest first. Page with `before` = the last `startedAt` seen.
+  .get("/", zValidator("query", listQuery), async (c) => {
+    const userId = c.get("user").id;
+    const { before, limit } = c.req.valid("query");
+    const workouts = await db
+      .select({
+        id: workout.id,
+        name: workout.name,
+        startedAt: workout.startedAt,
+        endedAt: workout.endedAt,
+      })
+      .from(workout)
+      .where(
+        and(
+          eq(workout.userId, userId),
+          isNotNull(workout.endedAt),
+          isNull(workout.deletedAt),
+          before ? lt(workout.startedAt, new Date(before)) : undefined,
+        ),
+      )
+      .orderBy(desc(workout.startedAt))
+      .limit(limit);
+    const exercises =
+      workouts.length === 0
+        ? []
+        : await db
+            .select({
+              workoutId: workoutExercise.workoutId,
+              name: exercise.name,
+              sets: sql<number>`(select count(*) from ${workoutSet} where ${workoutSet.workoutExerciseId} = ${workoutExercise.id}
+                and ${workoutSet.completedAt} is not null and ${workoutSet.deletedAt} is null)`.mapWith(Number),
+            })
+            .from(workoutExercise)
+            .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
+            .where(
+              and(
+                inArray(workoutExercise.workoutId, workouts.map((w) => w.id)),
+                isNull(workoutExercise.deletedAt),
+              ),
+            )
+            .orderBy(asc(workoutExercise.position));
+    return c.json(
+      workouts.map((w) => {
+        const own = exercises.filter((e) => e.workoutId === w.id);
+        return {
+          ...w,
+          exercises: own.map((e) => e.name),
+          setCount: own.reduce((n, e) => n + e.sets, 0),
+        };
+      }),
+      200,
+    );
+  })
+  // The workout in progress, or null.
+  .get("/current", async (c) => {
+    const userId = c.get("user").id;
+    const [row] = await db.select({ id: workout.id }).from(workout).where(inProgress(userId));
+    return c.json(row ? ((await readWorkout(db, userId, row.id)) ?? null) : null, 200);
+  })
+  .get("/:id", zValidator("param", idParam), async (c) => {
+    const row = await readWorkout(db, c.get("user").id, c.req.valid("param").id);
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json(row, 200);
+  })
+  // Start a workout, empty or from a routine. Only one can be in progress.
+  .post("/", zValidator("json", startBody), async (c) => {
+    const userId = c.get("user").id;
+    const { routineId, name, ...head } = c.req.valid("json");
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select({ id: workout.id }).from(workout).where(inProgress(userId));
+      if (current) throw new ApiError(409, "workout_in_progress");
+      const content = routineId
+        ? await fromRoutine(tx, userId, routineId)
+        : { name: "Workout", exercises: [] };
+      const [created] = await tx
+        .insert(workout)
+        .values({
+          ...head,
+          userId,
+          routineId: routineId ?? null,
+          name: name ?? content.name,
+          startedAt: head.startedAt ?? new Date(),
+        })
+        .onConflictDoNothing()
+        .returning({ id: workout.id });
+      // A conflict here is either a reused id or a start racing this one past the
+      // check above; the partial unique index on in-progress workouts catches that.
+      if (!created) throw new ApiError(409, "id_conflict");
+      await writeContent(tx, userId, created.id, content.exercises);
+      return readWorkout(tx, userId, created.id);
+    });
+    return c.json(row!, 201);
+  })
+  // Replace a workout's name, notes, start time, exercises and sets in one go.
+  // Works on finished workouts too, so history can be corrected.
+  .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const { exercises, ...head } = c.req.valid("json");
+    const row = await db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(workout)
+        .set(head)
+        .where(ownedBy(userId, id))
+        .returning({ id: workout.id, startedAt: workout.startedAt, endedAt: workout.endedAt });
+      if (!updated) return undefined;
+      if (updated.endedAt && updated.endedAt < updated.startedAt) {
+        throw new ApiError(400, "starts_after_end");
+      }
+      await writeContent(tx, userId, id, exercises);
+      return readWorkout(tx, userId, id);
+    });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json(row, 200);
+  })
+  // Finish: drop sets that were never done and exercises left empty, then
+  // record the end time. Finishing a finished workout returns it unchanged.
+  .post("/:id/finish", zValidator("param", idParam), zValidator("json", finishBody), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const { endedAt } = c.req.valid("json");
+    const row = await db.transaction(async (tx) => {
+      const [head] = await tx
+        .select({ startedAt: workout.startedAt, endedAt: workout.endedAt })
+        .from(workout)
+        .where(ownedBy(userId, id))
+        .for("update");
+      if (!head) return undefined;
+      if (!head.endedAt) {
+        const end = endedAt ?? new Date();
+        if (end < head.startedAt) throw new ApiError(400, "starts_after_end");
+        const now = new Date();
+        const exercisesHere = tx
+          .select({ id: workoutExercise.id })
+          .from(workoutExercise)
+          .where(eq(workoutExercise.workoutId, id));
+        await tx
+          .update(workoutSet)
+          .set({ deletedAt: now })
+          .where(
+            and(
+              inArray(workoutSet.workoutExerciseId, exercisesHere),
+              isNull(workoutSet.completedAt),
+              isNull(workoutSet.deletedAt),
+            ),
+          );
+        await tx
+          .update(workoutExercise)
+          .set({ deletedAt: now })
+          .where(
+            and(
+              eq(workoutExercise.workoutId, id),
+              isNull(workoutExercise.deletedAt),
+              sql`not exists (select 1 from ${workoutSet} where ${workoutSet.workoutExerciseId} = ${workoutExercise.id}
+                and ${workoutSet.deletedAt} is null)`,
+            ),
+          );
+        await tx.update(workout).set({ endedAt: end }).where(eq(workout.id, id));
+      }
+      return readWorkout(tx, userId, id);
+    });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json(row, 200);
+  })
+  // Discard an in-progress workout, or delete a finished one.
+  .delete("/:id", zValidator("param", idParam), async (c) => {
+    const [row] = await db
+      .update(workout)
+      .set({ deletedAt: new Date() })
+      .where(ownedBy(c.get("user").id, c.req.valid("param").id))
+      .returning({ id: workout.id });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.body(null, 204);
+  });
