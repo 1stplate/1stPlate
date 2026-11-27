@@ -2,15 +2,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { use } from "react";
+import { use, useState } from "react";
 import { WorkoutLogger } from "@/components/workout-logger";
 import { ErrorText } from "@/components/ui";
+import { WorkoutSummary } from "@/components/workout-summary";
 import { api } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
 
 export default function PastWorkoutPage({ params }: PageProps<"/fitness/history/[id]">) {
   const { id } = use(params);
   const profile = useProfile();
+  // Opens read-only; editing is a deliberate step with its own banner.
+  const [editing, setEditing] = useState(false);
   const workout = useQuery({
     queryKey: ["workouts", id],
     queryFn: async () => {
@@ -37,14 +40,24 @@ export default function PastWorkoutPage({ params }: PageProps<"/fitness/history/
           This workout is still in progress. <Link href="/fitness/workout" className="underline">Open it</Link>
         </p>
       )}
-      {workout.data?.endedAt && profile.data && (
-        <WorkoutLogger
-          key={workout.data.id}
-          workout={workout.data}
-          unit={profile.data.unitSystem}
-          timeZone={profile.data.timezone}
-        />
-      )}
+      {workout.data?.endedAt &&
+        profile.data &&
+        (editing ? (
+          <WorkoutLogger
+            key={workout.data.id}
+            workout={workout.data}
+            unit={profile.data.unitSystem}
+            timeZone={profile.data.timezone}
+            onDoneEditing={() => setEditing(false)}
+          />
+        ) : (
+          <WorkoutSummary
+            workout={workout.data}
+            unit={profile.data.unitSystem}
+            timeZone={profile.data.timezone}
+            onEdit={() => setEditing(true)}
+          />
+        ))}
     </div>
   );
 }

@@ -70,6 +70,59 @@ export function PageHeader({
   );
 }
 
+/**
+ * Heading for a section that shows saved values until the user chooses to
+ * change them. `onEdit` adds the Edit action; leave it out while editing.
+ */
+export function SectionHeading({
+  title,
+  description,
+  onEdit,
+}: {
+  title: string;
+  description?: ReactNode;
+  onEdit?: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <h2 className="label">{title}</h2>
+        {description && <p className="text-sm text-muted">{description}</p>}
+      </div>
+      {onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          className="-my-1 flex min-h-9 shrink-0 items-center rounded-md px-3 text-sm font-semibold text-accent hover:bg-raised"
+        >
+          Edit
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Saved values as label and value rows. A null value reads "Not set". */
+export function DetailList({ items }: { items: { label: string; value: ReactNode; note?: ReactNode }[] }) {
+  return (
+    <dl className="divide-y divide-line rounded-xl border border-line bg-surface">
+      {items.map((item) => (
+        <div key={item.label} className="flex min-h-12 items-center justify-between gap-4 px-4 py-2.5">
+          <dt className="text-sm text-muted">{item.label}</dt>
+          <dd className="flex flex-col items-end text-right">
+            {item.value === null ? (
+              <span className="text-sm text-muted">Not set</span>
+            ) : (
+              <span className="text-sm font-medium">{item.value}</span>
+            )}
+            {item.note && <span className="text-xs text-muted">{item.note}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export const DURATION_LIST_ID = "duration-suggestions";
 
 /**
