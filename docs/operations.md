@@ -9,6 +9,7 @@
 | App | `1stplate`: one shared-cpu machine, 512 MB, region `lax` |
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
+| Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
 | Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL` |
 | Admin area | https://admin.1stplate.com (see below) |
 
@@ -56,9 +57,86 @@ fly certs show admin.1stplate.com -a 1stplate
 Self-hosters need neither setting: the admin area is at `/admin` and belongs
 to the first account created.
 
+## Backups
+
+Two independent copies, both free at the current size:
+
+| | Fly volume snapshots | Nightly dump (GitHub Actions) |
+|---|---|---|
+| What | Whole `pg_data` volume, daily | `pg_dump` of the `firstplate` database at 10:17 UTC |
+| Kept | 14 days | 30 days, as encrypted workflow artifacts |
+| Lives | Fly, beside the database | GitHub, away from Fly |
+| Checked | No | Every run restores the dump into a scratch Postgres and fails if there are no accounts |
+| Free because | Fly's first 10 GB of snapshot storage each month is free; we use about 0.1 GB | Inside the free Actions minutes and 500 MB artifact storage; with GitHub's default $0 spending limit, going over fails the job instead of billing |
+
+The workflow is `.github/workflows/db-backup.yml`. It needs:
+
+| Name | Kind | What |
+|---|---|---|
+| `FLY_BACKUP_TOKEN` | secret | Deploy token for `1stplate-db` only (`fly tokens create deploy -a 1stplate-db`), used to open a `fly proxy` |
+| `BACKUP_DB_PASSWORD` | secret | Password of the `backup` role |
+| `BACKUP_AGE_RECIPIENT` | variable | age public key the dumps are encrypted to. If it is unset, the job is skipped, so forks don't run it |
+
+The private key that decrypts the dumps is **not** in GitHub or Fly. It was
+generated at `~/.config/1stplate/backup-age-key.txt` on the owner's machine
+and belongs in the password manager. Without it the dumps are useless.
+
+Check the latest runs (a failed run shows in the Actions tab and in GitHub's
+notification email):
+
+```sh
+gh run list -R 1stplate/1stplate --workflow db-backup.yml
+```
+
+### Restore from a nightly dump
+
+Needs `age`, a Postgres 18 client (`brew install age postgresql@18`) and the private key.
+
+```sh
+gh run download <run-id> -R 1stplate/1stplate -D backup
+age -d -i ~/.config/1stplate/backup-age-key.txt -o db.dump backup/*/*.dump.age
+pg_restore -l db.dump | head          # look before you leap
+```
+
+To put it back into production, which **replaces the live data**:
+
+```sh
+fly ssh console -a 1stplate-db -C 'printenv OPERATOR_PASSWORD'   # password of the postgres user
+fly proxy 15432:5432 -a 1stplate-db                              # in another terminal
+pg_restore -h localhost -p 15432 -U postgres -d firstplate \
+  --clean --if-exists --no-owner --no-acl --role=firstplate --single-transaction db.dump
+```
+
+`--role=firstplate` keeps the app's user as owner of the restored tables;
+without it the app loses access. `--single-transaction` means a failed
+restore changes nothing. To restore one table or one account instead,
+restore into a scratch database (`docker run -p 5433:5432 -e POSTGRES_PASSWORD=x postgres:18`)
+and copy the rows across.
+
+### Restore from a volume snapshot
+
+For when the database machine or its volume is lost. This builds a new
+Postgres app from a snapshot. The new machine costs a few cents a day while
+it runs, so destroy whichever one you stop using.
+
+```sh
+fly volumes list -a 1stplate-db
+fly volumes snapshots list <volume-id> -a 1stplate-db
+fly postgres create -n 1stplate-db-restore -r lax --snapshot-id <snapshot-id> \
+  --initial-cluster-size 1 --vm-size shared-cpu-1x --volume-size 1
+```
+
+Then either dump from it and restore into `1stplate-db` as above, or point
+the app at it (`fly postgres attach`, then update `DATABASE_URL`).
+
+### Rotating credentials
+
+- Backup role password: `ALTER ROLE backup PASSWORD '...'` as `postgres`, then `gh secret set BACKUP_DB_PASSWORD`.
+- Fly token: `fly tokens list -a 1stplate-db`, revoke `github-backups`, create a new one, `gh secret set FLY_BACKUP_TOKEN`.
+- Encryption key: `age-keygen`, update `BACKUP_AGE_RECIPIENT`. Keep the old private key until the last dump made with it has expired (30 days).
+
 ## Known gaps
 
-- No database backups are configured.
 - The Postgres superuser password shown at creation was not saved. The app
   has its own credentials. To get a superuser shell, use
   `fly ssh console -a 1stplate-db`.
