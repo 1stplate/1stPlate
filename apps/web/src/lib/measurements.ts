@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ok } from "@/lib/api";
+import type { Metric } from "@/lib/metrics";
 
-export type Metric = "body_mass" | "body_fat";
+export type { Metric };
 
 /** Newest first. */
 export function useMeasurements(metric: Metric, limit = 60) {
@@ -25,7 +26,10 @@ export function useLogBody() {
         await ok(api.measurements.$post({ json: { id: crypto.randomUUID(), ...e, recordedAt } }));
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["measurements"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["measurements"] });
+      queryClient.invalidateQueries({ queryKey: ["goals"] });
+    },
   });
 }
 
@@ -38,3 +42,22 @@ export function parseBodyFat(text: string) {
 }
 
 export const formatBodyFat = (ratio: number) => `${Number((ratio * 100).toFixed(1))}%`;
+
+/** Record one value of any metric now, e.g. a tape measurement in metres. */
+export function useLogMeasurement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ metric, value }: { metric: Metric; value: number }) =>
+      (
+        await ok(
+          api.measurements.$post({
+            json: { id: crypto.randomUUID(), metric, value, recordedAt: new Date().toISOString() },
+          }),
+        )
+      ).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["measurements"] });
+      queryClient.invalidateQueries({ queryKey: ["goals"] });
+    },
+  });
+}
