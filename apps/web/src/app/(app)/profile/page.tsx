@@ -5,7 +5,7 @@ import type { InferResponseType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, ErrorText, Field, Input, PageHeader, Select } from "@/components/ui";
+import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
@@ -26,7 +26,7 @@ export default function ProfilePage() {
   const profile = useProfile();
   const save = useMutation({
     mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
-    // Show a new finish straight away; put the old one back if the save fails.
+    // The finish saves as soon as it is picked. Show it straight away; put the old one back if the save fails.
     onMutate: (json) => {
       const previous = profile.data?.theme;
       if (json.theme) applyTheme(json.theme);
@@ -55,32 +55,7 @@ export default function ProfilePage() {
         <>
           <BodySection profile={profile.data} />
 
-          <section className="flex max-w-md flex-col gap-4">
-            <h2 className="label">Preferences</h2>
-            <Field label="Units">
-              <Select
-                value={profile.data.unitSystem}
-                disabled={save.isPending}
-                onChange={(e) => save.mutate({ unitSystem: e.target.value as Profile["unitSystem"] })}
-              >
-                <option value="metric">Metric (kg, cm, km)</option>
-                <option value="imperial">Imperial (lb, ft, mi)</option>
-              </Select>
-            </Field>
-            <Field label="Time zone">
-              <Select
-                value={profile.data.timezone}
-                disabled={save.isPending}
-                onChange={(e) => save.mutate({ timezone: e.target.value })}
-              >
-                {[...new Set(["UTC", profile.data.timezone, ...Intl.supportedValuesOf("timeZone")])].map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz.replaceAll("_", " ")}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </section>
+          <PreferencesSection profile={profile.data} />
 
           <FinishPicker
             value={profile.data.theme}
@@ -100,6 +75,89 @@ export default function ProfilePage() {
           </Button>
         </div>
       </section>
+    </div>
+  );
+}
+
+const unitLabels: Record<UnitSystem, string> = {
+  metric: "Metric (kg, cm, km)",
+  imperial: "Imperial (lb, ft, mi)",
+};
+
+/** Units and time zone: shown as values, changed and saved together through Edit. */
+function PreferencesSection({ profile }: { profile: Profile }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [unitSystem, setUnitSystem] = useState(profile.unitSystem);
+  const [timezone, setTimezone] = useState(profile.timezone);
+  const save = useMutation({
+    mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["profile"], data);
+      setEditing(false);
+    },
+  });
+
+  function edit() {
+    setUnitSystem(profile.unitSystem);
+    setTimezone(profile.timezone);
+    save.reset();
+    setEditing(true);
+  }
+
+  return (
+    <section className="flex flex-col gap-4">
+      <SectionHeading title="Preferences" onEdit={editing ? undefined : edit} />
+      {editing ? (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save.mutate({ unitSystem, timezone });
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Units">
+              <Select value={unitSystem} onChange={(e) => setUnitSystem(e.target.value as UnitSystem)}>
+                <option value="metric">{unitLabels.metric}</option>
+                <option value="imperial">{unitLabels.imperial}</option>
+              </Select>
+            </Field>
+            <Field label="Time zone">
+              <Select value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+                {[...new Set(["UTC", profile.timezone, ...Intl.supportedValuesOf("timeZone")])].map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+          <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
+          <FormActions pending={save.isPending} onCancel={() => setEditing(false)} />
+        </form>
+      ) : (
+        <DetailList
+          items={[
+            { label: "Units", value: unitLabels[profile.unitSystem] },
+            { label: "Time zone", value: profile.timezone.replaceAll("_", " ") },
+          ]}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Save and Cancel at the foot of a section being edited. */
+function FormActions({ pending, onCancel }: { pending: boolean; onCancel: () => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <Button type="submit" disabled={pending}>
+        {pending ? "Saving…" : "Save"}
+      </Button>
+      <Button type="button" variant="secondary" disabled={pending} onClick={onCancel}>
+        Cancel
+      </Button>
     </div>
   );
 }
@@ -211,26 +269,39 @@ function BodyForm({
 }) {
   const queryClient = useQueryClient();
   const unit: UnitSystem = profile.unitSystem;
-  const [height, setHeight] = useState(() =>
-    profile.heightM === null ? { cm: "", ft: "", inch: "" } : heightParts(profile.heightM, unit),
-  );
-  const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
-  const [sex, setSex] = useState(profile.sex ?? "");
+  const startHeight =
+    profile.heightM === null ? { cm: "", ft: "", inch: "" } : heightParts(profile.heightM, unit);
   const startWeight = latestKg === null ? "" : formatWeight(latestKg, unit);
   const startFat = latestFat === null ? "" : formatBodyFat(latestFat).replace("%", "");
+  const empty =
+    profile.heightM === null && !profile.birthDate && !profile.sex && latestKg === null && latestFat === null;
+  // Nothing to show yet: go straight to the form.
+  const [editing, setEditing] = useState(empty);
+  const [height, setHeight] = useState(startHeight);
+  const [birthDate, setBirthDate] = useState(profile.birthDate ?? "");
+  const [sex, setSex] = useState(profile.sex ?? "");
   const [weight, setWeight] = useState(startWeight);
   const [bodyFat, setBodyFat] = useState(startFat);
   const [problem, setProblem] = useState<string>();
-  const [saved, setSaved] = useState(false);
   const log = useLogBody();
   const patch = useMutation({
     mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
     onSuccess: (data) => queryClient.setQueryData(["profile"], data),
   });
 
+  /** Put the fields back to what is saved and close the form. */
+  function cancel() {
+    setHeight(startHeight);
+    setBirthDate(profile.birthDate ?? "");
+    setSex(profile.sex ?? "");
+    setWeight(startWeight);
+    setBodyFat(startFat);
+    setProblem(undefined);
+    setEditing(false);
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    setSaved(false);
     const heightM = parseHeight(height, unit);
     if (heightM === undefined || (heightM !== null && (heightM < 0.5 || heightM > 2.75))) {
       return setProblem("Height doesn't look right.");
@@ -250,7 +321,7 @@ function BodyForm({
       const newWeight = weight.trim() !== startWeight && w !== null ? toKg(w, unit) : null;
       const newFat = bodyFat.trim() !== startFat ? f : null;
       if (newWeight !== null || newFat !== null) await log.mutateAsync({ weightKg: newWeight, bodyFat: newFat });
-      setSaved(true);
+      setEditing(false);
     } catch {
       setProblem("Could not save. Try again.");
     }
@@ -262,15 +333,50 @@ function BodyForm({
     new Intl.DateTimeFormat(undefined, { timeZone: profile.timezone, day: "numeric", month: "short", year: "numeric" }).format(
       new Date(lastWeighed),
     );
+  const heading = (
+    <SectionHeading
+      title="Body"
+      description="Used for trends and, later, energy estimates. Log new weigh-ins from the dashboard."
+      onEdit={editing ? undefined : () => setEditing(true)}
+    />
+  );
+
+  if (!editing) {
+    return (
+      <section className="flex flex-col gap-4">
+        {heading}
+        <DetailList
+          items={[
+            {
+              label: "Height",
+              value:
+                profile.heightM === null
+                  ? null
+                  : unit === "metric"
+                    ? `${startHeight.cm} cm`
+                    : `${startHeight.ft} ft ${startHeight.inch} in`,
+            },
+            {
+              label: "Date of birth",
+              value: profile.birthDate ? formatBirthDate(profile.birthDate) : null,
+              note: profile.birthDate ? `${ageOn(profile.birthDate)} years old` : undefined,
+            },
+            {
+              label: "Weight",
+              value: latestKg === null ? null : `${startWeight} ${weightUnit(unit)}`,
+              note: lastWeighedText ? `Last weighed ${lastWeighedText}` : undefined,
+            },
+            { label: "Body fat", value: latestFat === null ? null : formatBodyFat(latestFat) },
+            { label: "Sex", value: profile.sex ? sexLabels[profile.sex] : null },
+          ]}
+        />
+      </section>
+    );
+  }
 
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 className="label">Body</h2>
-        <p className="text-sm text-muted">
-          Used for trends and, later, energy estimates. Log new weigh-ins from the dashboard.
-        </p>
-      </div>
+      {heading}
       <div className="grid gap-4 sm:grid-cols-2">
         {unit === "metric" ? (
           <Field label="Height (cm)">
@@ -310,12 +416,33 @@ function BodyForm({
       </div>
       {lastWeighedText && <p className="text-xs text-muted">Last weighed {lastWeighedText}</p>}
       <ErrorText>{problem}</ErrorText>
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : "Save"}
-        </Button>
-        {saved && !pending && <span className="text-sm text-muted">Saved</span>}
-      </div>
+      {/* With nothing saved yet there is nothing to go back to, so no Cancel. */}
+      {empty ? (
+        <div>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </div>
+      ) : (
+        <FormActions pending={pending} onCancel={cancel} />
+      )}
     </form>
   );
+}
+
+const sexLabels: Record<NonNullable<Profile["sex"]>, string> = { female: "Female", male: "Male" };
+
+/** "12 Mar 1990". A birth date is a calendar date, so format it in UTC to keep the day. */
+const formatBirthDate = (iso: string) =>
+  new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );
+
+/** Whole years from a YYYY-MM-DD birth date to today. */
+function ageOn(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const now = new Date();
+  const month = now.getMonth() + 1;
+  const hadBirthday = month > m || (month === m && now.getDate() >= d);
+  return now.getFullYear() - y - (hadBirthday ? 0 : 1);
 }

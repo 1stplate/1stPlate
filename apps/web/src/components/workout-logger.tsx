@@ -262,16 +262,19 @@ function useRestTimer(workoutId: string) {
 
 /**
  * Log the workout in progress, or edit a finished one (`workout.endedAt` set):
- * the same screen without the timers and the finish step.
+ * the same screen without the timers and the finish step. A finished one
+ * shows an editing banner whose Done button saves and calls `onDoneEditing`.
  */
 export function WorkoutLogger({
   workout,
   unit,
   timeZone,
+  onDoneEditing,
 }: {
   workout: WorkoutDetail;
   unit: UnitSystem;
   timeZone: string;
+  onDoneEditing?: () => void;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -409,6 +412,20 @@ export function WorkoutLogger({
     return all;
   }, [draft, bests, unit]);
 
+  const [closing, setClosing] = useState(false);
+  async function doneEditing() {
+    setClosing(true);
+    try {
+      await autosave.flush();
+      onDoneEditing?.();
+    } catch {
+      // The banner shows the failed save; stay here so nothing is lost.
+    } finally {
+      setClosing(false);
+    }
+  }
+  const editingPast = finished && onDoneEditing !== undefined;
+
   const allSets = draft.exercises.flatMap((e) => e.sets);
   const done = allSets.filter((s) => s.completedAt).length;
   const undone = allSets.length - done;
@@ -416,6 +433,25 @@ export function WorkoutLogger({
   return (
     <div className="flex flex-col gap-4 pb-24">
       <DurationSuggestions />
+      {editingPast && (
+        // Opaque backing so content scrolling under the sticky bar stays hidden.
+        <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
+          <div
+            role="status"
+            className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-sm font-semibold">Editing a past workout</span>
+              <span className="text-xs text-muted">
+                Changes save automatically · <SaveIndicator status={autosave.status} />
+              </span>
+            </span>
+            <Button type="button" onClick={doneEditing} disabled={closing}>
+              {closing ? "Saving…" : "Done"}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <Input
@@ -455,7 +491,7 @@ export function WorkoutLogger({
               {records.size} {records.size === 1 ? "record" : "records"}
             </span>
           )}
-          <SaveIndicator status={autosave.status} />
+          {!editingPast && <SaveIndicator status={autosave.status} />}
         </div>
       </div>
 
