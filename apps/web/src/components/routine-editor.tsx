@@ -5,7 +5,7 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
@@ -114,7 +114,7 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       const weight = s.weight.trim() ? Number(s.weight) : null;
       if (weight !== null && !(weight >= 0)) return { error: `${where}: weight must be a number.` };
       const duration = s.duration.trim() ? parseDuration(s.duration) : null;
-      if (duration === undefined) return { error: `${where}: enter time as 90 or 1:30.` };
+      if (duration === undefined) return { error: `${where}: enter time as 90, 1:30 or 1m 30s.` };
       const distance = s.distance.trim() ? Number(s.distance) : null;
       if (distance !== null && !(distance >= 0)) return { error: `${where}: distance must be a number.` };
       sets.push({
@@ -232,6 +232,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         submit();
       }}
     >
+      <DurationSuggestions />
       <div className="flex flex-col gap-3">
         <Field label="Name">
           <Input
@@ -445,7 +446,8 @@ function ExerciseCard({
                   <td key={c.key} className="py-1 pr-2">
                     <Input
                       aria-label={`Set ${n + 1} ${c.label}`}
-                      inputMode={c.key === "reps" || c.key === "duration" ? "numeric" : "decimal"}
+                      inputMode={c.key === "reps" ? "numeric" : c.key === "duration" ? "text" : "decimal"}
+                      list={c.key === "duration" ? DURATION_LIST_ID : undefined}
                       placeholder={c.placeholder}
                       value={s[c.key]}
                       className="px-2 py-1 text-sm"

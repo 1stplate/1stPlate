@@ -5,7 +5,9 @@ Source of truth: `packages/db/src/schema`. This file explains the shape.
 ## Accounts
 
 `user`, `session`, `account`, `verification` are owned by Better Auth.
-`profile` holds per-user preferences (unit system, time zone).
+`profile` holds per-user preferences (unit system, time zone, colour finish)
+and slow-changing body facts (height, date of birth, sex). Body weight and
+body fat are measurements, not profile fields, so they keep a history.
 
 ## Training
 
@@ -53,5 +55,8 @@ Initial metric names and canonical units:
 - **Nutrition:** `food` (with source provenance), `serving`, `recipe`,
   `food_log_entry`, `nutrition_target`. Trend weight and energy expenditure
   are derived from `food_log_entry` and `body_mass` measurements.
+- **Biomarkers (Recovery):** lab results (lipids, glucose, HbA1c, ferritin,
+  vitamin D...) as measurements with a `lab:` metric prefix, plus reference
+  ranges per marker. Shape to be settled when the area is built.
 - **Mind:** `mindfulness_session` (type, duration); mood and stress are
   measurements.

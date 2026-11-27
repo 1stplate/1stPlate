@@ -131,3 +131,15 @@ body {
   text-transform: uppercase;
   color: var(--color-muted);
 }
+
+/*
+ * iOS Safari zooms the page when a field under 16px gets focus. Keep fields at
+ * 16px on touch screens instead of disabling zoom, which people rely on.
+ */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}

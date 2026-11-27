@@ -2,11 +2,15 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { BodyTile } from "@/components/body-tile";
 import { Icon, type IconName } from "@/components/icons";
+import { PrimaryAction } from "@/components/primary-action";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { formatLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
+import type { UnitSystem } from "@/lib/units";
+import { useCurrentWorkout } from "@/lib/workouts";
 
 type Summary = {
   id: string;
@@ -22,6 +26,7 @@ const TIMELINE_LENGTH = 12;
 
 export default function DashboardPage() {
   const profile = useProfile();
+  const current = useCurrentWorkout();
   // Enough to cover this week and fill the timeline; the API caps a page at 100.
   const workouts = useQuery({
     queryKey: ["workouts", "recent", 100],
@@ -32,18 +37,17 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-7">
       <PageHeader title="Dashboard" eyebrow={timeZone && <TodayLabel timeZone={timeZone} />}>
-        <Link
+        <PrimaryAction
           href="/fitness/workout"
-          className="flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:opacity-90"
-        >
-          <Icon name="plus" size={16} strokeWidth={2} />
-          Start workout
-        </Link>
+          icon={current.data ? "chevron" : "plus"}
+          label={current.data ? "Resume workout" : "Start workout"}
+          mobile={!current.data}
+        />
       </PageHeader>
 
       <ErrorText>{(workouts.isError || profile.isError) && "Could not load your dashboard. Reload to try again."}</ErrorText>
       {(workouts.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
-      {workouts.data && timeZone && <Overview workouts={workouts.data} timeZone={timeZone} />}
+      {workouts.data && timeZone && <Overview workouts={workouts.data} timeZone={timeZone} unit={profile.data!.unitSystem} />}
     </div>
   );
 }
@@ -66,7 +70,7 @@ function addDays(key: string, n: number) {
   return d.toISOString().slice(0, 10);
 }
 
-function Overview({ workouts, timeZone }: { workouts: Summary[]; timeZone: string }) {
+function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone: string; unit: UnitSystem }) {
   const today = dayKey(new Date(), timeZone);
   const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
   const week = WEEKDAYS.map((label, i) => {
@@ -81,8 +85,8 @@ function Overview({ workouts, timeZone }: { workouts: Summary[]; timeZone: strin
 
   return (
     <>
-      <section aria-label="Overview" className="grid grid-cols-2 gap-2.5 md:grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] md:gap-4">
-        <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-2 md:col-span-1">
+      <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4 lg:grid-cols-4">
+        <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-6 lg:col-span-1">
           <span className="flex items-baseline gap-2">
             <span className="font-mono text-3xl font-medium tracking-tight">{weekCount}</span>
             <span className="text-sm text-muted">{weekCount === 1 ? "workout" : "workouts"}</span>
@@ -103,13 +107,13 @@ function Overview({ workouts, timeZone }: { workouts: Summary[]; timeZone: strin
             {weekSets} {weekSets === 1 ? "set" : "sets"} this week
           </span>
         </Tile>
+        <BodyTile unit={unit} className="col-span-6 lg:col-span-1" />
         <SoonTile icon="nutrition" label="Nutrition" href="/nutrition" note="Calories and macros" />
         <SoonTile icon="recovery" label="Sleep" href="/recovery" note="Sleep and recovery" />
-        <SoonTile icon="weight" label="Weight" href="/nutrition" note="Weigh-ins and trend" />
       </section>
 
-      <div className="flex flex-wrap items-start gap-6">
-        <section aria-label="Timeline" className="min-w-0 flex-[999_1_32rem] rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
+      <div className="grid gap-3 md:gap-4 lg:grid-cols-4">
+        <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5 lg:col-span-3">
           <h2 className="text-base font-semibold">Timeline</h2>
           <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
           {workouts.length > TIMELINE_LENGTH && (
@@ -119,7 +123,7 @@ function Overview({ workouts, timeZone }: { workouts: Summary[]; timeZone: strin
           )}
         </section>
 
-        <section aria-label="Sets this week" className="min-w-0 flex-[1_1_18rem] rounded-xl border border-line bg-surface px-5.5 py-5">
+        <section aria-label="Sets this week" className="min-w-0 rounded-xl border border-line bg-surface px-5.5 py-5">
           <div className="mb-4 flex items-baseline justify-between">
             <h2 className="text-base font-semibold">Sets</h2>
             <span className="font-mono text-xs text-muted">this week</span>
@@ -174,7 +178,7 @@ function Tile({
 
 function SoonTile({ icon, label, href, note }: { icon: IconName; label: string; href: string; note: string }) {
   return (
-    <Tile icon={icon} label={label} href={href}>
+    <Tile icon={icon} label={label} href={href} className="col-span-3 lg:col-span-1">
       <span className="flex flex-1 flex-col justify-end gap-1">
         <span className="text-sm font-medium">{note}</span>
         <span className="label text-[0.625rem]!">Coming soon</span>

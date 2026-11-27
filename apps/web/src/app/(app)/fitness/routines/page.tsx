@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { PrimaryAction } from "@/components/primary-action";
 import { ErrorText } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 
@@ -34,12 +35,7 @@ export default function RoutinesPage() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Routines</h1>
-        <Link
-          href="/fitness/routines/new"
-          className="rounded-lg border border-line px-4 py-2 text-sm font-medium hover:bg-raised"
-        >
-          New routine
-        </Link>
+        <PrimaryAction href="/fitness/routines/new" label="New routine" />
       </div>
 
       {routines.isPending && <p className="text-sm text-muted">Loading routines…</p>}

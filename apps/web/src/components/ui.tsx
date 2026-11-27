@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { DURATION_SUGGESTIONS, formatDuration } from "@/lib/units";
 
 const control =
   "w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none " +
@@ -66,5 +67,21 @@ export function PageHeader({
       </div>
       {children}
     </header>
+  );
+}
+
+export const DURATION_LIST_ID = "duration-suggestions";
+
+/**
+ * Common times for any input with `list={DURATION_LIST_ID}`: the field stays
+ * free text, and browsers offer these as a pick list. Render once per page.
+ */
+export function DurationSuggestions() {
+  return (
+    <datalist id={DURATION_LIST_ID}>
+      {DURATION_SUGGESTIONS.map((s) => (
+        <option key={s} value={formatDuration(s)} />
+      ))}
+    </datalist>
   );
 }

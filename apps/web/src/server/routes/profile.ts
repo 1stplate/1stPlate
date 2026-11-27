@@ -21,9 +21,23 @@ const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
   theme: z.enum(profile.theme.enumValues).optional(),
+  heightM: z.number().min(0.5).max(2.75).nullable().optional(),
+  birthDate: z.iso
+    .date()
+    .refine((d) => d >= "1900-01-01" && d <= new Date().toISOString().slice(0, 10), "out of range")
+    .nullable()
+    .optional(),
+  sex: z.enum(profile.sex.enumValues).nullable().optional(),
 });
 
-const columns = { unitSystem: profile.unitSystem, timezone: profile.timezone, theme: profile.theme };
+const columns = {
+  unitSystem: profile.unitSystem,
+  timezone: profile.timezone,
+  theme: profile.theme,
+  heightM: profile.heightM,
+  birthDate: profile.birthDate,
+  sex: profile.sex,
+};
 
 export const profileRoutes = new Hono<AuthEnv>()
   .use(requireUser)

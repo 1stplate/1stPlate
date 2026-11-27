@@ -30,9 +30,48 @@ export const formatDuration = (s: number) => {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 };
 
-/** "90", "1:30" or "1:02:30" → seconds. Undefined if it does not parse. */
+/** Unit words people type: 1h, 2 min, 30s, 1m 30s, 1.5 min. */
+const UNIT_DURATION =
+  /^(?:(\d+(?:\.\d+)?)\s*h(?:rs?|ours?)?)?\s*(?:(\d+(?:\.\d+)?)\s*m(?:ins?|inutes?)?)?\s*(?:(\d+(?:\.\d+)?)\s*s(?:ecs?|econds?)?)?$/;
+
+/**
+ * Seconds from "90", "1:30", "1:02:30", or with units ("30s", "2m", "1m 30s",
+ * "1.5 min", "1h"). Undefined if it does not parse.
+ */
 export const parseDuration = (text: string) => {
-  const parts = text.trim().split(":");
-  if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return undefined;
-  return parts.reduce((total, p) => total * 60 + Number(p), 0);
+  const t = text.trim().toLowerCase();
+  if (!t) return undefined;
+  const parts = t.split(":");
+  if (parts.length <= 3 && parts.every((p) => /^\d+$/.test(p))) {
+    return parts.reduce((total, p) => total * 60 + Number(p), 0);
+  }
+  const m = UNIT_DURATION.exec(t);
+  if (!m || (!m[1] && !m[2] && !m[3])) return undefined;
+  return Math.round(Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0));
+};
+
+/** Times offered beside a time field; typing anything else still works. */
+export const DURATION_SUGGESTIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600];
+
+const M_PER_IN = 0.0254;
+
+/** Height in the user's units: centimetres, or feet and inches. */
+export const heightParts = (m: number, u: UnitSystem) => {
+  if (u === "metric") return { cm: String(Math.round(m * 100)), ft: "", inch: "" };
+  const total = Math.round(m / M_PER_IN);
+  return { cm: "", ft: String(Math.floor(total / 12)), inch: String(total % 12) };
+};
+
+/** Metres from typed height fields; undefined if they do not parse, null if empty. */
+export const parseHeight = (p: { cm: string; ft: string; inch: string }, u: UnitSystem) => {
+  if (u === "metric") {
+    if (!p.cm.trim()) return null;
+    const cm = Number(p.cm);
+    return Number.isFinite(cm) && cm > 0 ? Number((cm / 100).toFixed(3)) : undefined;
+  }
+  if (!p.ft.trim() && !p.inch.trim()) return null;
+  const ft = Number(p.ft || 0);
+  const inch = Number(p.inch || 0);
+  if (!Number.isFinite(ft) || !Number.isFinite(inch) || ft < 0 || inch < 0) return undefined;
+  return Number(((ft * 12 + inch) * M_PER_IN).toFixed(3));
 };
