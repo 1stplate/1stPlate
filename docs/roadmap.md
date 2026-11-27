@@ -65,7 +65,8 @@ Decide or do these when convenient; none blocks phase 2.
 - [x] History (view and edit past workouts), per-exercise progress chart,
       personal records (estimated 1RM, heaviest weight, set volume, most
       reps, longest time or distance) with PR badges in the logger
-- [ ] Import from Strong (CSV)
+- [ ] Import from any app via the `fitness.md` format (spec drafted in
+      [fitness-md.md](fitness-md.md); converters for Strong and Hevy first)
 
 ## 3. Nutrition
 
