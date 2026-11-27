@@ -1,0 +1,91 @@
+# Nightly logical backup of the hosted database (see docs/operations.md).
+#
+# Dumps through a Fly proxy as the read-only `backup` role, restores the dump
+# into a throwaway Postgres to prove it is usable, then encrypts it with age
+# and keeps it as a workflow artifact. Costs nothing: it fits the free Actions
+# minutes and artifact storage. Skipped unless BACKUP_AGE_RECIPIENT is set, so
+# forks and self-hosters are unaffected.
+name: Database backup
+
+on:
+  schedule:
+    - cron: "17 10 * * *" # 10:17 UTC, the quiet hours in US time zones
+  workflow_dispatch:
+
+concurrency: db-backup
+
+env:
+  FLY_DB_APP: 1stplate-db
+  DB_NAME: firstplate
+  PG_MAJOR: 18 # must be at least the server's major version
+  RETENTION_DAYS: 30
+
+jobs:
+  backup:
+    if: vars.BACKUP_AGE_RECIPIENT != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      scratch:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: scratch
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Install Postgres client and age
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends "postgresql-client-$PG_MAJOR" age
+          echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
+
+      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+
+      - name: Dump
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_BACKUP_TOKEN }}
+          PGPASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+        run: |
+          flyctl proxy 15432:5432 -a "$FLY_DB_APP" > proxy.log 2>&1 &
+          proxy=$!
+          for i in $(seq 1 60); do nc -z localhost 15432 && break; sleep 1; done
+          name="$DB_NAME-$(date -u +%Y%m%dT%H%MZ)"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          pg_dump -h localhost -p 15432 -U backup -d "$DB_NAME" \
+            --format=custom --no-owner --no-acl -f "$name.dump"
+          kill "$proxy"
+          ls -l "$name.dump"
+
+      - name: Restore into scratch Postgres
+        env:
+          PGPASSWORD: scratch
+        run: |
+          pg_restore -h localhost -p 5433 -U postgres -d postgres \
+            --exit-on-error --no-owner --no-acl "$NAME.dump"
+          {
+            echo "### Backup $NAME"
+            echo
+            echo "Restored cleanly into a scratch database."
+            echo
+            echo '```'
+            psql -h localhost -p 5433 -U postgres -d postgres -At -c "
+              select 'accounts ' || count(*) from \"user\";
+              select 'workouts ' || count(*) from workout;"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # An empty dump would "restore" fine; refuse it.
+          test "$(psql -h localhost -p 5433 -U postgres -d postgres -Atc 'select count(*) from "user"')" -gt 0
+
+      - name: Encrypt
+        run: |
+          age -r "${{ vars.BACKUP_AGE_RECIPIENT }}" -o "$NAME.dump.age" "$NAME.dump"
+          rm "$NAME.dump"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.dump.age
+          retention-days: ${{ env.RETENTION_DAYS }}
+          if-no-files-found: error
+          compression-level: 0 # already compressed and encrypted

@@ -20,7 +20,7 @@ Each phase ends with something usable every day.
   from admin.1stplate.com; self-hosters get it at `/admin` (see
   [operations.md](operations.md)).
 - Testing happens on the hosted instance, not locally.
-- **Next up:** import from Strong, or database backups (see below).
+- **Next up:** a `fitness.md` import format (see below).
 
 ## Open items outside the phases
 
@@ -31,7 +31,8 @@ Decide or do these when convenient; none blocks phase 2.
       add a setting that disables new registrations
 - [x] Add a git remote (GitHub) so CI runs
 - [ ] Consider deploy-on-push
-- [ ] Database backups for the Fly Postgres (none are configured)
+- [x] Database backups: daily Fly snapshots (14 days) and a nightly encrypted,
+      restore-tested dump kept 30 days in GitHub Actions (see operations.md)
 - [x] Custom domain for the hosted instance (app.1stplate.com)
 - [ ] Admin area follow-ups: billing and plan per account, account detail
       (disable, delete), paging once the account list grows
