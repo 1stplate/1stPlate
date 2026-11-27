@@ -1,12 +1,15 @@
 import { schema } from "@1stplate/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 
-const { exercise } = schema;
+
+import { measure, RECORD_KINDS, type RecordKind } from "@/lib/records";
+
+const { exercise, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -77,6 +80,72 @@ export const exerciseRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     const { ownerId, ...rest } = row;
     return c.json({ ...rest, custom: ownerId !== null }, 200);
+  })
+  // Every finished session of this exercise (newest first) with its completed
+  // sets, plus all-time records. Works for deleted custom exercises too, so
+  // their history stays reachable.
+  .get("/:id/history", zValidator("param", idParam), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const [row] = await db
+      .select({ ...detail, ownerId: exercise.ownerId, deletedAt: exercise.deletedAt })
+      .from(exercise)
+      .where(and(eq(exercise.id, id), or(isNull(exercise.ownerId), eq(exercise.ownerId, userId))));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const { ownerId, deletedAt, ...rest } = row;
+
+    const rows = await db
+      .select({
+        workoutId: workout.id,
+        workoutName: workout.name,
+        startedAt: workout.startedAt,
+        set: {
+          setType: workoutSet.setType,
+          weightKg: workoutSet.weightKg,
+          reps: workoutSet.reps,
+          durationS: workoutSet.durationS,
+          distanceM: workoutSet.distanceM,
+          rpe: workoutSet.rpe,
+        },
+      })
+      .from(workoutSet)
+      .innerJoin(workoutExercise, eq(workoutExercise.id, workoutSet.workoutExerciseId))
+      .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+      .where(
+        and(
+          eq(workout.userId, userId),
+          isNotNull(workout.endedAt),
+          isNull(workout.deletedAt),
+          eq(workoutExercise.exerciseId, id),
+          isNull(workoutExercise.deletedAt),
+          isNotNull(workoutSet.completedAt),
+          isNull(workoutSet.deletedAt),
+        ),
+      )
+      .orderBy(desc(workout.startedAt), asc(workoutExercise.position), asc(workoutSet.position));
+
+    type Session = { workoutId: string; workoutName: string; startedAt: Date; sets: (typeof rows)[number]["set"][] };
+    const sessions: Session[] = [];
+    for (const r of rows) {
+      const last = sessions.at(-1);
+      if (last?.workoutId === r.workoutId) last.sets.push(r.set);
+      else sessions.push({ workoutId: r.workoutId, workoutName: r.workoutName, startedAt: r.startedAt, sets: [r.set] });
+    }
+
+    // Oldest first, so a tie goes to the session that set the mark first.
+    const records: Partial<Record<RecordKind, { value: number; workoutId: string; startedAt: Date; set: Session["sets"][number] }>> = {};
+    for (const session of [...sessions].reverse()) {
+      for (const set of session.sets) {
+        for (const kind of RECORD_KINDS[rest.trackingType]) {
+          const value = measure(kind, set);
+          if (value !== null && value > (records[kind]?.value ?? -Infinity)) {
+            records[kind] = { value, workoutId: session.workoutId, startedAt: session.startedAt, set };
+          }
+        }
+      }
+    }
+
+    return c.json({ exercise: { ...rest, custom: ownerId !== null, deleted: deletedAt !== null }, sessions, records }, 200);
   })
   .post("/", zValidator("json", createBody), async (c) => {
     const userId = c.get("user").id;

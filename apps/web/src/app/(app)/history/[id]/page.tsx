@@ -1,0 +1,50 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { use } from "react";
+import { WorkoutLogger } from "@/components/workout-logger";
+import { ErrorText } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useProfile } from "@/lib/profile";
+
+export default function PastWorkoutPage({ params }: PageProps<"/history/[id]">) {
+  const { id } = use(params);
+  const profile = useProfile();
+  const workout = useQuery({
+    queryKey: ["workouts", id],
+    queryFn: async () => {
+      const res = await api.workouts[":id"].$get({ param: { id } });
+      if (res.ok) return res.json();
+      // 400 is a malformed id in the URL; treat it like a missing workout.
+      if ([400, 404].includes(res.status)) return null;
+      throw new Error(`Request failed (${res.status})`);
+    },
+    // The editor keeps its own draft; refetching would not change what it shows.
+    staleTime: Infinity,
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Link href="/history" className="text-sm text-zinc-500 hover:text-foreground">
+        ← History
+      </Link>
+      {(workout.isPending || profile.isPending) && <p className="text-sm text-zinc-500">Loading…</p>}
+      <ErrorText>{(workout.isError || profile.isError) && "Could not load this workout. Reload to try again."}</ErrorText>
+      {workout.data === null && <p className="text-sm text-zinc-500">This workout does not exist.</p>}
+      {workout.data && !workout.data.endedAt && (
+        <p className="text-sm text-zinc-500">
+          This workout is still in progress. <Link href="/workout" className="underline">Open it</Link>
+        </p>
+      )}
+      {workout.data?.endedAt && profile.data && (
+        <WorkoutLogger
+          key={workout.data.id}
+          workout={workout.data}
+          unit={profile.data.unitSystem}
+          timeZone={profile.data.timezone}
+        />
+      )}
+    </div>
+  );
+}

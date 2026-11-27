@@ -6,19 +6,20 @@ Each phase ends with something usable every day.
 
 - Live at https://1stplate.fly.dev (see [operations.md](operations.md)).
 - Working: accounts, settings (units, time zone), exercise library with
-  custom exercises, routines, live workout logger (API tested; the screen
-  builds but has not been tried in a browser yet).
-- **Next up:** try the logger on a phone, then history and personal records.
+  custom exercises, routines, live workout logger, workout history,
+  per-exercise progress and personal records.
+- Testing happens on the hosted instance, not locally.
+- **Next up:** import from Strong, or database backups (see below).
 
 ## Open items outside the phases
 
 Decide or do these when convenient; none blocks phase 2.
 
-- [ ] Confirm sign-up and the exercise library on the live site (no account
-      has been created there yet)
+- [x] Confirm sign-up and the exercise library on the live site
 - [ ] Decide whether to close public sign-up on the hosted instance; if so,
       add a setting that disables new registrations
-- [ ] Add a git remote (GitHub) so CI runs; then consider deploy-on-push
+- [x] Add a git remote (GitHub) so CI runs
+- [ ] Consider deploy-on-push
 - [ ] Database backups for the Fly Postgres (none are configured)
 - [ ] Custom domain for the hosted instance
 - [ ] Public repo hygiene before opening up: CONTRIBUTING, issue templates,
@@ -48,7 +49,9 @@ Decide or do these when convenient; none blocks phase 2.
 - [ ] Logger follow-ups: reorder exercises and set up supersets mid-workout,
       RPE and notes inputs, offline queue (needs the sync decision)
 - [x] Weight entry and display in the user's unit system (stored in kg)
-- [ ] History, per-exercise progress, personal records
+- [x] History (view and edit past workouts), per-exercise progress chart,
+      personal records (estimated 1RM, heaviest weight, set volume, most
+      reps, longest time or distance) with PR badges in the logger
 - [ ] Import from Strong (CSV)
 
 ## 3. Nutrition

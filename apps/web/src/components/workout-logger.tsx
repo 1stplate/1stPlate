@@ -2,11 +2,14 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Button, ErrorText, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
+import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
 import {
   distanceUnit,
   formatDistance,
@@ -24,6 +27,7 @@ type Body = InferRequestType<(typeof api.workouts)[":id"]["$put"]>["json"];
 type SetType = keyof typeof setTypeLabels;
 type TrackingType = keyof typeof trackingTypeLabels;
 type Previous = WorkoutDetail["previous"];
+type Bests = WorkoutDetail["bests"];
 type Field = "weight" | "reps" | "duration" | "distance";
 
 /** Form state: number fields stay as typed text; they convert on each save. */
@@ -256,10 +260,25 @@ function useRestTimer(workoutId: string) {
   return { rest, start, adjust, stop };
 }
 
-export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit: UnitSystem }) {
+/**
+ * Log the workout in progress, or edit a finished one (`workout.endedAt` set):
+ * the same screen without the timers and the finish step.
+ */
+export function WorkoutLogger({
+  workout,
+  unit,
+  timeZone,
+}: {
+  workout: WorkoutDetail;
+  unit: UnitSystem;
+  timeZone: string;
+}) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const finished = workout.endedAt !== null;
   const [draft, setDraft] = useState(() => toDraft(workout, unit));
   const [previous, setPrevious] = useState<Previous>(workout.previous);
+  const [bests, setBests] = useState<Bests>(workout.bests);
   const [picking, setPicking] = useState(workout.exercises.length === 0);
   const [invalid, setInvalid] = useState<Set<string>>(new Set());
   const [ending, setEnding] = useState<"finish" | "discard" | null>(null);
@@ -272,7 +291,12 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
       ).json();
       // The draft stays as typed; only what the server adds is taken from the reply.
       setPrevious(saved.previous);
-      queryClient.setQueryData(currentWorkoutKey, saved);
+      setBests(saved.bests);
+      queryClient.setQueryData(saved.endedAt ? ["workouts", saved.id] : currentWorkoutKey, saved);
+      if (saved.endedAt) {
+        void queryClient.invalidateQueries({ queryKey: ["workouts", "history"] });
+        void queryClient.invalidateQueries({ queryKey: ["workouts", "recent"] });
+      }
     },
     [workout.id, queryClient],
   );
@@ -323,8 +347,12 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
     setInvalid(new Set());
     updateExercise(e.id, (x) => ({
       ...x,
-      sets: x.sets.map((s) => (s.id === set.id ? { ...filled, completedAt: new Date().toISOString() } : s)),
+      sets: x.sets.map((s) =>
+        // Sets ticked while editing a past workout are dated to its end.
+        s.id === set.id ? { ...filled, completedAt: workout.endedAt ?? new Date().toISOString() } : s,
+      ),
     }));
+    if (finished) return;
     // In a superset, rest comes after the last exercise of the round.
     const next = draft.exercises[index + 1];
     const midSuperset = e.supersetGroup !== null && next?.supersetGroup === e.supersetGroup;
@@ -349,9 +377,37 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
     mutationFn: () => ok(api.workouts[":id"].$delete({ param: { id: workout.id } })),
     onSuccess: () => {
       timer.stop();
-      queryClient.setQueryData(currentWorkoutKey, null);
+      if (finished) {
+        queryClient.removeQueries({ queryKey: ["workouts", workout.id] });
+        void queryClient.invalidateQueries({ queryKey: ["workouts"] });
+        router.push("/history");
+      } else {
+        queryClient.setQueryData(currentWorkoutKey, null);
+      }
     },
   });
+
+  const records = useMemo(() => {
+    // An exercise can appear more than once; its records span every appearance.
+    const byExercise = new Map<string, { tracking: TrackingType; sets: { id: string; values: Values & { setType: SetType } }[] }>();
+    for (const e of draft.exercises) {
+      const entry = byExercise.get(e.exerciseId) ?? { tracking: e.trackingType, sets: [] };
+      for (const s of e.sets) {
+        if (!s.completedAt) continue;
+        const value = (f: Field) => parseField(f, s[f], unit) ?? null;
+        entry.sets.push({
+          id: s.id,
+          values: { setType: s.setType, weightKg: value("weight"), reps: value("reps"), durationS: value("duration"), distanceM: value("distance") },
+        });
+      }
+      byExercise.set(e.exerciseId, entry);
+    }
+    const all = new Map<string, RecordKind[]>();
+    for (const [exerciseId, { tracking, sets }] of byExercise) {
+      for (const [id, kinds] of recordsBroken(tracking, bests[exerciseId], sets)) all.set(id, kinds);
+    }
+    return all;
+  }, [draft, bests, unit]);
 
   const allSets = draft.exercises.flatMap((e) => e.sets);
   const done = allSets.filter((s) => s.completedAt).length;
@@ -368,15 +424,36 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
             onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
             className="border-transparent px-0 text-2xl font-semibold tracking-tight focus:border-transparent dark:border-transparent dark:bg-transparent"
           />
-          <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
-            Finish
-          </Button>
+          {!finished && (
+            <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
+              Finish
+            </Button>
+          )}
         </div>
-        <div className="flex items-center gap-3 text-sm text-zinc-500">
-          <Elapsed since={workout.startedAt} />
-          <span>
-            {done} of {allSets.length} sets done
-          </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-500">
+          {finished ? (
+            <span>
+              {new Intl.DateTimeFormat(undefined, {
+                timeZone,
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              }).format(new Date(workout.startedAt))}
+              {" · "}
+              {formatDuration(Math.round((Date.parse(workout.endedAt!) - Date.parse(workout.startedAt)) / 1000))}
+            </span>
+          ) : (
+            <Elapsed since={workout.startedAt} />
+          )}
+          <span>{finished ? `${done} ${done === 1 ? "set" : "sets"}` : `${done} of ${allSets.length} sets done`}</span>
+          {records.size > 0 && (
+            <span className="font-medium text-amber-600 dark:text-amber-400">
+              {records.size} {records.size === 1 ? "record" : "records"}
+            </span>
+          )}
           <SaveIndicator status={autosave.status} />
         </div>
       </div>
@@ -410,10 +487,13 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
             </>
           ) : (
             <>
-              <p className="text-sm">Discard this workout? Everything logged in it will be deleted.</p>
+              <p className="text-sm">
+                {finished ? "Delete this workout from your history?" : "Discard this workout?"} Everything
+                logged in it will be deleted.
+              </p>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
-                  {discard.isPending ? "Discarding…" : "Yes, discard"}
+                  {discard.isPending ? "Deleting…" : finished ? "Yes, delete" : "Yes, discard"}
                 </Button>
                 <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
                   Keep going
@@ -423,7 +503,7 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
           )}
           <ErrorText>
             {(finish.isError && "Could not finish the workout. Check your connection and try again.") ||
-              (discard.isError && "Could not discard the workout. Try again.")}
+              (discard.isError && "Could not delete the workout. Try again.")}
           </ErrorText>
         </div>
       )}
@@ -441,6 +521,8 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
                   draft.exercises[i + 1]?.supersetGroup === e.supersetGroup)
               }
               invalid={invalid}
+              records={records}
+              finished={finished}
               onChange={(change) => updateExercise(e.id, change)}
               onToggle={(s) => toggleDone(i, s)}
               onRemove={() => update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }))}
@@ -477,12 +559,12 @@ export function WorkoutLogger({ workout, unit }: { workout: WorkoutDetail; unit:
             Add exercises
           </Button>
           <Button type="button" variant="danger" onClick={() => setEnding("discard")}>
-            Discard workout
+            {finished ? "Delete workout" : "Discard workout"}
           </Button>
         </div>
       )}
 
-      {timer.rest && <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />}
+      {timer.rest && !finished && <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />}
     </div>
   );
 }
@@ -511,6 +593,8 @@ function ExerciseCard({
   previous,
   inSuperset,
   invalid,
+  records,
+  finished,
   onChange,
   onToggle,
   onRemove,
@@ -520,6 +604,8 @@ function ExerciseCard({
   previous: PreviousSet[];
   inSuperset: boolean;
   invalid: Set<string>;
+  records: Map<string, RecordKind[]>;
+  finished: boolean;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onToggle: (s: DraftSet) => void;
   onRemove: () => void;
@@ -566,7 +652,11 @@ function ExerciseCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="font-medium">{e.name}</h3>
+          <h3 className="font-medium">
+            <Link href={`/exercises/${e.exerciseId}`} className="hover:underline">
+              {e.name}
+            </Link>
+          </h3>
           {inSuperset && <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Superset</p>}
         </div>
         <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
@@ -611,7 +701,17 @@ function ExerciseCard({
                     {mark}
                   </button>
                 </td>
-                <td className="py-1 pr-2 text-zinc-500">{before ? describe(before) : "–"}</td>
+                <td className="py-1 pr-2 text-zinc-500">
+                  {before ? describe(before) : "–"}
+                  {records.has(s.id) && (
+                    <span
+                      className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      title={`New record: ${records.get(s.id)!.map((k) => RECORD_LABELS[k].toLowerCase()).join(", ")}`}
+                    >
+                      PR
+                    </span>
+                  )}
+                </td>
                 {fields.map((f) => {
                   const bad = invalid.has(`${s.id}:${f}`) || parseField(f, s[f], unit) === undefined;
                   return (
@@ -674,6 +774,7 @@ function ExerciseCard({
         >
           + Add set
         </button>
+        {!finished && (
         <label className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
           Rest
           <Select
@@ -691,6 +792,7 @@ function ExerciseCard({
             ))}
           </Select>
         </label>
+        )}
       </div>
     </div>
   );

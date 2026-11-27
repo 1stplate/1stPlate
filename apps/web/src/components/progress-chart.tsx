@@ -1,0 +1,165 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+export type Point = { date: Date; value: number; label: string };
+
+const HEIGHT = 200;
+const PAD = { top: 12, right: 12, bottom: 24, left: 44 };
+
+/** Round tick values covering [min, max]. */
+function niceTicks(min: number, max: number, count = 4) {
+  if (min === max) {
+    const pad = Math.abs(min) * 0.1 || 1;
+    min -= pad;
+    max += pad;
+  }
+  const raw = (max - min) / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
+  const start = Math.floor(min / step) * step;
+  const ticks: number[] = [];
+  for (let t = start; t <= max + step * 0.5; t += step) ticks.push(Number(t.toFixed(10)));
+  return ticks;
+}
+
+/**
+ * One series over time: a 2px line with markers, a crosshair that snaps to
+ * the nearest session, and a tooltip. Arrow keys move between points.
+ */
+export function ProgressChart({
+  points,
+  format,
+  formatDate,
+  title,
+}: {
+  points: Point[];
+  format: (v: number) => string;
+  formatDate: (d: Date) => string;
+  title: string;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [active, setActive] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const values = points.map((p) => p.value);
+  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  const lo = ticks[0];
+  const hi = ticks.at(-1)!;
+  const t0 = points[0].date.getTime();
+  const t1 = points.at(-1)!.date.getTime();
+  const plotW = Math.max(0, width - PAD.left - PAD.right);
+  const plotH = HEIGHT - PAD.top - PAD.bottom;
+  const x = (d: Date) => PAD.left + (t1 === t0 ? plotW / 2 : ((d.getTime() - t0) / (t1 - t0)) * plotW);
+  const y = (v: number) => PAD.top + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
+  const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.date)},${y(p.value)}`).join("");
+
+  function nearest(clientX: number) {
+    const rect = box.current!.getBoundingClientRect();
+    const px = clientX - rect.left;
+    let best = 0;
+    for (let i = 1; i < points.length; i++) {
+      if (Math.abs(x(points[i].date) - px) < Math.abs(x(points[best].date) - px)) best = i;
+    }
+    return best;
+  }
+
+  const shown = active === null ? null : points[active];
+  const last = points.at(-1)!;
+
+  return (
+    <div
+      ref={box}
+      className="relative touch-pan-y select-none text-zinc-500 [--line:#0284c7] dark:[--line:#0891d1]"
+    >
+      {width > 0 && (
+        <svg
+          width={width}
+          height={HEIGHT}
+          role="img"
+          aria-label={`${title}: ${points.length} sessions, latest ${format(last.value)}`}
+          tabIndex={0}
+          className="block outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+          onPointerMove={(e) => setActive(nearest(e.clientX))}
+          onPointerDown={(e) => setActive(nearest(e.clientX))}
+          onPointerLeave={() => setActive(null)}
+          onBlur={() => setActive(null)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+            e.preventDefault();
+            const by = e.key === "ArrowLeft" ? -1 : 1;
+            setActive((a) => Math.min(points.length - 1, Math.max(0, (a ?? points.length) + by)));
+          }}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line
+                x1={PAD.left}
+                x2={width - PAD.right}
+                y1={y(t)}
+                y2={y(t)}
+                className="stroke-zinc-200 dark:stroke-zinc-800"
+                strokeWidth={1}
+              />
+              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-current text-[11px] tabular-nums">
+                {format(t)}
+              </text>
+            </g>
+          ))}
+          <text x={PAD.left} y={HEIGHT - 6} className="fill-current text-[11px]">
+            {formatDate(points[0].date)}
+          </text>
+          {points.length > 1 && (
+            <text x={width - PAD.right} y={HEIGHT - 6} textAnchor="end" className="fill-current text-[11px]">
+              {formatDate(last.date)}
+            </text>
+          )}
+          {shown && (
+            <line
+              x1={x(shown.date)}
+              x2={x(shown.date)}
+              y1={PAD.top}
+              y2={PAD.top + plotH}
+              className="stroke-zinc-400 dark:stroke-zinc-500"
+              strokeWidth={1}
+            />
+          )}
+          <path d={path} fill="none" stroke="var(--line)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {points.map((p, i) => (
+            <circle
+              key={i}
+              cx={x(p.date)}
+              cy={y(p.value)}
+              r={i === active ? 5 : 4}
+              fill="var(--line)"
+              className="stroke-background"
+              strokeWidth={2}
+            />
+          ))}
+        </svg>
+      )}
+      {shown && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-0 rounded-lg border border-zinc-200 bg-background px-2.5 py-1.5 text-xs shadow-sm dark:border-zinc-800"
+          style={{
+            left: Math.min(Math.max(0, x(shown.date) - 70), Math.max(0, width - 140)),
+            width: 140,
+          }}
+        >
+          <span className="block font-semibold text-foreground tabular-nums">{format(shown.value)}</span>
+          <span className="block">{formatDate(shown.date)}</span>
+          <span className="block truncate">{shown.label}</span>
+        </div>
+      )}
+    </div>
+  );
+}

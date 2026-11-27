@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { WorkoutLogger } from "@/components/workout-logger";
 import { Button, ErrorText } from "@/components/ui";
+import { WorkoutList } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
 import { useCurrentWorkout, useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
@@ -17,16 +18,16 @@ export default function WorkoutPage() {
   }
   if (!current.isSuccess || !profile.data) return <p className="text-sm text-zinc-500">Loading…</p>;
   if (current.data) {
-    return <WorkoutLogger key={current.data.id} workout={current.data} unit={profile.data.unitSystem} />;
+    return (
+      <WorkoutLogger
+        key={current.data.id}
+        workout={current.data}
+        unit={profile.data.unitSystem}
+        timeZone={profile.data.timezone}
+      />
+    );
   }
   return <StartScreen timeZone={profile.data.timezone} />;
-}
-
-/** "54 min" or "1 h 12 min". */
-function formatLength(ms: number) {
-  const minutes = Math.max(1, Math.round(ms / 60_000));
-  const h = Math.floor(minutes / 60);
-  return h > 0 ? `${h} h ${minutes % 60} min` : `${minutes} min`;
 }
 
 function StartScreen({ timeZone }: { timeZone: string }) {
@@ -37,9 +38,8 @@ function StartScreen({ timeZone }: { timeZone: string }) {
   });
   const recent = useQuery({
     queryKey: ["workouts", "recent"],
-    queryFn: async () => (await ok(api.workouts.$get({ query: { limit: "10" } }))).json(),
+    queryFn: async () => (await ok(api.workouts.$get({ query: { limit: "5" } }))).json(),
   });
-  const day = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
 
   return (
     <div className="flex flex-col gap-6">
@@ -95,20 +95,14 @@ function StartScreen({ timeZone }: { timeZone: string }) {
         {recent.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
         <ErrorText>{recent.isError && "Could not load recent workouts."}</ErrorText>
         {recent.data?.length === 0 && <p className="text-sm text-zinc-500">Finished workouts show up here.</p>}
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
-          {recent.data?.map((w) => (
-            <li key={w.id} className="py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="font-medium">{w.name}</span>
-                <span className="shrink-0 text-sm text-zinc-500">{day.format(new Date(w.startedAt))}</span>
-              </div>
-              <p className="truncate text-sm text-zinc-500">
-                {formatLength(Date.parse(w.endedAt!) - Date.parse(w.startedAt))} · {w.setCount}{" "}
-                {w.setCount === 1 ? "set" : "sets"} · {w.exercises.join(", ")}
-              </p>
-            </li>
-          ))}
-        </ul>
+        {recent.data && recent.data.length > 0 && (
+          <>
+            <WorkoutList workouts={recent.data} timeZone={timeZone} />
+            <Link href="/history" className="text-sm font-medium hover:underline">
+              All workouts →
+            </Link>
+          </>
+        )}
       </section>
     </div>
   );

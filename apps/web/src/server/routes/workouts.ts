@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
+import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
 const { exercise, routine, routineExercise, routineSet, workout, workoutExercise, workoutSet } = schema;
@@ -357,13 +358,11 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
           )
           .orderBy(asc(workoutSet.position));
 
-  const previous = await previousPerformance(
-    tx,
-    userId,
-    exercises.map((e) => e.exerciseId),
-    id,
-    head.startedAt,
-  );
+  const exerciseIds = exercises.map((e) => e.exerciseId);
+  const [previous, bests] = await Promise.all([
+    previousPerformance(tx, userId, exerciseIds, id, head.startedAt),
+    bestsBefore(tx, userId, exerciseIds, id, head.startedAt),
+  ]);
 
   return {
     ...head,
@@ -373,6 +372,8 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
     })),
     /** Keyed by exercise id: what the user did last time. */
     previous,
+    /** Keyed by exercise id: best marks from before this workout, for record badges. */
+    bests,
   };
 }
 

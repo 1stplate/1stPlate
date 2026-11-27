@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
@@ -123,6 +124,9 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
         {e.secondaryMuscles.length > 0 && ` · Also works: ${e.secondaryMuscles.join(", ")}`}
       </p>
       {e.instructions && <p className="whitespace-pre-line leading-6">{e.instructions}</p>}
+      <Link href={`/exercises/${e.id}`} className="font-medium hover:underline">
+        History and records →
+      </Link>
       {e.custom && (
         <div>
           <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>

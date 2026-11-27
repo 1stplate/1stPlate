@@ -9,6 +9,7 @@ import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
 const tabs = [
   { href: "/workout", label: "Workout" },
+  { href: "/history", label: "History" },
   { href: "/routines", label: "Routines" },
   { href: "/exercises", label: "Exercises" },
   { href: "/settings", label: "Settings" },
@@ -21,9 +22,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <header className="sticky top-0 z-10 border-b border-zinc-200 bg-background dark:border-zinc-800">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-6 px-4 py-3">
-          <span className="font-semibold tracking-tight">1stplate</span>
-          <nav className="flex gap-1 text-sm">
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3 sm:gap-6">
+          <span className="hidden font-semibold tracking-tight sm:inline">1stplate</span>
+          <nav className="-mx-2 flex min-w-0 gap-0.5 overflow-x-auto text-sm sm:mx-0 sm:gap-1">
             {tabs.map((tab) => {
               const active = pathname.startsWith(tab.href);
               return (
@@ -31,7 +32,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   key={tab.href}
                   href={tab.href}
                   aria-current={active ? "page" : undefined}
-                  className={`rounded-lg px-3 py-1.5 font-medium ${
+                  className={`shrink-0 rounded-lg px-2.5 py-1.5 font-medium sm:px-3 ${
                     active
                       ? "bg-zinc-100 dark:bg-zinc-800"
                       : "text-zinc-600 hover:text-foreground dark:text-zinc-400"
