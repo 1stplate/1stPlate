@@ -18,6 +18,9 @@ export function ExercisePicker({
   const exercises = useExercises();
   const [search, setSearch] = useState("");
   const [added, setAdded] = useState(0);
+  // The library is long; show it only once someone searches or asks to browse.
+  const [browsing, setBrowsing] = useState(false);
+  const listOpen = browsing || search.trim() !== "";
   const matches = useMemo(
     () => filterExercises(exercises.data ?? [], search).slice(0, 30),
     [exercises.data, search],
@@ -38,34 +41,53 @@ export function ExercisePicker({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {exercises.isPending && <p className="text-sm text-muted">Loading exercises…</p>}
       <ErrorText>{exercises.isError && "Could not load exercises."}</ErrorText>
-      {exercises.isSuccess && matches.length === 0 && (
-        <p className="text-sm text-muted">No exercises match.</p>
-      )}
-      <ul className="max-h-80 divide-y divide-line overflow-y-auto">
-        {matches.map((x) => (
-          <li key={x.id}>
+      {!listOpen ? (
+        <button
+          type="button"
+          className="self-start text-sm font-medium text-accent hover:underline"
+          onClick={() => setBrowsing(true)}
+        >
+          Browse all exercises
+        </button>
+      ) : (
+        <>
+          {exercises.isPending && <p className="text-sm text-muted">Loading exercises…</p>}
+          {exercises.isSuccess && matches.length === 0 && <p className="text-sm text-muted">No exercises match.</p>}
+          <ul className="max-h-80 divide-y divide-line overflow-y-auto">
+            {matches.map((x) => (
+              <li key={x.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
+                  onClick={() => {
+                    onPick(x);
+                    setAdded((n) => n + 1);
+                  }}
+                >
+                  <span>
+                    <span className="text-sm font-medium">{x.name}</span>
+                    <span className="block text-xs text-muted">
+                      {[x.primaryMuscle, x.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
+                        trackingTypeLabels[x.trackingType]}
+                    </span>
+                  </span>
+                  <span className="text-sm text-muted">Add</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {browsing && !search.trim() && (
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
-              onClick={() => {
-                onPick(x);
-                setAdded((n) => n + 1);
-              }}
+              className="self-start text-sm font-medium text-muted hover:text-foreground"
+              onClick={() => setBrowsing(false)}
             >
-              <span>
-                <span className="text-sm font-medium">{x.name}</span>
-                <span className="block text-xs text-muted">
-                  {[x.primaryMuscle, x.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
-                    trackingTypeLabels[x.trackingType]}
-                </span>
-              </span>
-              <span className="text-sm text-muted">Add</span>
+              Hide list
             </button>
-          </li>
-        ))}
-      </ul>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { PrimaryAction } from "@/components/primary-action";
 import { WorkoutLogger } from "@/components/workout-logger";
 import { Button, ErrorText } from "@/components/ui";
 import { WorkoutList } from "@/components/workout-list";
@@ -44,11 +45,13 @@ function StartScreen({ timeZone }: { timeZone: string }) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Workout</h1>
-        <div>
-          <Button type="button" disabled={start.isPending} onClick={() => start.mutate(undefined)}>
-            Start an empty workout
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Workout</h1>
+          <PrimaryAction
+            label="Start an empty workout"
+            disabled={start.isPending}
+            onClick={() => start.mutate(undefined)}
+          />
         </div>
         <ErrorText>
           {start.isError &&

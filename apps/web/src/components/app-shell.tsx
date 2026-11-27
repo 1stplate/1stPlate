@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
+import { MOBILE_ACTION_SLOT } from "@/components/primary-action";
 import { useProfile } from "@/lib/profile";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
@@ -69,12 +70,13 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
-        <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(var(--tabbar-h)+5rem)] md:px-8 md:pt-8 md:pb-12">
+        <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(var(--tabbar-h)+8.5rem)] md:px-8 md:pt-8 md:pb-12">
           {children}
         </div>
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
+        <div id={MOBILE_ACTION_SLOT} className="flex flex-col" />
         {!onLogger && <ResumeBar />}
         <nav
           aria-label="Main"

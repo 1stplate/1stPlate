@@ -4,6 +4,7 @@ import { db } from "./db";
 import { requireUser } from "./routes/_auth";
 import { adminRoutes } from "./routes/admin";
 import { exerciseRoutes } from "./routes/exercises";
+import { measurementRoutes } from "./routes/measurements";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
 import { workoutRoutes } from "./routes/workouts";
@@ -29,6 +30,7 @@ export const api = new Hono()
   .route("/exercises", exerciseRoutes)
   .route("/routines", routineRoutes)
   .route("/workouts", workoutRoutes)
+  .route("/measurements", measurementRoutes)
   .route("/admin", adminRoutes);
 
 export type Api = typeof api;

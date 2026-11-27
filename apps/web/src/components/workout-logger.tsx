@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, ErrorText, Input, Select } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
@@ -415,6 +415,7 @@ export function WorkoutLogger({
 
   return (
     <div className="flex flex-col gap-4 pb-24">
+      <DurationSuggestions />
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <Input
@@ -720,9 +721,11 @@ function ExerciseCard({
                         aria-label={`Set ${n + 1} ${labels[f]}`}
                         aria-invalid={bad || undefined}
                         inputMode={f === "reps" ? "numeric" : f === "duration" ? "text" : "decimal"}
+                        list={f === "duration" ? DURATION_LIST_ID : undefined}
+                        title={f === "duration" ? "Type 90, 1:30 or 1m 30s, or pick a time" : undefined}
                         placeholder={placeholder?.[f] || "–"}
                         value={s[f]}
-                        className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-danger" : ""}`}
+                        className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-danger!" : ""}`}
                         onChange={(ev) => setSet(s.id, { [f]: ev.target.value })}
                       />
                     </td>
@@ -758,6 +761,13 @@ function ExerciseCard({
           })}
         </tbody>
       </table>
+      {e.sets.some((s) => fields.some((f) => invalid.has(`${s.id}:${f}`) || parseField(f, s[f], unit) === undefined)) && (
+        <p role="alert" className="text-sm text-danger">
+          {fields.includes("duration")
+            ? "Fill in the highlighted fields. Times can be 90, 1:30 or 1m 30s."
+            : "Fill in the highlighted fields."}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <button

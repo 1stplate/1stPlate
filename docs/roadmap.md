@@ -4,8 +4,10 @@ Each phase ends with something usable every day.
 
 ## Where things stand (27 November 2026)
 
-- Live at https://1stplate.fly.dev (see [operations.md](operations.md)).
-- Working: accounts, profile settings (units, time zone, colour finish),
+- Live at https://app.1stplate.com (see [operations.md](operations.md)).
+- Working: accounts, profile settings (units, time zone, colour finish,
+  height, date of birth, sex), weigh-ins (weight and body fat) logged from
+  the profile or the dashboard,
   exercise library with custom exercises, routines, live workout logger,
   workout history, per-exercise progress and personal records.
 - The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
@@ -30,7 +32,7 @@ Decide or do these when convenient; none blocks phase 2.
 - [x] Add a git remote (GitHub) so CI runs
 - [ ] Consider deploy-on-push
 - [ ] Database backups for the Fly Postgres (none are configured)
-- [ ] Custom domain for the hosted instance
+- [x] Custom domain for the hosted instance (app.1stplate.com)
 - [ ] Admin area follow-ups: billing and plan per account, account detail
       (disable, delete), paging once the account list grows
 - [ ] Public repo hygiene before opening up: CONTRIBUTING, issue templates,

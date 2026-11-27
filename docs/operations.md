@@ -4,7 +4,7 @@
 
 | Thing | Value |
 |---|---|
-| URL | https://1stplate.fly.dev |
+| URL | https://app.1stplate.com (custom domain, Fly-issued certificate); also https://1stplate.fly.dev |
 | Fly organisation | `1stplate` |
 | App | `1stplate`: one shared-cpu machine, 512 MB, region `lax` |
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
