@@ -2,12 +2,17 @@
 
 Each phase ends with something usable every day.
 
-## Where things stand (26 November 2026)
+## Where things stand (27 November 2026)
 
 - Live at https://1stplate.fly.dev (see [operations.md](operations.md)).
-- Working: accounts, settings (units, time zone), exercise library with
-  custom exercises, routines, live workout logger, workout history,
-  per-exercise progress and personal records.
+- Working: accounts, profile settings (units, time zone, colour finish),
+  exercise library with custom exercises, routines, live workout logger,
+  workout history, per-exercise progress and personal records.
+- The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
+  and Profile. Nutrition and Recovery show "coming soon" pages. The look is
+  "bare metal": matte greys, one accent, Geist type. Light or dark follows the
+  device; the finish (Raw Steel by default, Graphite, Patina) is a profile
+  setting.
 - Testing happens on the hosted instance, not locally.
 - **Next up:** import from Strong, or database backups (see below).
 
@@ -64,6 +69,7 @@ Decide or do these when convenient; none blocks phase 2.
 
 ## 4. One picture
 
+- [x] Dashboard with this week's training and a timeline of workouts
 - [ ] Daily and weekly dashboard across training, nutrition and body metrics
 - [ ] Documented public API, personal access tokens, webhooks
 - [ ] Full data export
@@ -73,7 +79,7 @@ Decide or do these when convenient; none blocks phase 2.
 - [ ] Expo app with offline workout logging and sync
 - [ ] HealthKit and Health Connect sync into measurements
 
-## 6. Mind
+## 6. Recovery
 
 - [ ] Mood and stress check-ins
 - [ ] Meditation and breathing session log

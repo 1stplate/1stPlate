@@ -1,8 +1,8 @@
 import type { ComponentProps, ReactNode } from "react";
 
 const control =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none " +
-  "focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-200";
+  "w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none " +
+  "focus:border-accent disabled:opacity-60";
 
 export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={`${control} ${props.className ?? ""}`} />;
@@ -22,11 +22,9 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 const variants = {
-  primary:
-    "bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300",
-  secondary:
-    "border border-zinc-300 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800",
-  danger: "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950",
+  primary: "bg-accent text-on-accent hover:opacity-90",
+  secondary: "border border-line hover:bg-raised",
+  danger: "text-danger hover:bg-danger-soft",
 };
 
 export function Button({
@@ -44,8 +42,29 @@ export function Button({
 export function ErrorText({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+    <p role="alert" className="text-sm text-danger">
       {children}
     </p>
+  );
+}
+
+/** A page title with an optional mono eyebrow above it and actions to its right. */
+export function PageHeader({
+  title,
+  eyebrow,
+  children,
+}: {
+  title: string;
+  eyebrow?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div className="flex flex-col gap-1.5">
+        {eyebrow && <span className="label">{eyebrow}</span>}
+        <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight">{title}</h1>
+      </div>
+      {children}
+    </header>
   );
 }

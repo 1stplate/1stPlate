@@ -22,21 +22,21 @@ export function WorkoutList({ workouts, timeZone }: { workouts: Summary[]; timeZ
   const year = new Intl.DateTimeFormat(undefined, { timeZone, year: "numeric" });
   const thisYear = year.format(new Date());
   return (
-    <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+    <ul className="divide-y divide-line">
       {workouts.map((w) => {
         const started = new Date(w.startedAt);
         const y = year.format(started);
         return (
           <li key={w.id}>
-            <Link href={`/history/${w.id}`} className="block py-3 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+            <Link href={`/fitness/history/${w.id}`} className="block py-3 hover:bg-surface">
               <span className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">{w.name}</span>
-                <span className="shrink-0 text-sm text-zinc-500">
+                <span className="shrink-0 text-sm text-muted">
                   {day.format(started)}
                   {y !== thisYear && ` ${y}`}
                 </span>
               </span>
-              <span className="block truncate text-sm text-zinc-500">
+              <span className="block truncate text-sm text-muted">
                 {w.endedAt && `${formatLength(Date.parse(w.endedAt) - Date.parse(w.startedAt))} · `}
                 {w.setCount} {w.setCount === 1 ? "set" : "sets"}
                 {w.exercises.length > 0 && ` · ${w.exercises.join(", ")}`}

@@ -380,7 +380,7 @@ export function WorkoutLogger({
       if (finished) {
         queryClient.removeQueries({ queryKey: ["workouts", workout.id] });
         void queryClient.invalidateQueries({ queryKey: ["workouts"] });
-        router.push("/history");
+        router.push("/fitness/history");
       } else {
         queryClient.setQueryData(currentWorkoutKey, null);
       }
@@ -422,7 +422,7 @@ export function WorkoutLogger({
             value={draft.name}
             maxLength={120}
             onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
-            className="border-transparent px-0 text-2xl font-semibold tracking-tight focus:border-transparent dark:border-transparent dark:bg-transparent"
+            className="border-transparent! bg-transparent! px-0 text-2xl font-semibold tracking-tight focus:border-transparent!"
           />
           {!finished && (
             <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
@@ -430,7 +430,7 @@ export function WorkoutLogger({
             </Button>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-500">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           {finished ? (
             <span>
               {new Intl.DateTimeFormat(undefined, {
@@ -450,7 +450,7 @@ export function WorkoutLogger({
           )}
           <span>{finished ? `${done} ${done === 1 ? "set" : "sets"}` : `${done} of ${allSets.length} sets done`}</span>
           {records.size > 0 && (
-            <span className="font-medium text-amber-600 dark:text-amber-400">
+            <span className="font-medium text-accent">
               {records.size} {records.size === 1 ? "record" : "records"}
             </span>
           )}
@@ -459,7 +459,7 @@ export function WorkoutLogger({
       </div>
 
       {ending && (
-        <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+        <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
           {ending === "finish" ? (
             <>
               <p className="text-sm">
@@ -577,13 +577,13 @@ function Elapsed({ since }: { since: string }) {
 
 function SaveIndicator({ status }: { status: SaveStatus }) {
   if (status === "error") {
-    return <span className="text-red-600 dark:text-red-400">Not saved, retrying…</span>;
+    return <span className="text-danger">Not saved, retrying…</span>;
   }
   return <span>{status === "saving" ? "Saving…" : "Saved"}</span>;
 }
 
 const small =
-  "rounded-md px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800";
+  "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
 
 type PreviousSet = Previous[string]["sets"][number];
 
@@ -646,18 +646,18 @@ function ExerciseCard({
     <div
       className={`flex flex-col gap-3 rounded-xl border p-4 ${
         inSuperset
-          ? "border-l-4 border-zinc-200 border-l-sky-500 dark:border-zinc-800 dark:border-l-sky-400"
-          : "border-zinc-200 dark:border-zinc-800"
+          ? "border-l-4 border-line border-l-accent"
+          : "border-line"
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="font-medium">
-            <Link href={`/exercises/${e.exerciseId}`} className="hover:underline">
+            <Link href={`/fitness/exercises/${e.exerciseId}`} className="hover:underline">
               {e.name}
             </Link>
           </h3>
-          {inSuperset && <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Superset</p>}
+          {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
         </div>
         <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
           Remove
@@ -665,7 +665,7 @@ function ExerciseCard({
       </div>
 
       <table className="w-full text-sm">
-        <thead className="text-left text-xs text-zinc-500">
+        <thead className="text-left text-xs text-muted">
           <tr>
             <th className="w-9 pb-1 font-medium">Set</th>
             <th className="pb-1 font-medium">Previous</th>
@@ -685,11 +685,11 @@ function ExerciseCard({
             const placeholder = before ? fieldText(before, unit) : undefined;
             const doneRow = !!s.completedAt;
             return (
-              <tr key={s.id} className={doneRow ? "bg-emerald-50 dark:bg-emerald-950/40" : ""}>
+              <tr key={s.id} className={doneRow ? "bg-accent-soft" : ""}>
                 <td className="py-1 pl-1">
                   <button
                     type="button"
-                    className="w-7 rounded-md py-1 font-medium tabular-nums hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    className="w-7 rounded-md py-1 font-medium tabular-nums hover:bg-raised"
                     title={`${setTypeLabels[s.setType]}. Tap to change.`}
                     aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type`}
                     onClick={() =>
@@ -701,11 +701,11 @@ function ExerciseCard({
                     {mark}
                   </button>
                 </td>
-                <td className="py-1 pr-2 text-zinc-500">
+                <td className="py-1 pr-2 text-muted">
                   {before ? describe(before) : "–"}
                   {records.has(s.id) && (
                     <span
-                      className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-300"
+                      className="ml-1.5 rounded bg-accent-soft px-1 py-0.5 font-mono text-[10px] font-semibold text-accent"
                       title={`New record: ${records.get(s.id)!.map((k) => RECORD_LABELS[k].toLowerCase()).join(", ")}`}
                     >
                       PR
@@ -722,7 +722,7 @@ function ExerciseCard({
                         inputMode={f === "reps" ? "numeric" : f === "duration" ? "text" : "decimal"}
                         placeholder={placeholder?.[f] || "–"}
                         value={s[f]}
-                        className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-red-500 dark:border-red-400" : ""}`}
+                        className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-danger" : ""}`}
                         onChange={(ev) => setSet(s.id, { [f]: ev.target.value })}
                       />
                     </td>
@@ -736,8 +736,8 @@ function ExerciseCard({
                     onClick={() => onToggle(s)}
                     className={`h-8 w-8 rounded-md border text-base font-semibold ${
                       doneRow
-                        ? "border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500"
-                        : "border-zinc-300 text-zinc-400 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        ? "border-accent bg-accent text-on-accent"
+                        : "border-line text-muted hover:bg-raised"
                     }`}
                   >
                     ✓
@@ -762,7 +762,7 @@ function ExerciseCard({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <button
           type="button"
-          className="font-medium text-zinc-700 hover:underline dark:text-zinc-300"
+          className="font-medium text-foreground hover:underline"
           onClick={() =>
             onChange((x) => {
               const prev = x.sets.at(-1);
@@ -775,7 +775,7 @@ function ExerciseCard({
           + Add set
         </button>
         {!finished && (
-        <label className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+        <label className="flex items-center gap-2 text-muted">
           Rest
           <Select
             className="w-auto px-2 py-1 text-sm"
@@ -819,13 +819,13 @@ function RestBar({
   }, [over, onStop]);
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-200 bg-background dark:border-zinc-800">
+    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-20 border-t border-line bg-background md:left-(--sidebar-w)">
       <div
-        className="h-1 bg-sky-500 transition-[width] duration-200 dark:bg-sky-400"
+        className="h-1 bg-accent transition-[width] duration-200"
         style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}
       />
       <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-3">
-        <span className="text-sm text-zinc-500">{over ? "Rest over" : "Rest"}</span>
+        <span className="text-sm text-muted">{over ? "Rest over" : "Rest"}</span>
         <span className="text-2xl font-semibold tabular-nums" role="timer" aria-live="off">
           {formatDuration(left)}
         </span>

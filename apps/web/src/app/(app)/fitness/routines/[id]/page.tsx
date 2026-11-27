@@ -7,7 +7,7 @@ import { RoutineEditor } from "@/components/routine-editor";
 import { ErrorText } from "@/components/ui";
 import { api } from "@/lib/api";
 
-export default function RoutinePage({ params }: PageProps<"/routines/[id]">) {
+export default function RoutinePage({ params }: PageProps<"/fitness/routines/[id]">) {
   const { id } = use(params);
   const routine = useQuery({
     queryKey: ["routines", id],
@@ -22,12 +22,12 @@ export default function RoutinePage({ params }: PageProps<"/routines/[id]">) {
 
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/routines" className="text-sm text-zinc-500 hover:text-foreground">
+      <Link href="/fitness/routines" className="text-sm text-muted hover:text-foreground">
         ← Routines
       </Link>
-      {routine.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
+      {routine.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{routine.isError && "Could not load this routine. Reload to try again."}</ErrorText>
-      {routine.data === null && <p className="text-sm text-zinc-500">This routine does not exist.</p>}
+      {routine.data === null && <p className="text-sm text-muted">This routine does not exist.</p>}
       {routine.data && (
         <>
           <h1 className="text-2xl font-semibold tracking-tight">{routine.data.name}</h1>

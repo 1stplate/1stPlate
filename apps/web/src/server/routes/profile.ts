@@ -20,9 +20,10 @@ const isTimeZone = (tz: string) => {
 const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
+  theme: z.enum(profile.theme.enumValues).optional(),
 });
 
-const columns = { unitSystem: profile.unitSystem, timezone: profile.timezone };
+const columns = { unitSystem: profile.unitSystem, timezone: profile.timezone, theme: profile.theme };
 
 export const profileRoutes = new Hono<AuthEnv>()
   .use(requireUser)

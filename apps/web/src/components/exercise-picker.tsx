@@ -24,7 +24,7 @@ export function ExercisePicker({
   );
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-medium">Add exercises</h3>
         <Button type="button" variant="secondary" onClick={onDone}>
@@ -38,17 +38,17 @@ export function ExercisePicker({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
-      {exercises.isPending && <p className="text-sm text-zinc-500">Loading exercises…</p>}
+      {exercises.isPending && <p className="text-sm text-muted">Loading exercises…</p>}
       <ErrorText>{exercises.isError && "Could not load exercises."}</ErrorText>
       {exercises.isSuccess && matches.length === 0 && (
-        <p className="text-sm text-zinc-500">No exercises match.</p>
+        <p className="text-sm text-muted">No exercises match.</p>
       )}
-      <ul className="max-h-80 divide-y divide-zinc-200 overflow-y-auto dark:divide-zinc-800">
+      <ul className="max-h-80 divide-y divide-line overflow-y-auto">
         {matches.map((x) => (
           <li key={x.id}>
             <button
               type="button"
-              className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900"
+              className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
               onClick={() => {
                 onPick(x);
                 setAdded((n) => n + 1);
@@ -56,12 +56,12 @@ export function ExercisePicker({
             >
               <span>
                 <span className="text-sm font-medium">{x.name}</span>
-                <span className="block text-xs text-zinc-500">
+                <span className="block text-xs text-muted">
                   {[x.primaryMuscle, x.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
                     trackingTypeLabels[x.trackingType]}
                 </span>
               </span>
-              <span className="text-sm text-zinc-500">Add</span>
+              <span className="text-sm text-muted">Add</span>
             </button>
           </li>
         ))}

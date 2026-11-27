@@ -78,7 +78,7 @@ export function ProgressChart({
   return (
     <div
       ref={box}
-      className="relative touch-pan-y select-none text-zinc-500 [--line:#0284c7] dark:[--line:#0891d1]"
+      className="relative touch-pan-y select-none text-muted [--line:var(--color-accent)]"
     >
       {width > 0 && (
         <svg
@@ -87,7 +87,7 @@ export function ProgressChart({
           role="img"
           aria-label={`${title}: ${points.length} sessions, latest ${format(last.value)}`}
           tabIndex={0}
-          className="block outline-none focus-visible:ring-2 focus-visible:ring-zinc-400"
+          className="block outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onPointerMove={(e) => setActive(nearest(e.clientX))}
           onPointerDown={(e) => setActive(nearest(e.clientX))}
           onPointerLeave={() => setActive(null)}
@@ -106,7 +106,7 @@ export function ProgressChart({
                 x2={width - PAD.right}
                 y1={y(t)}
                 y2={y(t)}
-                className="stroke-zinc-200 dark:stroke-zinc-800"
+                className="stroke-line"
                 strokeWidth={1}
               />
               <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-current text-[11px] tabular-nums">
@@ -128,7 +128,7 @@ export function ProgressChart({
               x2={x(shown.date)}
               y1={PAD.top}
               y2={PAD.top + plotH}
-              className="stroke-zinc-400 dark:stroke-zinc-500"
+              className="stroke-muted"
               strokeWidth={1}
             />
           )}
@@ -149,7 +149,7 @@ export function ProgressChart({
       {shown && (
         <div
           role="status"
-          className="pointer-events-none absolute top-0 rounded-lg border border-zinc-200 bg-background px-2.5 py-1.5 text-xs shadow-sm dark:border-zinc-800"
+          className="pointer-events-none absolute top-0 rounded-lg border border-line bg-background px-2.5 py-1.5 text-xs"
           style={{
             left: Math.min(Math.max(0, x(shown.date) - 70), Math.max(0, width - 140)),
             width: 140,

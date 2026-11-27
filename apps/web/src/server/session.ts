@@ -13,5 +13,5 @@ export async function requireUser() {
 /** Send signed-in visitors straight to the app. */
 export async function redirectIfSignedIn() {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (session) redirect("/exercises");
+  if (session) redirect("/dashboard");
 }

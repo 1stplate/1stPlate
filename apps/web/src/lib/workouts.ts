@@ -35,7 +35,7 @@ export function useStartWorkout() {
     },
     onSuccess: (workout) => {
       queryClient.setQueryData(currentWorkoutKey, workout);
-      router.push("/workout");
+      router.push("/fitness/workout");
     },
     onError: (err) => {
       if (err instanceof WorkoutInProgress) void queryClient.invalidateQueries({ queryKey: currentWorkoutKey });

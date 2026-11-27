@@ -155,7 +155,7 @@ function detach(list: DraftExercise[], index: number) {
 /** Create a routine (no `routine`) or edit one. */
 export function RoutineEditor({ routine }: { routine?: RoutineDetail }) {
   const unit = useUnitSystem();
-  if (!unit) return <p className="text-sm text-zinc-500">Loading…</p>;
+  if (!unit) return <p className="text-sm text-muted">Loading…</p>;
   return <EditorForm key={routine?.id ?? "new"} routine={routine} unit={unit} />;
 }
 
@@ -192,7 +192,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       setDirty(false);
       queryClient.setQueryData(["routines", saved.id], saved);
       void queryClient.invalidateQueries({ queryKey: ["routines"], exact: true });
-      if (!routine) router.replace(`/routines/${saved.id}`);
+      if (!routine) router.replace(`/fitness/routines/${saved.id}`);
     },
   });
 
@@ -202,7 +202,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       setDirty(false);
       queryClient.removeQueries({ queryKey: ["routines", routine!.id] });
       void queryClient.invalidateQueries({ queryKey: ["routines"], exact: true });
-      router.push("/routines");
+      router.push("/fitness/routines");
     },
   });
 
@@ -249,13 +249,13 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
             rows={2}
             placeholder="Optional"
             onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-200"
+            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none focus:border-accent"
           />
         </Field>
       </div>
 
       {draft.exercises.length === 0 && !picking && (
-        <p className="text-sm text-zinc-500">No exercises yet.</p>
+        <p className="text-sm text-muted">No exercises yet.</p>
       )}
 
       <ol className="flex flex-col">
@@ -308,11 +308,11 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       <ErrorText>
         {problem ?? (save.isError && "Could not save the routine. Try again.")}
       </ErrorText>
-      <div className="sticky bottom-0 -mx-4 flex items-center gap-3 border-t border-zinc-200 bg-background px-4 py-3 dark:border-zinc-800">
+      <div className="sticky bottom-(--tabbar-h) -mx-4 flex items-center gap-3 border-t border-line bg-background px-4 py-3 md:-mx-8 md:px-8">
         <Button type="submit" disabled={save.isPending || (!!routine && !dirty)}>
           {save.isPending ? "Saving…" : routine ? "Save changes" : "Create routine"}
         </Button>
-        {routine && !dirty && save.isSuccess && <span className="text-sm text-zinc-500">Saved</span>}
+        {routine && !dirty && save.isSuccess && <span className="text-sm text-muted">Saved</span>}
         {routine && (
           <span className="ml-auto">
             {confirmingDelete ? (
@@ -338,7 +338,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
 }
 
 const small =
-  "rounded-md px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800";
+  "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
 
 function ExerciseCard({
   exercise: e,
@@ -386,14 +386,14 @@ function ExerciseCard({
     <div
       className={`flex flex-col gap-3 rounded-xl border p-4 ${
         inSuperset
-          ? "border-l-4 border-zinc-200 border-l-sky-500 dark:border-zinc-800 dark:border-l-sky-400"
-          : "border-zinc-200 dark:border-zinc-800"
+          ? "border-l-4 border-line border-l-accent"
+          : "border-line"
       } ${e.linked ? "rounded-t-none border-t-0" : ""}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="font-medium">{e.name}</h3>
-          {inSuperset && <p className="text-xs font-medium text-sky-600 dark:text-sky-400">Superset</p>}
+          {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
         </div>
         <div className="flex shrink-0">
           <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
@@ -409,7 +409,7 @@ function ExerciseCard({
       </div>
 
       <table className="w-full text-sm">
-        <thead className="text-left text-xs text-zinc-500">
+        <thead className="text-left text-xs text-muted">
           <tr>
             <th className="w-10 pb-1 font-medium">Set</th>
             <th className="pb-1 font-medium">Type</th>
@@ -472,7 +472,7 @@ function ExerciseCard({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <button
           type="button"
-          className="font-medium text-zinc-700 hover:underline dark:text-zinc-300"
+          className="font-medium text-foreground hover:underline"
           onClick={() =>
             onChange((x) => {
               const prev = x.sets.at(-1);
@@ -484,7 +484,7 @@ function ExerciseCard({
         >
           + Add set
         </button>
-        <label className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+        <label className="flex items-center gap-2 text-muted">
           Rest
           <Select
             className="w-auto px-2 py-1 text-sm"
@@ -502,7 +502,7 @@ function ExerciseCard({
           </Select>
         </label>
         {!first && (
-          <label className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
+          <label className="flex items-center gap-2 text-muted">
             <input
               type="checkbox"
               checked={e.linked}

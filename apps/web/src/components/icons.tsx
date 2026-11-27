@@ -1,0 +1,34 @@
+import type { SVGProps } from "react";
+
+/** Single-path stroke icons on a 24-unit grid; they take the text colour. */
+const paths = {
+  dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
+  fitness: "M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12",
+  nutrition: "M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 6s1 4 3 4M17 3v18",
+  recovery: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+  weight: "M5 4h14l-1.5 16h-11zM9 9a3 3 0 0 1 6 0",
+  plus: "M12 5v14M5 12h14",
+  chevron: "M9 6l6 6-6 6",
+} as const;
+
+export type IconName = keyof typeof paths;
+
+export function Icon({ name, size = 20, ...props }: { name: IconName; size?: number } & SVGProps<SVGSVGElement>) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}

@@ -51,7 +51,7 @@ function describeSet(s: HistorySet, tracking: TrackingType, unit: UnitSystem) {
   }
 }
 
-export default function ExerciseProgressPage({ params }: PageProps<"/exercises/[id]">) {
+export default function ExerciseProgressPage({ params }: PageProps<"/fitness/exercises/[id]">) {
   const { id } = use(params);
   const profile = useProfile();
   const history = useQuery({
@@ -66,12 +66,12 @@ export default function ExerciseProgressPage({ params }: PageProps<"/exercises/[
 
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/exercises" className="text-sm text-zinc-500 hover:text-foreground">
+      <Link href="/fitness/exercises" className="text-sm text-muted hover:text-foreground">
         ← Exercises
       </Link>
-      {(history.isPending || profile.isPending) && <p className="text-sm text-zinc-500">Loading…</p>}
+      {(history.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{(history.isError || profile.isError) && "Could not load this exercise. Reload to try again."}</ErrorText>
-      {history.data === null && <p className="text-sm text-zinc-500">This exercise does not exist.</p>}
+      {history.data === null && <p className="text-sm text-muted">This exercise does not exist.</p>}
       {history.data && profile.data && (
         <Progress history={history.data} unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
       )}
@@ -98,7 +98,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
     <>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{e.name}</h1>
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-muted">
           {[e.primaryMuscle, e.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
             trackingTypeLabels[e.trackingType]}
           {e.deleted && " · Deleted"}
@@ -106,7 +106,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
       </div>
 
       {sessions.length === 0 ? (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-muted">
           No finished workouts include this exercise yet. Records and progress show up here after the first one.
         </p>
       ) : (
@@ -115,11 +115,11 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
             {kinds.map((k) => {
               const r = records[k];
               return (
-                <div key={k} className="rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
-                  <p className="text-xs text-zinc-500">{RECORD_LABELS[k]}</p>
+                <div key={k} className="rounded-xl border border-line p-3">
+                  <p className="text-xs text-muted">{RECORD_LABELS[k]}</p>
                   <p className="text-lg font-semibold tabular-nums">{r ? formatValue(k, r.value, unit) : "–"}</p>
                   {r && (
-                    <Link href={`/history/${r.workoutId}`} className="text-xs text-zinc-500 hover:underline">
+                    <Link href={`/fitness/history/${r.workoutId}`} className="text-xs text-muted hover:underline">
                       {k === "e1rm" || k === "volume" ? `${describeSet(r.set, e.trackingType, unit)} · ` : ""}
                       {day.format(new Date(r.startedAt))}
                     </Link>
@@ -148,7 +148,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
               )}
             </div>
             {points.length === 0 ? (
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-muted">
                 No sets count toward this yet{kind === "e1rm" && " (it needs a weight and 1 to 12 reps)"}.
               </p>
             ) : (
@@ -164,14 +164,14 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
 
           <section className="flex flex-col gap-2">
             <h2 className="font-medium">Sessions</h2>
-            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <ul className="divide-y divide-line">
               {sessions.map((s) => (
                 <li key={s.workoutId} className="py-3">
-                  <Link href={`/history/${s.workoutId}`} className="flex items-baseline justify-between gap-3 hover:underline">
+                  <Link href={`/fitness/history/${s.workoutId}`} className="flex items-baseline justify-between gap-3 hover:underline">
                     <span className="font-medium">{s.workoutName}</span>
-                    <span className="shrink-0 text-sm text-zinc-500">{day.format(new Date(s.startedAt))}</span>
+                    <span className="shrink-0 text-sm text-muted">{day.format(new Date(s.startedAt))}</span>
                   </Link>
-                  <p className="text-sm text-zinc-500">
+                  <p className="text-sm text-muted">
                     {s.sets
                       .map((set) => `${setTypeMarks[set.setType] ? `${setTypeMarks[set.setType]} ` : ""}${describeSet(set, e.trackingType, unit)}`)
                       .join(", ")}

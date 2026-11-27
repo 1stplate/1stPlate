@@ -58,13 +58,13 @@ export default function ExercisesPage() {
         </Select>
       </div>
 
-      {exercises.isPending && <p className="text-sm text-zinc-500">Loading exercises…</p>}
+      {exercises.isPending && <p className="text-sm text-muted">Loading exercises…</p>}
       <ErrorText>{exercises.isError && "Could not load exercises. Reload to try again."}</ErrorText>
       {exercises.isSuccess && matches.length === 0 && (
-        <p className="text-sm text-zinc-500">No exercises match.</p>
+        <p className="text-sm text-muted">No exercises match.</p>
       )}
 
-      <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+      <ul className="divide-y divide-line">
         {matches.slice(0, SHOWN).map((e) => (
           <li key={e.id}>
             <button
@@ -74,13 +74,13 @@ export default function ExercisesPage() {
             >
               <span>
                 <span className="font-medium">{e.name}</span>
-                <span className="block text-sm text-zinc-500">
+                <span className="block text-sm text-muted">
                   {[e.primaryMuscle, e.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
                     trackingTypeLabels[e.trackingType]}
                 </span>
               </span>
               {e.custom && (
-                <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium dark:bg-zinc-800">
+                <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium">
                   Custom
                 </span>
               )}
@@ -90,7 +90,7 @@ export default function ExercisesPage() {
         ))}
       </ul>
       {matches.length > SHOWN && (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-muted">
           Showing {SHOWN} of {matches.length}. Search to narrow the list.
         </p>
       )}
@@ -113,18 +113,18 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
     },
   });
 
-  if (detail.isPending) return <p className="pb-3 text-sm text-zinc-500">Loading…</p>;
+  if (detail.isPending) return <p className="pb-3 text-sm text-muted">Loading…</p>;
   if (detail.isError) return <ErrorText>Could not load this exercise.</ErrorText>;
   const e = detail.data;
 
   return (
     <div className="flex flex-col gap-2 pb-4 text-sm">
-      <p className="text-zinc-500">
+      <p className="text-muted">
         Tracks: {trackingTypeLabels[e.trackingType].toLowerCase()}
         {e.secondaryMuscles.length > 0 && ` · Also works: ${e.secondaryMuscles.join(", ")}`}
       </p>
       {e.instructions && <p className="whitespace-pre-line leading-6">{e.instructions}</p>}
-      <Link href={`/exercises/${e.id}`} className="font-medium hover:underline">
+      <Link href={`/fitness/exercises/${e.id}`} className="font-medium hover:underline">
         History and records →
       </Link>
       {e.custom && (
@@ -162,7 +162,7 @@ function NewExerciseForm({ onDone }: { onDone: () => void }) {
   return (
     <form
       action={(form) => create.mutate(form)}
-      className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+      className="flex flex-col gap-3 rounded-xl border border-line p-4"
     >
       <Field label="Name">
         <Input name="name" required maxLength={120} autoFocus />

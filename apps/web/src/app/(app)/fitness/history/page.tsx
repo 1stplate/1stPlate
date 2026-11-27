@@ -22,10 +22,10 @@ export default function HistoryPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">History</h1>
-      {(workouts.isPending || profile.isPending) && <p className="text-sm text-zinc-500">Loading…</p>}
+      {(workouts.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{(workouts.isError || profile.isError) && "Could not load your history. Reload to try again."}</ErrorText>
       {workouts.isSuccess && all.length === 0 && (
-        <p className="text-sm text-zinc-500">No finished workouts yet. They show up here once you finish one.</p>
+        <p className="text-sm text-muted">No finished workouts yet. They show up here once you finish one.</p>
       )}
       {profile.data && <WorkoutList workouts={all} timeZone={profile.data.timezone} />}
       {workouts.hasNextPage && (

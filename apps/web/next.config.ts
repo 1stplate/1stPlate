@@ -15,6 +15,16 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@1stplate/db"],
   cacheComponents: true,
   partialPrefetching: true,
+  // Training screens moved under /fitness when the app split into areas; keep old links working.
+  redirects() {
+    return [
+      ...["workout", "history", "routines", "exercises"].flatMap((section) => [
+        { source: `/${section}`, destination: `/fitness/${section}`, permanent: false },
+        { source: `/${section}/:path*`, destination: `/fitness/${section}/:path*`, permanent: false },
+      ]),
+      { source: "/settings", destination: "/profile", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

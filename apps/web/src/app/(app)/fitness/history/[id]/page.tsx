@@ -8,7 +8,7 @@ import { ErrorText } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
 
-export default function PastWorkoutPage({ params }: PageProps<"/history/[id]">) {
+export default function PastWorkoutPage({ params }: PageProps<"/fitness/history/[id]">) {
   const { id } = use(params);
   const profile = useProfile();
   const workout = useQuery({
@@ -26,15 +26,15 @@ export default function PastWorkoutPage({ params }: PageProps<"/history/[id]">) 
 
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/history" className="text-sm text-zinc-500 hover:text-foreground">
+      <Link href="/fitness/history" className="text-sm text-muted hover:text-foreground">
         ← History
       </Link>
-      {(workout.isPending || profile.isPending) && <p className="text-sm text-zinc-500">Loading…</p>}
+      {(workout.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{(workout.isError || profile.isError) && "Could not load this workout. Reload to try again."}</ErrorText>
-      {workout.data === null && <p className="text-sm text-zinc-500">This workout does not exist.</p>}
+      {workout.data === null && <p className="text-sm text-muted">This workout does not exist.</p>}
       {workout.data && !workout.data.endedAt && (
-        <p className="text-sm text-zinc-500">
-          This workout is still in progress. <Link href="/workout" className="underline">Open it</Link>
+        <p className="text-sm text-muted">
+          This workout is still in progress. <Link href="/fitness/workout" className="underline">Open it</Link>
         </p>
       )}
       {workout.data?.endedAt && profile.data && (

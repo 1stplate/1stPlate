@@ -37,7 +37,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     // Next.js keeps the previous screen mounted but hidden; don't leave the password in it.
     formElement.reset();
     setPending(false);
-    router.push("/exercises");
+    router.push("/dashboard");
   }
 
   return (
@@ -66,7 +66,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       <Button type="submit" disabled={pending}>
         {signUp ? "Create account" : "Sign in"}
       </Button>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="text-sm text-muted">
         {signUp ? "Already have an account? " : "New here? "}
         <Link className="font-medium underline" href={signUp ? "/sign-in" : "/sign-up"}>
           {signUp ? "Sign in" : "Create an account"}

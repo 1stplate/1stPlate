@@ -3,70 +3,143 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { Icon, type IconName } from "@/components/icons";
+import { Logo } from "@/components/logo";
+import { useProfile } from "@/lib/profile";
+import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
 import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
-const tabs = [
-  { href: "/workout", label: "Workout" },
-  { href: "/history", label: "History" },
-  { href: "/routines", label: "Routines" },
-  { href: "/exercises", label: "Exercises" },
-  { href: "/settings", label: "Settings" },
-] as const;
+type Area = { href: string; match: string; label: string; icon: IconName; soon?: boolean };
+
+/** The five areas of the app. Fitness opens on the workout screen. */
+const areas: Area[] = [
+  { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/fitness/workout", match: "/fitness", label: "Fitness", icon: "fitness" },
+  { href: "/nutrition", match: "/nutrition", label: "Nutrition", icon: "nutrition", soon: true },
+  { href: "/recovery", match: "/recovery", label: "Recovery", icon: "recovery", soon: true },
+  { href: "/profile", match: "/profile", label: "Profile", icon: "profile" },
+];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
   const [queryClient] = useState(() => new QueryClient());
-
   return (
     <QueryClientProvider client={queryClient}>
-      <header className="sticky top-0 z-10 border-b border-zinc-200 bg-background dark:border-zinc-800">
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-3 sm:gap-6">
-          <span className="hidden font-semibold tracking-tight sm:inline">1stplate</span>
-          <nav className="-mx-2 flex min-w-0 gap-0.5 overflow-x-auto text-sm sm:mx-0 sm:gap-1">
-            {tabs.map((tab) => {
-              const active = pathname.startsWith(tab.href);
-              return (
-                <Link
-                  key={tab.href}
-                  href={tab.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`shrink-0 rounded-lg px-2.5 py-1.5 font-medium sm:px-3 ${
-                    active
-                      ? "bg-zinc-100 dark:bg-zinc-800"
-                      : "text-zinc-600 hover:text-foreground dark:text-zinc-400"
-                  }`}
-                >
-                  {tab.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
-      {!pathname.startsWith("/workout") && <ResumeBanner />}
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6">{children}</main>
+      <Shell>{children}</Shell>
     </QueryClientProvider>
   );
 }
 
-/** A way back to the workout in progress from anywhere else in the app. */
-function ResumeBanner() {
+function Shell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const onLogger = pathname.startsWith("/fitness/workout");
+  const theme = useProfile().data?.theme;
+  useEffect(() => {
+    if (theme) applyTheme(theme);
+  }, [theme]);
+
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-w) flex-col gap-6 border-r border-line bg-surface px-3.5 py-5 md:flex">
+        <Link href="/dashboard" className="px-2 py-1">
+          <Logo />
+        </Link>
+        <nav aria-label="Main" className="flex flex-col gap-0.5">
+          {areas.map((area) => {
+            const active = pathname.startsWith(area.match);
+            return (
+              <Link
+                key={area.href}
+                href={area.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium ${
+                  active ? "bg-raised text-foreground" : "text-muted hover:text-foreground"
+                }`}
+              >
+                <Icon name={area.icon} size={18} className={active ? "text-accent" : undefined} />
+                <span className="flex-1">{area.label}</span>
+                {area.soon && <span className="label text-[0.625rem]!">Soon</span>}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="flex-1" />
+        {!onLogger && <ResumeCard />}
+      </aside>
+
+      <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
+        <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(var(--tabbar-h)+5rem)] md:px-8 md:pt-8 md:pb-12">
+          {children}
+        </div>
+      </main>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
+        {!onLogger && <ResumeBar />}
+        <nav
+          aria-label="Main"
+          className="grid grid-cols-5 border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+        >
+          {areas.map((area) => {
+            const active = pathname.startsWith(area.match);
+            return (
+              <Link
+                key={area.href}
+                href={area.href}
+                aria-current={active ? "page" : undefined}
+                className={`flex min-h-12 flex-col items-center justify-center gap-1 text-[0.625rem] font-medium ${
+                  active ? "text-accent" : "text-muted"
+                }`}
+              >
+                <Icon name={area.icon} size={22} />
+                {area.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    </>
+  );
+}
+
+/** Seconds since the workout in progress started, or null when there is none. */
+function useWorkoutClock() {
   const current = useCurrentWorkout();
   const now = useNow();
   if (!current.data) return null;
   const seconds = Math.max(0, Math.floor((now - Date.parse(current.data.startedAt)) / 1000));
+  return { name: current.data.name, elapsed: formatDuration(seconds) };
+}
+
+/** Desktop: a way back to the workout in progress, at the foot of the sidebar. */
+function ResumeCard() {
+  const clock = useWorkoutClock();
+  if (!clock) return null;
+  return (
+    <Link href="/fitness/workout" className="flex flex-col gap-2.5 rounded-xl border border-line bg-accent-soft p-3.5">
+      <span className="label text-accent!">In progress</span>
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-sm font-semibold">{clock.name}</span>
+        <span className="font-mono text-sm text-muted tabular-nums">{clock.elapsed}</span>
+      </span>
+      <span className="rounded-lg bg-accent py-2 text-center text-sm font-semibold text-on-accent">Resume workout</span>
+    </Link>
+  );
+}
+
+/** Mobile: the same, as a bar just above the tab bar. */
+function ResumeBar() {
+  const clock = useWorkoutClock();
+  if (!clock) return null;
   return (
     <Link
-      href="/workout"
-      className="block bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-700 dark:hover:bg-emerald-600"
+      href="/fitness/workout"
+      className="mx-3 mb-2 flex min-h-12 items-center gap-2.5 rounded-xl bg-accent px-3.5 text-sm text-on-accent"
     >
-      <span className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-2 text-sm">
-        <span className="font-medium">{current.data.name}</span>
-        <span className="tabular-nums opacity-80">{formatDuration(seconds)}</span>
-        <span className="ml-auto font-medium">Resume →</span>
-      </span>
+      <span className="truncate font-semibold">{clock.name}</span>
+      <span className="font-mono tabular-nums">{clock.elapsed}</span>
+      <span className="ml-auto font-semibold">Resume</span>
+      <Icon name="chevron" size={16} strokeWidth={2} />
     </Link>
   );
 }

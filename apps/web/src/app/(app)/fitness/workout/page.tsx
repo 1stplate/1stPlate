@@ -16,7 +16,7 @@ export default function WorkoutPage() {
   if (current.isError || profile.isError) {
     return <ErrorText>Could not load your workout. Reload to try again.</ErrorText>;
   }
-  if (!current.isSuccess || !profile.data) return <p className="text-sm text-zinc-500">Loading…</p>;
+  if (!current.isSuccess || !profile.data) return <p className="text-sm text-muted">Loading…</p>;
   if (current.data) {
     return (
       <WorkoutLogger
@@ -60,20 +60,20 @@ function StartScreen({ timeZone }: { timeZone: string }) {
 
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Start from a routine</h2>
-        {routines.isPending && <p className="text-sm text-zinc-500">Loading routines…</p>}
+        {routines.isPending && <p className="text-sm text-muted">Loading routines…</p>}
         <ErrorText>{routines.isError && "Could not load routines."}</ErrorText>
         {routines.data?.length === 0 && (
-          <p className="text-sm text-zinc-500">
-            No routines yet. <Link href="/routines/new" className="underline">Create one</Link> to start
+          <p className="text-sm text-muted">
+            No routines yet. <Link href="/fitness/routines/new" className="underline">Create one</Link> to start
             a workout with its exercises and sets filled in.
           </p>
         )}
-        <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+        <ul className="divide-y divide-line">
           {routines.data?.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-3">
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{r.name}</span>
-                <span className="block truncate text-sm text-zinc-500">
+                <span className="block truncate text-sm text-muted">
                   {r.exercises.length === 0 ? "No exercises" : r.exercises.join(", ")}
                 </span>
               </span>
@@ -92,13 +92,13 @@ function StartScreen({ timeZone }: { timeZone: string }) {
 
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Recent workouts</h2>
-        {recent.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
+        {recent.isPending && <p className="text-sm text-muted">Loading…</p>}
         <ErrorText>{recent.isError && "Could not load recent workouts."}</ErrorText>
-        {recent.data?.length === 0 && <p className="text-sm text-zinc-500">Finished workouts show up here.</p>}
+        {recent.data?.length === 0 && <p className="text-sm text-muted">Finished workouts show up here.</p>}
         {recent.data && recent.data.length > 0 && (
           <>
             <WorkoutList workouts={recent.data} timeZone={timeZone} />
-            <Link href="/history" className="text-sm font-medium hover:underline">
+            <Link href="/fitness/history" className="text-sm font-medium hover:underline">
               All workouts →
             </Link>
           </>

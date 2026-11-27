@@ -6,7 +6,7 @@ import { RoutineEditor } from "@/components/routine-editor";
 export default function NewRoutinePage() {
   return (
     <div className="flex flex-col gap-4">
-      <Link href="/routines" className="text-sm text-zinc-500 hover:text-foreground">
+      <Link href="/fitness/routines" className="text-sm text-muted hover:text-foreground">
         ← Routines
       </Link>
       <h1 className="text-2xl font-semibold tracking-tight">New routine</h1>

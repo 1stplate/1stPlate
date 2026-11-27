@@ -1,24 +1,133 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Bare metal: matte greys, thin lines, one accent. Each finish defines the
+ * same tokens for light and dark; the device decides which mode, the user's
+ * profile decides the finish (`data-theme` on <html>, set in layout.tsx).
+ * Raw Steel is the default. A finish also applies to any element carrying
+ * `data-theme`, which is how the profile page previews them.
+ */
+:root,
+[data-theme="steel"] {
+  --t-bg: #e8e8e7;
+  --t-surface: #f4f4f3;
+  --t-raised: #ffffff;
+  --t-line: #d0d0ce;
+  --t-text: #161616;
+  --t-muted: #5e5e5e;
+  --t-accent: #b4501b;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(180 80 27 / 0.1);
+  --t-danger: #b42318;
+  --t-danger-soft: rgb(180 35 24 / 0.08);
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-}
-
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root,
+  [data-theme="steel"] {
+    --t-bg: #131313;
+    --t-surface: #1b1b1b;
+    --t-raised: #242424;
+    --t-line: #323232;
+    --t-text: #ebebeb;
+    --t-muted: #999999;
+    --t-accent: #e5793e;
+    --t-on-accent: #141414;
+    --t-accent-soft: rgb(229 121 62 / 0.14);
+    --t-danger: #f0806e;
+    --t-danger-soft: rgb(240 128 110 / 0.12);
   }
 }
 
+[data-theme="graphite"] {
+  --t-bg: #e6e8ea;
+  --t-surface: #f3f4f5;
+  --t-raised: #ffffff;
+  --t-line: #cdd2d6;
+  --t-text: #15181b;
+  --t-muted: #58616a;
+  --t-accent: #365a76;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(54 90 118 / 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="graphite"] {
+    --t-bg: #111315;
+    --t-surface: #181b1e;
+    --t-raised: #202428;
+    --t-line: #2b3035;
+    --t-text: #e4e7ea;
+    --t-muted: #8b939b;
+    --t-accent: #8fb0c9;
+    --t-on-accent: #0f1215;
+    --t-accent-soft: rgb(143 176 201 / 0.14);
+  }
+}
+
+[data-theme="patina"] {
+  --t-bg: #e9e6e0;
+  --t-surface: #f5f3ef;
+  --t-raised: #ffffff;
+  --t-line: #d3cec5;
+  --t-text: #1a1815;
+  --t-muted: #615b52;
+  --t-accent: #356b57;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(53 107 87 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="patina"] {
+    --t-bg: #141311;
+    --t-surface: #1c1a17;
+    --t-raised: #25221e;
+    --t-line: #35312b;
+    --t-text: #e9e4db;
+    --t-muted: #9d968a;
+    --t-accent: #79b39b;
+    --t-on-accent: #121412;
+    --t-accent-soft: rgb(121 179 155 / 0.14);
+  }
+}
+
+:root {
+  color-scheme: light dark;
+  /* Layout: a sidebar on wide screens, a bottom tab bar on narrow ones. */
+  --sidebar-w: 0px;
+  --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 48rem) {
+  :root {
+    --sidebar-w: 15rem;
+    --tabbar-h: 0px;
+  }
+}
+
+@theme inline {
+  --color-background: var(--t-bg);
+  --color-foreground: var(--t-text);
+  --color-surface: var(--t-surface);
+  --color-raised: var(--t-raised);
+  --color-line: var(--t-line);
+  --color-muted: var(--t-muted);
+  --color-accent: var(--t-accent);
+  --color-on-accent: var(--t-on-accent);
+  --color-accent-soft: var(--t-accent-soft);
+  --color-danger: var(--t-danger);
+  --color-danger-soft: var(--t-danger-soft);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, sans-serif;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+}
+
+/* Small all-caps labels in mono: section eyebrows, tags, stat captions. */
+@utility label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-muted);
 }
