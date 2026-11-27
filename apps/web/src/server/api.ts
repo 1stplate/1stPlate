@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "./db";
 import { requireUser } from "./routes/_auth";
+import { adminRoutes } from "./routes/admin";
 import { exerciseRoutes } from "./routes/exercises";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
@@ -27,6 +28,7 @@ export const api = new Hono()
   .route("/profile", profileRoutes)
   .route("/exercises", exerciseRoutes)
   .route("/routines", routineRoutes)
-  .route("/workouts", workoutRoutes);
+  .route("/workouts", workoutRoutes)
+  .route("/admin", adminRoutes);
 
 export type Api = typeof api;

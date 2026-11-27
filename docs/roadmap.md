@@ -13,6 +13,10 @@ Each phase ends with something usable every day.
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the
   device; the finish (Raw Steel by default, Graphite, Patina) is a profile
   setting.
+- Admin area for the instance owner: a list of every account with sign-up
+  date, last activity and workout count. On the hosted instance it is served
+  from admin.1stplate.com; self-hosters get it at `/admin` (see
+  [operations.md](operations.md)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** import from Strong, or database backups (see below).
 
@@ -27,6 +31,8 @@ Decide or do these when convenient; none blocks phase 2.
 - [ ] Consider deploy-on-push
 - [ ] Database backups for the Fly Postgres (none are configured)
 - [ ] Custom domain for the hosted instance
+- [ ] Admin area follow-ups: billing and plan per account, account detail
+      (disable, delete), paging once the account list grows
 - [ ] Public repo hygiene before opening up: CONTRIBUTING, issue templates,
       security contact
 
