@@ -11,6 +11,7 @@
 | Web | Next.js (App Router), standalone output | UI and API in one deployable |
 | API | Hono, mounted at `/api/v1` | Small, typed, portable off Next.js if ever needed |
 | Auth | Better Auth, in-app | No external auth service; has Expo and API-key support for later |
+| Admin | Same app: `/admin`, or its own host via `ADMIN_URL` | No second deployable; the admin is `ADMIN_EMAIL`, else the first account |
 | Database | Postgres via Drizzle | Plain SQL migrations committed to the repo |
 | Mobile (later) | Expo / React Native | Needed for HealthKit and Health Connect; shares the API client |
 

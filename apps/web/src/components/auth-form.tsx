@@ -7,7 +7,18 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { Button, ErrorText, Field, Input } from "./ui";
 
-export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
+/**
+ * Sign-in or sign-up form. By default it goes to the dashboard afterwards;
+ * `onSignedIn` replaces that and drops the sign-in/sign-up switch (the admin
+ * area signs in on the spot and has no sign-up).
+ */
+export function AuthForm({
+  mode,
+  onSignedIn,
+}: {
+  mode: "sign-in" | "sign-up";
+  onSignedIn?: () => void;
+}) {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -37,7 +48,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     // Next.js keeps the previous screen mounted but hidden; don't leave the password in it.
     formElement.reset();
     setPending(false);
-    router.push("/dashboard");
+    if (onSignedIn) onSignedIn();
+    else router.push("/dashboard");
   }
 
   return (
@@ -66,12 +78,14 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       <Button type="submit" disabled={pending}>
         {signUp ? "Create account" : "Sign in"}
       </Button>
-      <p className="text-sm text-muted">
-        {signUp ? "Already have an account? " : "New here? "}
-        <Link className="font-medium underline" href={signUp ? "/sign-in" : "/sign-up"}>
-          {signUp ? "Sign in" : "Create an account"}
-        </Link>
-      </p>
+      {!onSignedIn && (
+        <p className="text-sm text-muted">
+          {signUp ? "Already have an account? " : "New here? "}
+          <Link className="font-medium underline" href={signUp ? "/sign-in" : "/sign-up"}>
+            {signUp ? "Sign in" : "Create an account"}
+          </Link>
+        </p>
+      )}
     </form>
   );
 }
