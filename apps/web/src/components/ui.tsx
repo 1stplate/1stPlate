@@ -15,7 +15,7 @@ export function Select(props: ComponentProps<"select">) {
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-sm font-medium">
+    <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">
       {label}
       {children}
     </label>
