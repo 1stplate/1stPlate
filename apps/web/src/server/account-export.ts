@@ -1,0 +1,167 @@
+import "server-only";
+import { schema } from "@1stplate/db";
+import { asc, desc, eq, inArray } from "drizzle-orm";
+import { db } from "./db";
+
+const {
+  user,
+  session,
+  account,
+  profile,
+  measurement,
+  goal,
+  exercise,
+  routine,
+  routineExercise,
+  routineSet,
+  workout,
+  workoutExercise,
+  workoutSet,
+  legalHold,
+  accountAudit,
+} = schema;
+
+/** Group rows under the key they belong to. */
+function groupBy<T, K>(rows: T[], key: (row: T) => K) {
+  const map = new Map<K, T[]>();
+  for (const row of rows) map.set(key(row), [...(map.get(key(row)) ?? []), row]);
+  return (k: K) => map.get(k) ?? [];
+}
+
+/**
+ * Everything stored for one account, as one JSON-ready object, for an admin
+ * to preserve or hand over. Soft-deleted rows are included (with their
+ * `deletedAt`), since a legal hold is about what exists, not what the app
+ * shows. Secrets are left out: no password hashes, OAuth tokens or session
+ * tokens. Null when the account doesn't exist (never existed, or purged).
+ */
+export async function exportAccount(userId: string) {
+  const [owner] = await db.select().from(user).where(eq(user.id, userId));
+  if (!owner) return null;
+
+  const [
+    accounts,
+    sessions,
+    [prefs],
+    measurements,
+    goals,
+    customExercises,
+    routines,
+    workouts,
+    [hold],
+    auditLog,
+  ] = await Promise.all([
+    db
+      .select({
+        id: account.id,
+        providerId: account.providerId,
+        accountId: account.accountId,
+        scope: account.scope,
+        hasPassword: account.password,
+        accessTokenExpiresAt: account.accessTokenExpiresAt,
+        refreshTokenExpiresAt: account.refreshTokenExpiresAt,
+        createdAt: account.createdAt,
+        updatedAt: account.updatedAt,
+      })
+      .from(account)
+      .where(eq(account.userId, userId)),
+    db
+      .select({
+        id: session.id,
+        ipAddress: session.ipAddress,
+        userAgent: session.userAgent,
+        createdAt: session.createdAt,
+        updatedAt: session.updatedAt,
+        expiresAt: session.expiresAt,
+      })
+      .from(session)
+      .where(eq(session.userId, userId))
+      .orderBy(desc(session.createdAt)),
+    db.select().from(profile).where(eq(profile.userId, userId)),
+    db.select().from(measurement).where(eq(measurement.userId, userId)).orderBy(asc(measurement.recordedAt)),
+    db.select().from(goal).where(eq(goal.userId, userId)).orderBy(asc(goal.startedAt)),
+    db.select().from(exercise).where(eq(exercise.ownerId, userId)).orderBy(asc(exercise.createdAt)),
+    db.select().from(routine).where(eq(routine.userId, userId)).orderBy(asc(routine.position)),
+    db.select().from(workout).where(eq(workout.userId, userId)).orderBy(asc(workout.startedAt)),
+    db.select().from(legalHold).where(eq(legalHold.userId, userId)),
+    db.select().from(accountAudit).where(eq(accountAudit.userId, userId)).orderBy(asc(accountAudit.createdAt)),
+  ]);
+
+  const routineIds = routines.map((r) => r.id);
+  const routineExercises = routineIds.length
+    ? await db
+        .select()
+        .from(routineExercise)
+        .where(inArray(routineExercise.routineId, routineIds))
+        .orderBy(asc(routineExercise.position))
+    : [];
+  const routineSets = routineExercises.length
+    ? await db
+        .select()
+        .from(routineSet)
+        .where(inArray(routineSet.routineExerciseId, routineExercises.map((e) => e.id)))
+        .orderBy(asc(routineSet.position))
+    : [];
+
+  const workoutIds = workouts.map((w) => w.id);
+  const workoutExercises = workoutIds.length
+    ? await db
+        .select()
+        .from(workoutExercise)
+        .where(inArray(workoutExercise.workoutId, workoutIds))
+        .orderBy(asc(workoutExercise.position))
+    : [];
+  const workoutSets = workoutExercises.length
+    ? await db
+        .select()
+        .from(workoutSet)
+        .where(inArray(workoutSet.workoutExerciseId, workoutExercises.map((e) => e.id)))
+        .orderBy(asc(workoutSet.position))
+    : [];
+
+  // Names of every exercise referenced, built-in or custom, so the file reads on its own.
+  const exerciseIds = [...new Set([...routineExercises, ...workoutExercises].map((e) => e.exerciseId))];
+  const names = new Map(
+    (exerciseIds.length
+      ? await db.select({ id: exercise.id, name: exercise.name }).from(exercise).where(inArray(exercise.id, exerciseIds))
+      : []
+    ).map((e) => [e.id, e.name]),
+  );
+
+  const setsOfRoutineExercise = groupBy(routineSets, (s) => s.routineExerciseId);
+  const exercisesOfRoutine = groupBy(routineExercises, (e) => e.routineId);
+  const setsOfWorkoutExercise = groupBy(workoutSets, (s) => s.workoutExerciseId);
+  const exercisesOfWorkout = groupBy(workoutExercises, (e) => e.workoutId);
+
+  return {
+    format: "1stplate-account-export",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    units: "SI: kilograms, metres, seconds; body fat as a ratio 0 to 1; timestamps in UTC",
+    user: owner,
+    legalHold: hold ?? null,
+    authAccounts: accounts.map(({ hasPassword, ...a }) => ({ ...a, hasPassword: hasPassword !== null })),
+    sessions,
+    profile: prefs ?? null,
+    measurements,
+    goals,
+    customExercises,
+    routines: routines.map((r) => ({
+      ...r,
+      exercises: exercisesOfRoutine(r.id).map((e) => ({
+        ...e,
+        exerciseName: names.get(e.exerciseId) ?? null,
+        sets: setsOfRoutineExercise(e.id),
+      })),
+    })),
+    workouts: workouts.map((w) => ({
+      ...w,
+      exercises: exercisesOfWorkout(w.id).map((e) => ({
+        ...e,
+        exerciseName: names.get(e.exerciseId) ?? null,
+        sets: setsOfWorkoutExercise(e.id),
+      })),
+    })),
+    auditLog,
+  };
+}

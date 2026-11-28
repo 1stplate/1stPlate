@@ -1,7 +1,9 @@
 import { schema } from "@1stplate/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { adminOrigin } from "@/lib/admin-origin";
+import { accountState, accountStateByEmail, accountStateById } from "./account-deletion";
 import { db } from "./db";
 import {
   emailEnabled,
@@ -15,6 +17,40 @@ import {
 const admin = adminOrigin();
 const appUrl = (path: string) => new URL(path, process.env.BETTER_AUTH_URL).toString();
 
+/**
+ * What sign-in answers for an account that doesn't exist. An account past its
+ * deletion grace period answers the same, whether or not a legal hold has kept
+ * its data, so nobody can tell the difference.
+ */
+const noSuchAccount = () =>
+  APIError.from("UNAUTHORIZED", { message: "Invalid email or password", code: "INVALID_EMAIL_OR_PASSWORD" });
+
+/**
+ * Better Auth endpoints that change or reveal account details. A closed
+ * account (deleted, inside its grace period) may sign in and out and restore
+ * itself through /api/v1/account, nothing else.
+ */
+const closedAccountBlocked = new Set([
+  "/update-user",
+  "/change-email",
+  "/change-password",
+  "/set-password",
+  "/delete-user",
+  "/link-social",
+  "/unlink-account",
+  "/list-accounts",
+  "/account-info",
+  "/get-access-token",
+  "/refresh-token",
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/send-verification-email",
+]);
+
+const isGone = async (userId: string) => (await accountStateById(userId)) === "gone";
+
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
@@ -24,12 +60,23 @@ export const auth = betterAuth({
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
     // Without email, reset is switched off and the endpoint answers RESET_PASSWORD_DISABLED.
+    // A closed account may reset its password to get back in and restore; a gone one gets nothing.
     sendResetPassword: emailEnabled
-      ? async ({ user, url }) => sendPasswordResetEmail(user.email, user.name, url)
+      ? async ({ user, url }) => {
+          if (!(await isGone(user.id))) sendPasswordResetEmail(user.email, user.name, url);
+        }
       : undefined,
     onPasswordReset: async ({ user }) => sendPasswordChangedEmail(user.email, user.name, appUrl("/sign-in")),
     // Sign-up answers the same for a taken address, so tell the owner instead.
-    onExistingUserSignUp: async ({ user }) => sendExistingAccountEmail(user.email, user.name, appUrl("/sign-in")),
+    onExistingUserSignUp: async ({ user }) => {
+      if (!(await isGone(user.id))) sendExistingAccountEmail(user.email, user.name, appUrl("/sign-in"));
+    },
+  },
+  user: {
+    additionalFields: {
+      // Ours, not Better Auth's: see server/account-deletion.ts. Read-only through Better Auth.
+      deletionRequestedAt: { type: "date", required: false, input: false },
+    },
   },
   emailVerification: {
     sendOnSignUp: emailEnabled,
@@ -38,6 +85,7 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
+      if (await isGone(user.id)) return;
       // Land on our page whatever the client asked for, so an expired link can explain itself.
       const link = new URL(url);
       link.searchParams.set("callbackURL", "/verify-email");
@@ -51,6 +99,30 @@ export const auth = betterAuth({
         after: async (user) => sendSignupAlert(user.name, user.email, admin?.toString() ?? appUrl("/admin")),
       },
     },
+    session: {
+      create: {
+        // Backstop for every way of signing in: an account past its grace period gets no session.
+        before: async (session) => {
+          if (await isGone(session.userId)) throw noSuchAccount();
+        },
+      },
+    },
+  },
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === "/sign-in/email") {
+        // Before the password check, so a gone, unconfirmed account isn't sent a confirmation link either.
+        const email: unknown = ctx.body?.email;
+        if (typeof email === "string" && (await accountStateByEmail(email)) === "gone") throw noSuchAccount();
+        return;
+      }
+      if (closedAccountBlocked.has(ctx.path)) {
+        const current = await getSessionFromCtx(ctx);
+        if (current && accountState(current.user as { deletionRequestedAt?: Date | null }) !== "active") {
+          throw APIError.from("FORBIDDEN", { message: "This account is closed", code: "ACCOUNT_CLOSED" });
+        }
+      }
+    }),
   },
   // The admin area can have its own origin (ADMIN_URL), which signs in separately.
   trustedOrigins: admin ? [admin.origin] : [],

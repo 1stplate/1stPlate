@@ -13,6 +13,10 @@ export function Select(props: ComponentProps<"select">) {
   return <select {...props} className={`${control} ${props.className ?? ""}`} />;
 }
 
+export function Textarea(props: ComponentProps<"textarea">) {
+  return <textarea {...props} className={`${control} ${props.className ?? ""}`} />;
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-sm font-medium">

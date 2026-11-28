@@ -5,6 +5,7 @@ import type { InferResponseType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DeleteAccountSection } from "@/components/delete-account";
 import { Icon } from "@/components/icons";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
@@ -110,6 +111,8 @@ export default function ProfilePage() {
           </Button>
         </div>
       </section>
+
+      <DeleteAccountSection />
     </div>
   );
 }

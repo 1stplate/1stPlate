@@ -10,7 +10,7 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET` |
 | Email | Resend, sending as `no-reply-1stplate@palouse.io` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
@@ -92,6 +92,67 @@ copy in `src/data/links.ts`. If the invite is ever replaced, change both.
 
 Self-hosters leave all three unset: sign-up works without confirmation, password
 reset is unavailable, and emails are written to the log instead.
+
+## Account deletion and purge
+
+A user can delete their account from the bottom of the profile page. It
+closes at once (signed out everywhere, data hidden, an email names the purge
+date) and is permanently deleted 30 days later unless they sign in and
+restore it. The admin area can put any account under a legal hold, which
+stops the purge, and can download an account's data as JSON. Every deletion,
+restore, purge, hold, lift and export is logged in `account_audit`, shown at
+the bottom of the admin page. The design is in
+[data-model.md](data-model.md#account-deletion).
+
+The purge runs in two ways; both are idempotent and take a Postgres advisory
+lock, so they can overlap safely:
+
+- **In the app**: one minute after the server starts and every six hours
+  while it runs. On its own this is enough for an always-on self-host.
+- **Daily from GitHub Actions** (`.github/workflows/account-purge.yml`,
+  11:41 UTC): our machine stops when idle, so the job calls
+  `POST /api/v1/cron/purge`, which wakes it and purges. The run log shows
+  only the HTTP status, not how many accounts were purged.
+
+The workflow needs:
+
+| Name | Kind | What |
+|---|---|---|
+| `PURGE_URL` | variable | `https://app.1stplate.com`. If it is unset, the job is skipped, so forks don't run it |
+| `PURGE_SECRET` | secret | Same value as the app's `PURGE_SECRET` secret |
+
+One-time setup:
+
+```sh
+secret=$(openssl rand -base64 32)
+fly secrets set -a 1stplate PURGE_SECRET="$secret"
+gh secret set PURGE_SECRET -R 1stplate/1stplate --body "$secret"
+gh variable set PURGE_URL -R 1stplate/1stplate --body https://app.1stplate.com
+```
+
+Without `PURGE_SECRET` the endpoint answers 404 and only the in-app schedule
+runs.
+
+Check and trigger:
+
+```sh
+gh run list -R 1stplate/1stplate --workflow account-purge.yml   # daily runs
+gh workflow run account-purge.yml -R 1stplate/1stplate          # purge now
+fly logs -a 1stplate | grep '\[purge\]'                         # "purged N, held N, failed N"
+```
+
+The admin page also has **Run purge now**, which shows the counts. A failed
+purge of one account is rolled back, logged as `[purge] account <id> could
+not be purged`, and retried on the next run; the others go ahead.
+
+**Backups keep purged data.** A purge deletes the rows from the live
+database only. The nightly dumps still hold them for 30 days and the volume
+snapshots for 14, so an account is fully gone from everything we keep about
+60 days after it was deleted (30 days of grace, then up to 30 days in the
+oldest dump). Restoring a backup brings purged accounts back: after a
+restore, run the purge again, and check `account_audit` for `purged` entries
+newer than the backup, whose accounts must be deleted again by hand
+(`delete from "user" where id = '<id>'`).
 
 ## Backups
 
@@ -183,4 +244,9 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
   until its address is confirmed, so nobody else can claim `ADMIN_EMAIL`.
   Without it, that is safe only while the `ADMIN_EMAIL` account exists,
   because emails are unique. Either way, do not delete that account or
-  change its email without changing the secret too.
+  change its email without changing the secret too. (The profile page
+  refuses to delete the admin account.)
+- An account kept past its grace period by a legal hold still holds its
+  email address, so nobody can sign up with that address until the hold is
+  lifted and the account purged. Sign-in, password reset and sign-up treat
+  the address as if no account existed.
