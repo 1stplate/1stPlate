@@ -47,12 +47,18 @@ async function waitUntilUp(url, child, timeoutMs = 60_000) {
 
 /**
  * Start the database and the web server.
- * `resources` holds the `server` and `postgres` folders: the checkout in
- * development, the app's Resources folder when packaged.
+ * `serverDir` and `postgresDir` default to where the prepare scripts put them
+ * in a checkout; the packaged app passes its own Resources folder.
  * `fork(script, { cwd, env })` must return a child with `kill()` and an "exit" event.
  */
-export async function startHost({ dataDir, port = 3210, host = "127.0.0.1", resources = devResources, fork }) {
-  const serverDir = path.join(resources, "server");
+export async function startHost({
+  dataDir,
+  port = 3210,
+  host = "127.0.0.1",
+  serverDir = path.join(devResources, "server"),
+  postgresDir = path.join(devResources, "postgres", `${process.platform}-${process.arch}`),
+  fork,
+}) {
   const serverJs = path.join(serverDir, "apps/web/server.js");
   if (!existsSync(serverJs)) {
     throw new Error("Server bundle missing. Run `pnpm build` then `pnpm --filter @1stplate/desktop prepare-server`.");
@@ -61,7 +67,7 @@ export async function startHost({ dataDir, port = 3210, host = "127.0.0.1", reso
 
   const started = Date.now();
   const dbPort = await freePort();
-  const db = await startPostgres({ dataDir, port: dbPort, postgresDir: path.join(resources, "postgres") });
+  const db = await startPostgres({ dataDir, port: dbPort, postgresDir });
   const dbReadyMs = Date.now() - started;
 
   const url = `http://localhost:${port}`;

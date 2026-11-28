@@ -1,0 +1,66 @@
+// End-to-end check of the host on this machine, without Electron: start it on
+// a throwaway data folder, use the app over HTTP, restart, and confirm the
+// data is still there. CI runs this on every platform the app ships for.
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startHost } from "../src/host.js";
+
+const dataDir = mkdtempSync(path.join(tmpdir(), "1stplate-smoke-"));
+const port = Number(process.env.PORT ?? 3299);
+const start = () => startHost({ dataDir, port, fork: (script, options) => fork(script, [], options) });
+const step = (message) => console.log(`ok  ${message}`);
+
+let host = await start();
+try {
+  step(`first start in ${host.readyMs} ms (database ${host.dbReadyMs} ms)`);
+  const origin = host.url;
+  let cookie = "";
+  const call = async (pathname, body) => {
+    const response = await fetch(origin + pathname, {
+      method: body ? "POST" : "GET",
+      headers: { origin, cookie, ...(body && { "content-type": "application/json" }) },
+      body: body && JSON.stringify(body),
+    });
+    const set = response.headers.getSetCookie().map((c) => c.split(";")[0]);
+    if (set.length) cookie = set.join("; ");
+    return response;
+  };
+
+  assert.equal((await call("/api/v1/health")).status, 200);
+  step("health");
+
+  const signUp = await call("/api/auth/sign-up/email", { name: "Smoke Test", email: "smoke@example.com", password: "correct-horse-9" });
+  assert.equal(signUp.status, 200);
+  assert.equal((await (await call("/api/v1/me")).json()).email, "smoke@example.com");
+  step("sign-up and session");
+
+  const exercises = await (await call("/api/v1/exercises")).json();
+  assert.ok(exercises.length > 800, `expected the seeded exercise library, got ${exercises.length}`);
+  step(`${exercises.length} seeded exercises`);
+
+  // Routine creation runs in a transaction; fire several at once.
+  const created = await Promise.all(
+    Array.from({ length: 10 }, (_, i) =>
+      call("/api/v1/routines", { name: `Routine ${i}`, exercises: [{ exerciseId: exercises[0].id, sets: [{}] }] }),
+    ),
+  );
+  assert.deepEqual(created.map((r) => r.status), Array(10).fill(201));
+  step("10 concurrent transactional writes");
+
+  assert.equal((await call("/sign-in")).status, 200);
+  step("page render");
+
+  await host.stop();
+  host = await start();
+  step(`restart in ${host.readyMs} ms`);
+  assert.equal((await (await call("/api/v1/me")).json()).email, "smoke@example.com");
+  assert.equal((await (await call("/api/v1/routines")).json()).length, 10);
+  step("session and data survived the restart");
+} finally {
+  await host.stop();
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+}
+console.log("Smoke test passed.");
