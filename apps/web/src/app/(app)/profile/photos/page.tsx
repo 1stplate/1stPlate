@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PrimaryAction } from "@/components/primary-action";
 import { Button, ErrorText, Field, Input, PageHeader, Select } from "@/components/ui";
 import { useMeasurements } from "@/lib/measurements";
@@ -88,24 +88,45 @@ function Status({ data }: { data: PhotoList }) {
   );
 }
 
+type Picked = { key: string; file: File; url: string; state: "waiting" | "uploading" | "done" | "failed" };
+
 function AddPhotos({ timeZone, onClose }: { timeZone: string; onClose: () => void }) {
   const upload = useUploadPhoto();
   const today = dayIn(new Date(), timeZone);
   const [day, setDay] = useState(today);
   const [pose, setPose] = useState<Pose>("front");
-  const [files, setFiles] = useState<File[]>([]);
+  const [picked, setPicked] = useState<Picked[]>([]);
   const [problem, setProblem] = useState<string>();
-  const [done, setDone] = useState(0);
+  const busy = picked.some((p) => p.state === "uploading");
+  const left = picked.filter((p) => p.state !== "done");
+
+  // Free the preview URLs when the form closes.
+  const urls = useRef<string[]>([]);
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  function add(list: FileList | null) {
+    const next = [...(list ?? [])].map((file) => {
+      const url = URL.createObjectURL(file);
+      urls.current.push(url);
+      return { key: url, file, url, state: "waiting" as const };
+    });
+    setPicked((p) => [...p, ...next]);
+  }
+
+  const setState = (key: string, state: Picked["state"]) =>
+    setPicked((p) => p.map((x) => (x.key === key ? { ...x, state } : x)));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setProblem(undefined);
     const takenAt = day === today ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString();
-    for (const [i, file] of files.entries()) {
+    for (const p of left) {
+      setState(p.key, "uploading");
       try {
-        await upload.mutateAsync({ file, pose, takenAt });
-        setDone(i + 1);
+        await upload.mutateAsync({ file: p.file, pose, takenAt });
+        setState(p.key, "done");
       } catch (err) {
+        setState(p.key, "failed");
         setProblem((err as Error).message);
         return;
       }
@@ -121,7 +142,11 @@ function AddPhotos({ timeZone, onClose }: { timeZone: string; onClose: () => voi
             type="file"
             accept="image/*"
             multiple
-            onChange={(e) => setFiles([...(e.target.files ?? [])])}
+            disabled={busy}
+            onChange={(e) => {
+              add(e.target.files);
+              e.target.value = "";
+            }}
             className="text-sm file:mr-3 file:rounded-md file:border-0 file:bg-raised file:px-2 file:py-1 file:text-foreground"
           />
         </Field>
@@ -138,13 +163,47 @@ function AddPhotos({ timeZone, onClose }: { timeZone: string; onClose: () => voi
           <Input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value || today)} />
         </Field>
       </div>
+      {picked.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+          {picked.map((p) => (
+            <div key={p.key} className="relative aspect-[3/4] overflow-hidden rounded-lg border border-line bg-raised">
+              {/* Shown when the browser can't preview the format (HEIC outside Safari). */}
+              <span className="absolute inset-0 flex items-center justify-center break-all p-2 text-center text-[0.625rem] text-muted">
+                {p.file.name}
+              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- local preview of a file not yet uploaded */}
+              <img
+                src={p.url}
+                alt={p.file.name}
+                className={`absolute inset-0 h-full w-full object-cover ${p.state === "done" ? "opacity-50" : ""}`}
+                onError={(e) => (e.currentTarget.style.display = "none")}
+              />
+              {p.state !== "waiting" && (
+                <span className="absolute bottom-1 left-1 rounded bg-background/80 px-1.5 py-0.5 text-[0.625rem] font-medium">
+                  {{ uploading: "Uploading…", done: "Done", failed: "Failed" }[p.state]}
+                </span>
+              )}
+              {!busy && p.state !== "done" && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${p.file.name}`}
+                  onClick={() => setPicked((all) => all.filter((x) => x.key !== p.key))}
+                  className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-background/80 text-sm"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-muted">Location and camera details are removed.</p>
       <ErrorText>{problem}</ErrorText>
       <div className="flex gap-2">
-        <Button type="submit" disabled={upload.isPending || files.length === 0}>
-          {upload.isPending ? `Uploading ${done + 1} of ${files.length}…` : "Upload"}
+        <Button type="submit" disabled={busy || left.length === 0}>
+          {busy ? "Uploading…" : left.length > 1 ? `Upload ${left.length}` : "Upload"}
         </Button>
-        <Button type="button" variant="secondary" disabled={upload.isPending} onClick={onClose}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
       </div>
