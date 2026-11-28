@@ -34,6 +34,12 @@ and commit the new file in `packages/db/migrations`.
 
 **Deploy to Fly.io:** see the comments at the top of [fly.toml](fly.toml).
 
+## Community
+
+Questions, ideas, or just want to talk training with other people using
+1stplate? [Join the Discord](https://discord.gg/YAR8kU7K9c). Bugs and feature
+requests are also welcome as [issues](https://github.com/1stplate/1stplate/issues).
+
 ## Layout
 
 | Path | What |

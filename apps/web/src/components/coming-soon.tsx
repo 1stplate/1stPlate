@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
+import { DISCORD_URL } from "@/lib/links";
 
 const ROADMAP_URL = "https://github.com/1stplate/1stplate/blob/main/docs/roadmap.md";
 
@@ -53,6 +54,14 @@ export function ComingSoon({
           className="flex min-h-11 items-center rounded-lg border border-line px-4.5 text-sm font-medium hover:bg-raised"
         >
           Follow the roadmap
+        </a>
+        <a
+          href={DISCORD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-11 items-center rounded-lg border border-line px-4.5 text-sm font-medium hover:bg-raised"
+        >
+          Join the Discord
         </a>
       </div>
     </div>

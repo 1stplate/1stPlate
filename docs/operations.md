@@ -85,6 +85,11 @@ is created (before the address is confirmed):
 fly secrets set -a 1stplate SIGNUP_ALERT_EMAIL=<owner email>
 ```
 
+The sign-up confirmation also invites the new user to the community Discord.
+The invite link is `DISCORD_URL` in `apps/web/src/lib/links.ts`, which the
+profile page and the "coming soon" pages use too; the website has its own
+copy in `src/data/links.ts`. If the invite is ever replaced, change both.
+
 Self-hosters leave all three unset: sign-up works without confirmation, password
 reset is unavailable, and emails are written to the log instead.
 

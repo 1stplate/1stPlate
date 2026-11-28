@@ -59,6 +59,9 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Email through Resend (when `RESEND_API_KEY` is set): new accounts confirm
   their address before signing in, password reset by email, and a notice
   when a password changes ([#29](https://github.com/1stplate/1stplate/issues/29)).
+- Community: a Discord server (https://discord.gg/YAR8kU7K9c) for questions,
+  ideas and feedback, linked from the profile page, the "coming soon" pages,
+  the sign-up confirmation email, the README and the website.
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
   spec in [fitness-md.md](fitness-md.md)).

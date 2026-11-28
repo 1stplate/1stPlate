@@ -1,4 +1,5 @@
 import "server-only";
+import { DISCORD_URL } from "@/lib/links";
 
 /**
  * Outbound email through Resend's HTTP API (https://resend.com/docs/api-reference/emails).
@@ -65,13 +66,23 @@ export function displayName(name: string) {
 }
 
 /** Plain, bare-metal layout: one column, one accent button, readable without images. */
-function render({ heading, lines, action, footer }: {
+function render({ heading, lines, action, aside, footer }: {
   heading: string;
   lines: string[];
   action?: { label: string; url: string };
+  /** A second, quieter link under the main action: a sentence, then the link. */
+  aside?: { text: string; label: string; url: string };
   footer: string;
 }): Pick<Message, "text" | "html"> {
-  const text = [heading, "", ...lines, ...(action ? ["", `${action.label}: ${action.url}`] : []), "", footer].join("\n");
+  const text = [
+    heading,
+    "",
+    ...lines,
+    ...(action ? ["", `${action.label}: ${action.url}`] : []),
+    ...(aside ? ["", `${aside.text} ${aside.label}: ${aside.url}`] : []),
+    "",
+    footer,
+  ].join("\n");
   const html = `<!doctype html>
 <html><body style="margin:0;padding:32px 16px;background:#e8e8e7;font-family:Geist,system-ui,-apple-system,'Segoe UI',sans-serif;color:#161616">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
@@ -82,6 +93,7 @@ function render({ heading, lines, action, footer }: {
         ${lines.map((l) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#3a3a3a">${escape(l)}</p>`).join("")}
         ${action ? `<p style="margin:22px 0 8px"><a href="${escape(action.url)}" style="display:inline-block;background:#b4501b;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:11px 18px;border-radius:8px">${escape(action.label)}</a></p>
         <p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:#5e5e5e;word-break:break-all">Or paste this link into your browser:<br>${escape(action.url)}</p>` : ""}
+        ${aside ? `<p style="margin:22px 0 0;padding-top:18px;border-top:1px solid #d0d0ce;font-size:14px;line-height:1.5;color:#3a3a3a">${escape(aside.text)} <a href="${escape(aside.url)}" style="color:#b4501b;font-weight:600">${escape(aside.label)}</a></p>` : ""}
       </td></tr>
       <tr><td style="padding:20px 28px 28px;font-size:13px;line-height:1.5;color:#5e5e5e">${escape(footer)}</td></tr>
     </table>
@@ -98,6 +110,11 @@ export function sendVerificationEmail(to: string, name: string, url: string) {
       heading: "Confirm your email",
       lines: [`Hi ${displayName(name)},tap the button below to confirm this is your email address and finish setting up your 1stplate account.`],
       action: { label: "Confirm email", url },
+      aside: {
+        text: "Questions or ideas? The 1stplate community is on Discord: get help, suggest features and talk training with other people using it.",
+        label: "Join the Discord",
+        url: DISCORD_URL,
+      },
       footer: "The link works for one hour. If you didn't create a 1stplate account, you can ignore this email.",
     }),
   });
