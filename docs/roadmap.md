@@ -43,6 +43,9 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   date, last activity and workout count. On the hosted instance it is served
   from admin.1stplate.com; self-hosters get it at `/admin` (see
   [operations.md](operations.md)).
+- Email through Resend (when `RESEND_API_KEY` is set): new accounts confirm
+  their address before signing in, password reset by email, and a notice
+  when a password changes ([#29](https://github.com/1stplate/1stplate/issues/29)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
   spec in [fitness-md.md](fitness-md.md)).

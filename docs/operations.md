@@ -10,7 +10,8 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM` |
+| Email | Resend, sending as `no-reply-1stplate@palouse.io` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
 The app machine stops when idle and starts on the next request, so the first
@@ -56,6 +57,28 @@ fly certs show admin.1stplate.com -a 1stplate
 
 Self-hosters need neither setting: the admin area is at `/admin` and belongs
 to the first account created.
+
+## Email
+
+Sign-up confirmation, password reset and the "password changed" notice go
+out through [Resend](https://resend.com) from `no-reply-1stplate@palouse.io`.
+The `palouse.io` domain has to stay verified in Resend (SPF and DKIM records
+at the DNS provider), or sends fail.
+
+One-time setup:
+
+```sh
+# Resend dashboard: API Keys -> create a key with "Sending access" for palouse.io
+fly secrets set -a 1stplate RESEND_API_KEY=re_... EMAIL_FROM="1stplate <no-reply-1stplate@palouse.io>"
+```
+
+Setting the secrets restarts the app. From then on new accounts must confirm
+their email before they can sign in, and existing accounts get a
+confirmation link the first time they sign in. Send failures are logged as
+`[email] ... failed` in `fly logs`; Resend's dashboard shows each delivery.
+
+Self-hosters leave both unset: sign-up works without confirmation, password
+reset is unavailable, and emails are written to the log instead.
 
 ## Backups
 
@@ -143,7 +166,8 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 - `fly postgres connect` is interactive; do not pipe SQL into it from a
   script, it hangs.
 - Sign-up is open to anyone with the URL.
-- Admin access goes by email, and email addresses are not verified. That is
-  safe only while the `ADMIN_EMAIL` account exists, because emails are
-  unique. Do not delete that account or change its email without changing
-  the secret too.
+- Admin access goes by email. With email set up, an account can't sign in
+  until its address is confirmed, so nobody else can claim `ADMIN_EMAIL`.
+  Without it, that is safe only while the `ADMIN_EMAIL` account exists,
+  because emails are unique. Either way, do not delete that account or
+  change its email without changing the secret too.

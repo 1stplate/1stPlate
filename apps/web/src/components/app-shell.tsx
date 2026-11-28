@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { MOBILE_ACTION_SLOT } from "@/components/primary-action";
-import { useProfile } from "@/lib/profile";
+import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
 import { useCurrentWorkout, useNow } from "@/lib/workouts";
@@ -36,6 +36,7 @@ function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const onLogger = pathname.startsWith("/fitness/workout");
   const theme = useProfile().data?.theme;
+  useApplyPendingTimezone();
   useEffect(() => {
     if (theme) applyTheme(theme);
   }, [theme]);
