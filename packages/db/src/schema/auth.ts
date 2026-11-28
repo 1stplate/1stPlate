@@ -10,6 +10,13 @@ export const user = pgTable("user", {
   image: text(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Set when the user deletes their account (ours, not Better Auth's; declared
+   * to it as an additional field). The account is closed from then on and is
+   * purged after the grace period unless it is under a legal hold. See
+   * docs/data-model.md, "Account deletion".
+   */
+  deletionRequestedAt: timestamp({ withTimezone: true }),
 });
 
 export const session = pgTable(

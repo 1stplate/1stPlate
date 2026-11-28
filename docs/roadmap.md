@@ -56,6 +56,14 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   date, last activity and workout count. On the hosted instance it is served
   from admin.1stplate.com; self-hosters get it at `/admin` (see
   [operations.md](operations.md)).
+- Account deletion: from the profile page, a user can delete their account
+  (password required). It closes at once, they are emailed the purge date,
+  and it is permanently deleted after 30 days unless they sign in and
+  restore it. The admin can place a legal hold on any account (which stops
+  the purge without telling the user), lift it, and download an account's
+  data as JSON; all of it is logged in an audit table that outlives the
+  account ([data-model.md](data-model.md#account-deletion),
+  [operations.md](operations.md#account-deletion-and-purge)).
 - Email through Resend (when `RESEND_API_KEY` is set): new accounts confirm
   their address before signing in, password reset by email, and a notice
   when a password changes ([#29](https://github.com/1stplate/1stplate/issues/29)).

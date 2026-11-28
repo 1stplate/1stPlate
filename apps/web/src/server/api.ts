@@ -3,7 +3,9 @@ import { Hono } from "hono";
 import { db } from "./db";
 import { requireUser } from "./routes/_auth";
 import { limitBody, sameOriginWrites } from "./routes/_guard";
+import { accountRoutes } from "./routes/account";
 import { adminRoutes } from "./routes/admin";
+import { cronRoutes } from "./routes/cron";
 import { exerciseRoutes } from "./routes/exercises";
 import { goalRoutes } from "./routes/goals";
 import { limitByAddress } from "./routes/_rate-limit";
@@ -35,12 +37,14 @@ export const api = new Hono()
     const { id, name, email } = c.get("user");
     return c.json({ id, name, email }, 200);
   })
+  .route("/account", accountRoutes)
   .route("/profile", profileRoutes)
   .route("/exercises", exerciseRoutes)
   .route("/routines", routineRoutes)
   .route("/workouts", workoutRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
-  .route("/admin", adminRoutes);
+  .route("/admin", adminRoutes)
+  .route("/cron", cronRoutes);
 
 export type Api = typeof api;

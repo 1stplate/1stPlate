@@ -165,6 +165,24 @@ export function sendExistingAccountEmail(to: string, name: string, signInUrl: st
   });
 }
 
+/** After a user deletes their account. `purgeDate` is already formatted for them, e.g. "28 December 2026". */
+export function sendAccountDeletionEmail(to: string, name: string, purgeDate: string, signInUrl: string) {
+  dispatch({
+    to,
+    subject: "Your 1stPlate account is closed",
+    ...render({
+      heading: "Your account is closed",
+      lines: [
+        `Hi ${displayName(name)}, your 1stPlate account was closed at your request and you've been signed out everywhere.`,
+        `Everything in it (workouts, routines, measurements, goals and settings) will be permanently deleted on ${purgeDate}.`,
+        "Changed your mind? Sign in before then and choose Restore to get it all back.",
+      ],
+      action: { label: "Sign in", url: signInUrl },
+      footer: "If you didn't ask for this, sign in and restore your account straight away, then change your password.",
+    }),
+  });
+}
+
 /** Tell the instance owner (SIGNUP_ALERT_EMAIL) that someone signed up. Does nothing when it is unset. */
 export function sendSignupAlert(name: string, email: string, adminUrl: string) {
   if (!signupAlertTo) return;

@@ -9,6 +9,49 @@ Source of truth: `packages/db/src/schema`. This file explains the shape.
 and slow-changing body facts (height, date of birth, sex). Body weight and
 body fat are measurements, not profile fields, so they keep a history.
 
+## Account deletion
+
+Deleting an account is a soft delete with a 30-day grace period, then a
+hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
+
+- `user.deletion_requested_at` (our column on Better Auth's table, declared
+  to it as a read-only additional field) is set when the user deletes their
+  account. From then the account is **closed**: every session is revoked,
+  `/api/v1` answers `403 account_closed` to everything except
+  `/api/v1/account` (status and restore), and the account-changing Better
+  Auth endpoints refuse it. Signing in still works and leads to a page that
+  offers Restore, which clears the column.
+- 30 days after `deletion_requested_at` the account is **gone**. The purge
+  deletes the `user` row, and every user-owned table goes with it:
+  `session`, `account`, `profile`, `measurement`, `goal`, `routine` (then
+  `routine_exercise`, `routine_set`), `workout` (then `workout_exercise`,
+  `workout_set`) and custom `exercise` rows (`owner_id`) all reference
+  `user.id` with `on delete cascade`. Better Auth's `verification` rows are
+  not linked by a key, so the purge deletes those carrying the user id or
+  email itself. **A new user-owned table must reference `user.id` with
+  `on delete cascade`** (directly or through a parent that does), or the
+  purge will miss it.
+- `legal_hold` (one row per held account: reason, who placed it, when)
+  stops the purge. Its key to `user` is `on delete restrict`, so the
+  database refuses to delete a held account however it is attempted. A held
+  account can still be closed by its user; past the grace period it behaves
+  exactly like a purged one (no sign-in, no password reset, sign-up treats
+  the address as free), so the user cannot tell it is held. Lifting a hold
+  deletes the row, and the next purge removes the account if it is past its
+  grace period.
+- `account_audit` logs every `deletion_requested`, `restored`, `purged`,
+  `hold_placed`, `hold_lifted` and `exported` event with who did it (actor
+  id and email; null for the scheduled purge), when, and the admin's reason.
+  It has no foreign key to `user`, so it survives the purge; the account is
+  recorded by id and by its email at the time. It is append-only.
+
+`legal_hold` and `account_audit` are server records, not user data, so they
+don't carry the sync columns.
+
+The admin export (`GET /api/v1/admin/users/:id/export`) returns everything
+above for one account as JSON, soft-deleted rows included, without password
+hashes, OAuth tokens or session tokens.
+
 ## Training
 
 ```
