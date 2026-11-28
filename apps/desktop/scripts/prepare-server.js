@@ -1,7 +1,7 @@
 // Assemble the Next.js standalone server into apps/desktop/server, laid out
 // exactly like the Docker image (see /Dockerfile). Run `pnpm build` first.
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync, readdirSync, rmdirSync, unlinkSync } from "node:fs";
+import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 const repo = path.join(import.meta.dirname, "../../..");
@@ -24,26 +24,14 @@ if (existsSync(path.join(web, "public"))) await copy(path.join(web, "public"), p
 await copy(path.join(repo, "packages/db/migrations"), path.join(out, "packages/db/migrations"));
 await copy(path.join(repo, "packages/db/seed"), path.join(out, "packages/db/seed"));
 
-// Next.js bundles sharp, a native image library, for next/image. The app does
-// not use next/image, and leaving sharp out makes this folder identical on
-// every platform (and leaves fewer binaries to sign).
-const store = path.join(out, "node_modules/.pnpm");
-for (const entry of readdirSync(store)) {
-  if (entry.startsWith("sharp@") || entry.startsWith("@img+")) await rm(path.join(store, entry), { recursive: true });
+// sharp (native, per platform) stays: progress photos use it to strip
+// metadata and resize. Each platform builds its own server folder in CI.
+// Tracing copies only the .node file, not the libvips DLLs beside it on
+// Windows, so copy the whole @img packages.
+const pnpmDir = path.join(repo, "node_modules/.pnpm");
+for (const dir of await readdir(pnpmDir)) {
+  if (dir.startsWith("@img+sharp-")) await copy(path.join(pnpmDir, dir), path.join(out, "node_modules/.pnpm", dir));
 }
-// Other packages link to the folders just removed; a dangling link fails code signing.
-const sweep = (dir) => {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isSymbolicLink()) {
-      if (!existsSync(full)) unlinkSync(full);
-    } else if (entry.isDirectory()) {
-      sweep(full);
-      if (readdirSync(full).length === 0) rmdirSync(full);
-    }
-  }
-};
-sweep(path.join(out, "node_modules"));
 
 // Next.js writes rendered pages back into .next/server/route-cache while it
 // runs. Inside an installed app that breaks the code signature (and fails on

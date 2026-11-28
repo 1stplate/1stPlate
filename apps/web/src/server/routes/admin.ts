@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { zValidator } from "@hono/zod-validator";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { accountState, audit, purgeDate, runPurge } from "../account-deletion";
@@ -8,10 +8,12 @@ import { exportAccount } from "../account-export";
 import { MAX_KEY_DAYS, TIER_NAMES, TIERS } from "@/lib/plans";
 import { db } from "../db";
 import { canIssueLicenses, issueLicense } from "../license";
+import { mediaStorage } from "../media-storage";
+import { CONTENT_TYPE, fullKey, uploadsStatus } from "../photos";
 import { effectiveTier, plansEnforced } from "../plans";
 import { type AuthEnv, requireAdmin, requireUser } from "./_auth";
 
-const { user, session, workout, legalHold, accountAudit, plan } = schema;
+const { user, session, workout, legalHold, accountAudit, plan, progressPhoto } = schema;
 
 /** Instance administration. Only the admin account (see `server/admin.ts`) gets in. */
 // Drizzle leaves columns unqualified in a single-table select, so inside the
@@ -31,7 +33,16 @@ const licenseBody = z.object({
   days: z.number().int().min(1).max(MAX_KEY_DAYS),
 });
 
+const photoAction = z.object({
+  reason: z.string().trim().min(3).max(2000),
+  /** Quarantine instead of remove: preserved, hidden from the owner, account held. For suspected illegal content. */
+  quarantine: z.boolean().default(false),
+});
+const photoParam = z.object({ id: z.uuid() });
+
 const DAY = 24 * 60 * 60 * 1000;
+/** How a photo is named in the account log. */
+const photoRef = (id: string, reason: string) => `Photo ${id.slice(0, 8)}: ${reason}`;
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
 export const adminRoutes = new Hono<AuthEnv>()
@@ -50,6 +61,8 @@ export const adminRoutes = new Hono<AuthEnv>()
           where ${session.userId} = ${userId})`.mapWith(session.updatedAt),
         workouts: sql<number>`(select count(*) from ${workout} where ${workout.userId} = ${userId}
           and ${workout.endedAt} is not null and ${workout.deletedAt} is null)`.mapWith(Number),
+        photos: sql<number>`(select count(*) from ${progressPhoto} where ${progressPhoto.userId} = ${userId}
+          and ${progressPhoto.deletedAt} is null)`.mapWith(Number),
         holdReason: legalHold.reason,
         holdPlacedAt: legalHold.placedAt,
         holdPlacedByEmail: legalHold.placedByEmail,
@@ -80,7 +93,10 @@ export const adminRoutes = new Hono<AuthEnv>()
       purgeAfter: u.deletionRequestedAt ? purgeDate(u.deletionRequestedAt) : null,
       hold: holdReason === null ? null : { reason: holdReason, placedAt: holdPlacedAt, placedByEmail: holdPlacedByEmail },
     }));
-    return c.json({ users, plans: { enforced: plansEnforced(), canIssueLicenses: canIssueLicenses() } }, 200);
+    return c.json(
+      { users, plans: { enforced: plansEnforced(), canIssueLicenses: canIssueLicenses() }, photoUploads: uploadsStatus() },
+      200,
+    );
   })
   // Set an account's plan by hand: alpha and beta testers until billing exists. Free removes the grant.
   .put("/users/:id/plan", zValidator("json", planBody), async (c) => {
@@ -183,6 +199,99 @@ export const adminRoutes = new Hono<AuthEnv>()
       "Content-Disposition": `attachment; filename="${filename.replace(/[^\w.-]/g, "_")}"`,
       "Cache-Control": "no-store",
     });
+  })
+  // An account's photos for moderation: details only, never the images. Includes deleted and quarantined ones.
+  .get("/users/:id/photos", async (c) => {
+    const photos = await db
+      .select({
+        id: progressPhoto.id,
+        takenAt: progressPhoto.takenAt,
+        pose: progressPhoto.pose,
+        status: progressPhoto.status,
+        statusReason: progressPhoto.statusReason,
+        statusByEmail: progressPhoto.statusByEmail,
+        statusAt: progressPhoto.statusAt,
+        bytes: progressPhoto.bytes,
+        createdAt: progressPhoto.createdAt,
+        deletedAt: progressPhoto.deletedAt,
+      })
+      .from(progressPhoto)
+      .where(eq(progressPhoto.userId, c.req.param("id")))
+      .orderBy(desc(progressPhoto.createdAt))
+      .limit(2000);
+    return c.json({ photos }, 200);
+  })
+  // Look at one photo to review a report. Every view is logged. Quarantined photos are never shown, not even here.
+  .get("/photos/:id/image", zValidator("param", photoParam), async (c) => {
+    const admin = c.get("user");
+    const [row] = await db
+      .select({ storageKey: progressPhoto.storageKey, status: progressPhoto.status, userId: user.id, email: user.email })
+      .from(progressPhoto)
+      .innerJoin(user, eq(user.id, progressPhoto.userId))
+      .where(eq(progressPhoto.id, c.req.valid("param").id));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    if (row.status === "quarantined") return c.json({ error: "quarantined" }, 403);
+    const bytes = await mediaStorage()?.get(fullKey(row.storageKey));
+    if (!bytes) return c.json({ error: "file_missing" }, 404);
+    await audit({
+      userId: row.userId,
+      userEmail: row.email,
+      action: "photo_viewed",
+      actor: admin,
+      reason: photoRef(c.req.valid("param").id, "viewed for review"),
+    });
+    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": CONTENT_TYPE, "Cache-Control": "no-store" });
+  })
+  // Take a photo down. Quarantine also puts the account under legal hold so nothing is purged.
+  .post("/photos/:id/remove", zValidator("param", photoParam), zValidator("json", photoAction), async (c) => {
+    const admin = c.get("user");
+    const { id } = c.req.valid("param");
+    const { reason, quarantine } = c.req.valid("json");
+    const status = quarantine ? ("quarantined" as const) : ("removed" as const);
+    const done = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(progressPhoto)
+        .set({ status, statusReason: reason, statusById: admin.id, statusByEmail: admin.email, statusAt: new Date() })
+        .where(eq(progressPhoto.id, id))
+        .returning({ userId: progressPhoto.userId });
+      if (!row) return false;
+      const [owner] = await tx.select({ email: user.email }).from(user).where(eq(user.id, row.userId));
+      const entry = { userId: row.userId, userEmail: owner.email, actor: admin };
+      await audit({ ...entry, action: quarantine ? "photo_quarantined" : "photo_removed", reason: photoRef(id, reason) }, tx);
+      if (quarantine) {
+        const placed = await tx
+          .insert(legalHold)
+          .values({ userId: row.userId, reason: photoRef(id, `quarantined: ${reason}`), placedById: admin.id, placedByEmail: admin.email })
+          .onConflictDoNothing()
+          .returning({ userId: legalHold.userId });
+        if (placed.length) await audit({ ...entry, action: "hold_placed", reason: photoRef(id, `quarantined: ${reason}`) }, tx);
+      }
+      return true;
+    });
+    if (!done) return c.json({ error: "not_found" }, 404);
+    return c.json({ status }, 200);
+  })
+  // Undo a takedown made in error. A hold placed with a quarantine stays until lifted on its own.
+  .post("/photos/:id/restore", zValidator("param", photoParam), zValidator("json", reasonBody), async (c) => {
+    const admin = c.get("user");
+    const { id } = c.req.valid("param");
+    const { reason } = c.req.valid("json");
+    const done = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(progressPhoto)
+        .set({ status: "ready", statusReason: null, statusById: admin.id, statusByEmail: admin.email, statusAt: new Date() })
+        .where(and(eq(progressPhoto.id, id), isNull(progressPhoto.deletedAt), sql`${progressPhoto.status} <> 'ready'`))
+        .returning({ userId: progressPhoto.userId });
+      if (!row) return false;
+      const [owner] = await tx.select({ email: user.email }).from(user).where(eq(user.id, row.userId));
+      await audit(
+        { userId: row.userId, userEmail: owner.email, action: "photo_restored", actor: admin, reason: photoRef(id, reason) },
+        tx,
+      );
+      return true;
+    });
+    if (!done) return c.json({ error: "not_found" }, 404);
+    return c.json({ status: "ready" }, 200);
   })
   // The account audit log, newest first: the latest 200 entries, or every entry for one account.
   .get("/audit", zValidator("query", auditQuery), async (c) => {

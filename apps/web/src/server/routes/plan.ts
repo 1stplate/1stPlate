@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { readLicense } from "../license";
+import { uploadsStatus } from "../photos";
 import { getPlan } from "../plans";
 import { type AuthEnv, requireUser } from "./_auth";
 
@@ -23,6 +24,7 @@ async function planResponse(userId: string) {
   return {
     ...current,
     expiresAt: current.expiresAt?.toISOString() ?? null,
+    photoUploads: uploadsStatus().available,
     /** The stored key, when there is one: who it was issued to, or why it no longer counts. */
     license: read
       ? read.ok

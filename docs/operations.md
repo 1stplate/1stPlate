@@ -185,6 +185,29 @@ put its public half (`openssl pkey -in <file> -pubout`) in `license.ts`,
 release, then set the secret. Keys signed with the old one stop working in
 copies that update, so reissue them.
 
+## Progress photos
+
+Uploads are off on the hosted instance: `MEDIA_SCAN_REQUIRED=1` (in
+`fly.toml`) refuses them until a CSAM scanner is wired in
+(`apps/web/src/server/media-scan.ts`), which needs an approved provider and
+NCMEC registration. Desktop and self-hosted copies store photos locally
+(`MEDIA_DIR`) and don't scan.
+
+To turn them on here, once scanning exists:
+
+1. `fly storage create -a 1stplate` (Tigris). It sets `BUCKET_NAME` and the
+   `AWS_*` secrets the app reads.
+2. Add the scanner, deploy, and check uploads work.
+3. Update the privacy policy (photos, scanning, retention).
+
+Takedowns: admin area, **Manage** on the account, **Progress photos**.
+**Remove** hides a photo from its owner with a reason. **Quarantine** is for
+suspected illegal content: preserved, shown to nobody, account held. Report
+suspected CSAM to NCMEC's CyberTipline. Every view and action is logged.
+
+If the purge logs that an account's files could not be deleted, remove the
+`<userId>/` prefix from the bucket by hand.
+
 ## Backups
 
 Two independent copies, both free at the current size:
@@ -271,6 +294,8 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 - `fly postgres connect` is interactive; do not pipe SQL into it from a
   script, it hangs.
 - Sign-up is open to anyone with the URL.
+- The database VM has 512 MB. At 256 MB it ran out of memory and stopped
+  answering (2026-11-28).
 - Admin access goes by email. With email set up, an account can't sign in
   until its address is confirmed, so nobody else can claim `ADMIN_EMAIL`.
   Without it, that is safe only while the `ADMIN_EMAIL` account exists,

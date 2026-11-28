@@ -21,3 +21,6 @@ apps/desktop/postgres/
 apps/desktop/dist/
 apps/desktop/.data/
 apps/desktop/.cache/
+
+# Local photo storage (MEDIA_DIR)
+.data/

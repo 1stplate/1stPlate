@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { api, ok } from "@/lib/api";
+import { AdminPhotos } from "./admin-photos";
 import { AdminPlan } from "./admin-plan";
 import type { AdminPlans, AdminUser } from "./admin-users";
 import { Button, DetailList, ErrorText, Field, Textarea } from "./ui";
@@ -22,10 +23,14 @@ const actionLabels: Record<AuditEntry["action"], string> = {
   exported: "Data exported",
   plan_changed: "Plan changed",
   license_issued: "Licence key issued",
+  photo_viewed: "Photo viewed",
+  photo_removed: "Photo removed",
+  photo_quarantined: "Photo quarantined",
+  photo_restored: "Photo restored",
 };
 
 function actorLabel(entry: AuditEntry) {
-  if (!entry.actorEmail) return "Purge job";
+  if (!entry.actorEmail) return entry.action === "purged" ? "Purge job" : "Automatic";
   return entry.actorId === entry.userId ? "The user" : entry.actorEmail;
 }
 
@@ -139,6 +144,8 @@ export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPla
       <ErrorText>{download.isError && "Could not export this account. Try again."}</ErrorText>
 
       <AdminPlan user={user} plans={plans} />
+
+      {user.photos > 0 && <AdminPhotos user={user} />}
 
       <AuditLog userId={user.id} />
     </div>
