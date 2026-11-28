@@ -13,9 +13,8 @@ import "server-only";
  *
  * No scanner is wired in yet: it needs an approved provider (Cloudflare's
  * CSAM Scanning Tool, Microsoft PhotoDNA, Thorn Safer) and NCMEC
- * registration. Until then `MEDIA_SCAN_REQUIRED=1`, set on the hosted
- * instance, keeps uploads switched off there. Desktop and self-hosted copies
- * store photos on their owner's own machine and don't scan.
+ * registration. Until then uploads aren't scanned anywhere. Setting
+ * `MEDIA_SCAN_REQUIRED=1` refuses uploads until a scanner is configured.
  */
 export type ScanResult = { match: false } | { match: true; provider: string; reference: string };
 

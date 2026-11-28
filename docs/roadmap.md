@@ -78,7 +78,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Plans: every account is on Free, Pro or Athlete. Free is the default. On
   the hosted instance the admin sets plans by hand for testers and issues
   licence keys for desktop copies; billing comes later. Limits apply only
-  on the hosted instance, starting with progress photos when they ship
+  on the hosted instance, starting with progress photos
   ([#67](https://github.com/1stplate/1stplate/issues/67)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
