@@ -69,7 +69,7 @@ One-time setup:
 
 ```sh
 # Resend dashboard: API Keys -> create a key with "Sending access" for palouse.io
-fly secrets set -a 1stplate RESEND_API_KEY=re_... EMAIL_FROM="1stplate <no-reply-1stplate@palouse.io>"
+fly secrets set -a 1stplate RESEND_API_KEY=re_... EMAIL_FROM="1stPlate <no-reply-1stplate@palouse.io>"
 ```
 
 Setting the secrets restarts the app. From then on new accounts must confirm

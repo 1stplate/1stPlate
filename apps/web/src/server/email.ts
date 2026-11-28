@@ -15,7 +15,7 @@ const from = process.env.EMAIL_FROM;
 const signupAlertTo = process.env.SIGNUP_ALERT_EMAIL?.trim();
 
 if (apiKey && !from) {
-  throw new Error('RESEND_API_KEY is set but EMAIL_FROM is not (e.g. "1stplate <no-reply@example.com>")');
+  throw new Error('RESEND_API_KEY is set but EMAIL_FROM is not (e.g. "1stPlate <no-reply@example.com>")');
 }
 
 /** True when the instance can send email: verification is required and password reset works. */
@@ -88,7 +88,7 @@ function render({ heading, lines, action, aside, footer }: {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#f4f4f3;border:1px solid #d0d0ce;border-radius:12px">
       <tr><td style="padding:28px 28px 8px">
-        <p style="margin:0 0 20px;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#5e5e5e">1stplate</p>
+        <p style="margin:0 0 20px;font-family:'Geist Mono',ui-monospace,monospace;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#5e5e5e">1stPlate</p>
         <h1 style="margin:0 0 16px;font-size:22px;line-height:1.2;letter-spacing:-.02em">${escape(heading)}</h1>
         ${lines.map((l) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#3a3a3a">${escape(l)}</p>`).join("")}
         ${action ? `<p style="margin:22px 0 8px"><a href="${escape(action.url)}" style="display:inline-block;background:#b4501b;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:11px 18px;border-radius:8px">${escape(action.label)}</a></p>
@@ -105,17 +105,17 @@ function render({ heading, lines, action, aside, footer }: {
 export function sendVerificationEmail(to: string, name: string, url: string) {
   dispatch({
     to,
-    subject: "Confirm your email for 1stplate",
+    subject: "Confirm your email for 1stPlate",
     ...render({
       heading: "Confirm your email",
-      lines: [`Hi ${displayName(name)},tap the button below to confirm this is your email address and finish setting up your 1stplate account.`],
+      lines: [`Hi ${displayName(name)}, tap the button below to confirm this is your email address and finish setting up your 1stPlate account.`],
       action: { label: "Confirm email", url },
       aside: {
-        text: "Questions or ideas? The 1stplate community is on Discord: get help, suggest features and talk training with other people using it.",
+        text: "Questions or ideas? The 1stPlate community is on Discord: get help, suggest features and talk training with other people using it.",
         label: "Join the Discord",
         url: DISCORD_URL,
       },
-      footer: "The link works for one hour. If you didn't create a 1stplate account, you can ignore this email.",
+      footer: "The link works for one hour. If you didn't create a 1stPlate account, you can ignore this email.",
     }),
   });
 }
@@ -123,10 +123,10 @@ export function sendVerificationEmail(to: string, name: string, url: string) {
 export function sendPasswordResetEmail(to: string, name: string, url: string) {
   dispatch({
     to,
-    subject: "Reset your 1stplate password",
+    subject: "Reset your 1stPlate password",
     ...render({
       heading: "Reset your password",
-      lines: [`Hi ${displayName(name)},someone asked to reset the password for your 1stplate account. Choose a new one with the button below.`],
+      lines: [`Hi ${displayName(name)}, someone asked to reset the password for your 1stPlate account. Choose a new one with the button below.`],
       action: { label: "Choose a new password", url },
       footer: "The link works for one hour. If you didn't ask for this, ignore this email: your password stays the same.",
     }),
@@ -136,11 +136,11 @@ export function sendPasswordResetEmail(to: string, name: string, url: string) {
 export function sendPasswordChangedEmail(to: string, name: string, signInUrl: string) {
   dispatch({
     to,
-    subject: "Your 1stplate password was changed",
+    subject: "Your 1stPlate password was changed",
     ...render({
       heading: "Your password was changed",
       lines: [
-        `Hi ${displayName(name)},the password for your 1stplate account was just changed and you've been signed out on your other devices.`,
+        `Hi ${displayName(name)}, the password for your 1stPlate account was just changed and you've been signed out on your other devices.`,
         "If this was you, there's nothing else to do.",
       ],
       action: { label: "Sign in", url: signInUrl },
@@ -152,11 +152,11 @@ export function sendPasswordChangedEmail(to: string, name: string, signInUrl: st
 export function sendExistingAccountEmail(to: string, name: string, signInUrl: string) {
   dispatch({
     to,
-    subject: "You already have a 1stplate account",
+    subject: "You already have a 1stPlate account",
     ...render({
       heading: "You already have an account",
       lines: [
-        `Hi ${displayName(name)},someone tried to create a 1stplate account with this email address. There's already one here, so nothing was changed.`,
+        `Hi ${displayName(name)}, someone tried to create a 1stPlate account with this email address. There's already one here, so nothing was changed.`,
         "If it was you, sign in instead. Forgot your password? Use the link on the sign-in page.",
       ],
       action: { label: "Sign in", url: signInUrl },
@@ -170,7 +170,7 @@ export function sendSignupAlert(name: string, email: string, adminUrl: string) {
   if (!signupAlertTo) return;
   dispatch({
     to: signupAlertTo,
-    subject: `New 1stplate sign-up: ${name}`,
+    subject: `New 1stPlate sign-up: ${name}`,
     ...render({
       heading: "New sign-up",
       lines: [`${name} just created an account.`, `Name: ${name}`, `Email: ${email}`],

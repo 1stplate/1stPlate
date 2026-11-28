@@ -9,7 +9,7 @@ const host = await startHost({
   host: process.env.HOST,
   fork: (script, options) => fork(script, [], options),
 });
-console.log(`1stplate is running at ${host.url} (database ${host.dbReadyMs} ms, total ${host.readyMs} ms)`);
+console.log(`1stPlate is running at ${host.url} (database ${host.dbReadyMs} ms, total ${host.readyMs} ms)`);
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, async () => {

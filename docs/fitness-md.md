@@ -10,7 +10,7 @@ write CSVs with their own columns, others write JSON, some only PDFs.
 Writing and maintaining an importer per service does not scale, and each
 importer breaks when the service changes its export.
 
-So 1stplate imports one format, and anything can be turned into it:
+So 1stPlate imports one format, and anything can be turned into it:
 
 - **By a converter**: a short script per service, written by anyone, kept
   outside the app.
@@ -20,7 +20,7 @@ So 1stplate imports one format, and anything can be turned into it:
 - **By hand**: a notebook of old workouts can be typed in.
 
 The same format is the natural shape for exporting (roadmap: full data
-export), so a history can leave 1stplate as easily as it arrives.
+export), so a history can leave 1stPlate as easily as it arrives.
 
 It is Markdown so it reads well anywhere: on GitHub, in a notes app, in a
 text editor. It is still a strict format: every line either means one thing
@@ -123,7 +123,7 @@ Directly below the heading, before the first exercise, a workout may have:
 | `> text` | Notes. Several `>` lines are one note, line breaks kept |
 
 A workout with neither `Duration` nor `End` is imported as lasting until
-its last exercise; 1stplate shows it without a length.
+its last exercise; 1stPlate shows it without a length.
 
 ### Exercises
 
@@ -154,7 +154,7 @@ One list item per set, in the order performed:
 not done, `- [x]` and a plain `- ` are done.
 
 **Type.** A single letter followed by a space. These are the marks
-1stplate shows in the logger.
+1stPlate shows in the logger.
 
 | Mark | Type |
 |---|---|
@@ -198,7 +198,7 @@ rather than a workout. One per list item:
 | `weight` | `weight 82.4 kg`, `weight 182 lb` | `body_mass` in kg |
 | `body fat` | `body fat 18.5%` | `body_fat` as a ratio |
 
-More metrics follow `docs/data-model.md` as 1stplate gains them. A metric
+More metrics follow `docs/data-model.md` as 1stPlate gains them. A metric
 the importer does not know is a warning, not an error.
 
 ### Anything else
@@ -206,7 +206,7 @@ the importer does not know is a warning, not an error.
 A line that fits none of the above is a **problem**, reported with its line
 number. The importer never drops data silently.
 
-## Importing into 1stplate
+## Importing into 1stPlate
 
 ### Flow
 
@@ -260,7 +260,7 @@ Measurements already have both columns.
 ## Converting from other apps
 
 Converters live outside the app, so a change in someone's export never
-breaks 1stplate. Likely first ones, in order of demand:
+breaks 1stPlate. Likely first ones, in order of demand:
 
 | Source | Export | Notes |
 |---|---|---|
@@ -282,7 +282,7 @@ written.
 ## Open questions
 
 - **Weighted and assisted bodyweight.** A weighted pull-up is
-  `+10 kg × 6`, and an assisted one is `-20 kg × 8`. 1stplate's
+  `+10 kg × 6`, and an assisted one is `-20 kg × 8`. 1stPlate's
   `bodyweight_reps` stores no weight today. Store the added weight, or
   import these as `weight_reps`?
 - **Routines.** Worth a `# Routine: Push day` section with target sets

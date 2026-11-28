@@ -15,7 +15,7 @@ export default function Home() {
         <SignedInRedirect />
       </Suspense>
       <LogoMark size={56} />
-      <h1 className="text-4xl font-semibold tracking-tight">1stplate</h1>
+      <h1 className="text-4xl font-semibold tracking-tight">1stPlate</h1>
       <p className="max-w-md text-muted">
         Open-source tracking for training, nutrition and wellbeing. One place, any device,
         hosted by us or by you.

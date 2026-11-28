@@ -58,6 +58,6 @@ jobs:
         run: |
           gh release create "$TAG" out/* \
             --repo "${{ github.repository }}" \
-            --title "1stplate $TAG" \
+            --title "1stPlate $TAG" \
             --generate-notes \
             --notes "Desktop builds for macOS (Apple Silicon), Windows (x64) and Linux (x64). Builds are not code-signed yet: macOS and Windows will warn the first time you open them."

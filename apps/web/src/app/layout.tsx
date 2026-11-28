@@ -7,10 +7,10 @@ const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
-  title: "1stplate",
+  title: "1stPlate",
   description: "Open-source training, nutrition and wellbeing tracking you can self-host.",
-  applicationName: "1stplate",
-  appleWebApp: { title: "1stplate", statusBarStyle: "black-translucent" },
+  applicationName: "1stPlate",
+  appleWebApp: { title: "1stPlate", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

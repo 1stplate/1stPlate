@@ -1,7 +1,7 @@
 # Roadmap
 
 The backlog lives in the
-[1stplate Roadmap](https://github.com/orgs/1stplate/projects/1) GitHub Project.
+[1stPlate Roadmap](https://github.com/orgs/1stplate/projects/1) GitHub Project.
 Every piece of work is an issue in this repo, added to that project. This file
 only records where things stand.
 

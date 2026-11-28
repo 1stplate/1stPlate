@@ -1,4 +1,4 @@
-# 1stplate desktop host
+# 1stPlate desktop host
 
 Runs the unmodified web app on a home computer with no Docker and no Postgres
 install. Electron starts a bundled Postgres 17 on a loopback port, then runs
