@@ -9,7 +9,13 @@ only records where things stand.
 
 - **Status**: Backlog, Up next, In progress, Done. Closing an issue (or
   merging a PR that says `Closes #n`) moves it to Done.
-- **Area**: Platform, Fitness, Nutrition, Recovery, Profile (the app's areas).
+- **Area**: Platform, Dashboard, Fitness, Nutrition, Recovery, Profile: the
+  part of the app an item is for. Platform is everything app-wide (accounts,
+  desktop, mobile, infrastructure).
+- **Views**: Backlog (everything not done; group it by Area to see each part
+  of the app), Board (by Status), Public roadmap (items with a Roadmap value)
+  and Done. The project is linked to this repo and the website repo, so it
+  shows under each repo's Projects tab.
 - **Roadmap**: Now, Next or Later puts the item on the public roadmap at
   https://www.1stplate.com/roadmap. Empty means internal only.
 - **Public title** and **Public summary**: the plain-language wording users
@@ -33,7 +39,14 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   exercise library with custom exercises, routines, live workout logger,
   workout history, per-exercise progress and personal records, goals
   (weight, body fat, tape measurements such as waist or bicep, and lifts)
-  with progress on the dashboard.
+  with progress on the dashboard and a projected date for each goal, read
+  from the recent trend ([#63](https://github.com/1stplate/1stplate/issues/63)).
+- The exercise library also holds 111 whole-session activities (outdoor,
+  water and winter sports, team sports, classes), covering every Apple
+  Fitness workout type, and the list filters by type
+  ([#62](https://github.com/1stplate/1stplate/issues/62)).
+- With `SIGNUP_ALERT_EMAIL` set, the owner is emailed the name and address of
+  each new account ([#61](https://github.com/1stplate/1stplate/issues/61)).
 - The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
   and Profile. Nutrition and Recovery show "coming soon" pages. The look is
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the

@@ -1,13 +1,14 @@
 import { schema } from "@1stplate/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, asc, desc, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { inRange, METRIC_NAMES, type Metric } from "@/lib/metrics";
+import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { bestsBefore } from "./_records";
+import { bestsBefore, sessionBests } from "./_records";
 import { ApiError, type Tx } from "./_shared";
 
 const { goal, exercise, measurement } = schema;
@@ -94,8 +95,26 @@ async function latest(userId: string, metric: string) {
   return row ?? null;
 }
 
+/** Every value of a metric since `since`, oldest first: the series a trend is read from. */
+function measurementsSince(userId: string, metric: string, since: Date) {
+  return db
+    .select({ at: measurement.recordedAt, value: measurement.value })
+    .from(measurement)
+    .where(
+      and(
+        eq(measurement.userId, userId),
+        eq(measurement.metric, metric),
+        isNull(measurement.deletedAt),
+        gte(measurement.recordedAt, since),
+      ),
+    )
+    .orderBy(asc(measurement.recordedAt));
+}
+
 /**
- * Active goals with their progress. `start` is the value when the goal was
+ * Active goals with their progress. `projection` is when the recent trend
+ * reaches the target (see `lib/projection.ts`); null once the goal is reached
+ * or while too little is logged to call a trend. `start` is the value when the goal was
  * set (for a measurement with nothing logged before then, the first value
  * after); `current` is the latest measurement or the best set ever logged.
  * Lift goals always aim upwards; a measurement goal aims down when its target
@@ -114,6 +133,8 @@ async function loadGoals(userId: string, onlyId?: string) {
 
   const liftIds = rows.flatMap((r) => (r.goal.exerciseId ? [r.goal.exerciseId] : []));
   const bestsNow = await bestsBefore(db, userId, liftIds, null, null);
+  const now = new Date();
+  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
 
   return Promise.all(
     rows.map(async ({ goal: g, exercise: ex }) => {
@@ -133,6 +154,18 @@ async function loadGoals(userId: string, onlyId?: string) {
       }
       const down = g.kind === "measurement" && start !== null && g.target < start;
       const achieved = current !== null && (down ? current <= g.target : current >= g.target);
+      const direction = down ? ("down" as const) : ("up" as const);
+      const projection =
+        achieved || current === null
+          ? null
+          : projectGoal(
+              g.kind === "measurement"
+                ? await measurementsSince(userId, g.metric!, since)
+                : await sessionBests(userId, g.exerciseId!, g.recordKind as RecordKind, since, db),
+              g.target,
+              direction,
+              now,
+            );
       return {
         id: g.id,
         kind: g.kind,
@@ -145,8 +178,9 @@ async function loadGoals(userId: string, onlyId?: string) {
         start,
         current,
         currentAt,
-        direction: down ? ("down" as const) : ("up" as const),
+        direction,
         achieved,
+        projection,
       };
     }),
   );

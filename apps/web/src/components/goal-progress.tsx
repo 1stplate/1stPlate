@@ -10,12 +10,39 @@ const formatDay = (iso: string) =>
     new Date(`${iso}T00:00:00Z`),
   );
 
+/** The calendar day ("2027-03-01") a moment falls on in the user's time zone. */
+const dayIn = (timeZone: string, at: Date) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+
+/** Whole days from one calendar day to another. */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+
+const span = (days: number) => (days < 14 ? `${days} ${days === 1 ? "day" : "days"}` : `${Math.round(days / 7)} weeks`);
+
+/**
+ * Where the recent trend lands: "Projected 14 Mar 2027 at 0.4 kg a week · 3 weeks after your target date".
+ * Null when there is no trend to read yet.
+ */
+function projectionText(goal: Goal, unit: UnitSystem, timeZone: string) {
+  const p = goal.projection;
+  if (!p) return null;
+  if (p.trend === "away") return "Recent trend is moving away from the target";
+  if (p.trend === "flat" || !p.projectedAt) return "Recent trend is flat, so no projected date yet";
+  const day = dayIn(timeZone, new Date(p.projectedAt));
+  if (daysBetween(dayIn(timeZone, new Date()), day) <= 0) return "On pace to reach it any day now";
+  // A weekly rate reads well for body measurements; lift records move in steps, so leave it out there.
+  const rate =
+    goal.kind === "measurement" ? ` at ${formatGoalValue(subjectOf(goal), Math.abs(p.perWeek), unit)} a week` : "";
+  const late = goal.targetDate ? daysBetween(goal.targetDate, day) : null;
+  const versus =
+    late === null ? "" : late > 0 ? ` · ${span(late)} after your target date` : late < 0 ? ` · ${span(-late)} ahead of your target date` : " · right on your target date";
+  return `Projected ${formatDay(day)}${rate}${versus}`;
+}
+
 /** "by 1 Mar 2027 · 13 weeks left", counted from today in the user's time zone. */
 function deadline(iso: string, timeZone: string, achieved: boolean) {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    new Date(),
-  );
-  const days = Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY);
+  const days = daysBetween(dayIn(timeZone, new Date()), iso);
   const by = `by ${formatDay(iso)}`;
   if (achieved) return by;
   if (days < 0) return `${by} · past`;
@@ -42,6 +69,7 @@ export function GoalProgress({
     .filter(Boolean)
     .join(" · ");
   const remaining = remainingText(goal, unit);
+  const projection = projectionText(goal, unit, timeZone);
 
   return (
     <div className="flex flex-col gap-2">
@@ -83,6 +111,7 @@ export function GoalProgress({
             .join(" · ")
         )}
       </span>
+      {projection && <span className="text-xs text-muted">{projection}</span>}
     </div>
   );
 }

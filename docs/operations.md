@@ -10,7 +10,7 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL` |
 | Email | Resend, sending as `no-reply-1stplate@palouse.io` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
@@ -77,7 +77,15 @@ their email before they can sign in, and existing accounts get a
 confirmation link the first time they sign in. Send failures are logged as
 `[email] ... failed` in `fly logs`; Resend's dashboard shows each delivery.
 
-Self-hosters leave both unset: sign-up works without confirmation, password
+With `SIGNUP_ALERT_EMAIL` set, the instance owner also gets a "New sign-up"
+email with the name and address of each new account, sent when the account
+is created (before the address is confirmed):
+
+```sh
+fly secrets set -a 1stplate SIGNUP_ALERT_EMAIL=<owner email>
+```
+
+Self-hosters leave all three unset: sign-up works without confirmation, password
 reset is unavailable, and emails are written to the log instead.
 
 ## Backups

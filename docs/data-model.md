@@ -25,6 +25,14 @@ workout                       a performed session; ended_at null = in progress
 `bodyweight_reps`, `duration`, `distance_duration`. Set types are `warmup`,
 `working`, `drop`, `failure`.
 
+Built-in rows come from two seed files (`packages/db/seed`): gym exercises
+from free-exercise-db, and 1stplate's own whole-session activities (hiking,
+outdoor runs and rides, paddling, skiing, team and racket sports, classes),
+which cover every Apple Fitness workout type. An activity is an exercise
+whose `category` is `outdoor`, `water sports`, `winter sports`, `sports`,
+`martial arts`, `mind and body`, `dance` or `cardio`, tracked by time or by
+distance and time.
+
 Starting a workout from a routine copies the routine's exercises and sets into
 `workout_*` rows, so editing a routine later never rewrites history.
 
@@ -68,6 +76,15 @@ best set) as of `started_at`, the current value is the latest measurement (or
 best set ever), and a measurement goal aims down when its target is below its
 start. There is at most one active goal per metric and per exercise and
 record; setting another soft-deletes the old one, which leaves a history.
+
+The API also returns a `projection` for each open goal: the date the recent
+trend reaches the target. It fits a straight line to the last 90 days of
+observations (measurements, or each workout's best set for a lift goal),
+weighting recent ones more (a point's weight halves every 30 days), and reads
+off where the line meets the target. It needs at least three observations
+spread over a week; otherwise it is null. A trend heading the wrong way, or
+one too slow to arrive within three years, gives `away` or `flat` and no
+date. The maths is in `apps/web/src/lib/projection.ts`.
 
 ## Planned
 

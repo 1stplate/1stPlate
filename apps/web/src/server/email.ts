@@ -10,6 +10,8 @@ import "server-only";
 
 const apiKey = process.env.RESEND_API_KEY;
 const from = process.env.EMAIL_FROM;
+/** Where to send a notice each time an account is created. Unset: no notice. */
+const signupAlertTo = process.env.SIGNUP_ALERT_EMAIL?.trim();
 
 if (apiKey && !from) {
   throw new Error('RESEND_API_KEY is set but EMAIL_FROM is not (e.g. "1stplate <no-reply@example.com>")');
@@ -124,6 +126,21 @@ export function sendExistingAccountEmail(to: string, name: string, signInUrl: st
       ],
       action: { label: "Sign in", url: signInUrl },
       footer: "If it wasn't you, you can ignore this email.",
+    }),
+  });
+}
+
+/** Tell the instance owner (SIGNUP_ALERT_EMAIL) that someone signed up. Does nothing when it is unset. */
+export function sendSignupAlert(name: string, email: string, adminUrl: string) {
+  if (!signupAlertTo) return;
+  dispatch({
+    to: signupAlertTo,
+    subject: `New 1stplate sign-up: ${name}`,
+    ...render({
+      heading: "New sign-up",
+      lines: [`${name} just created an account.`, `Name: ${name}`, `Email: ${email}`],
+      action: { label: "See all accounts", url: adminUrl },
+      footer: "Sent because SIGNUP_ALERT_EMAIL is set on this instance.",
     }),
   });
 }
