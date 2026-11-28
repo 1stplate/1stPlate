@@ -1,6 +1,6 @@
 import "server-only";
 import { schema } from "@1stplate/db";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
 
 const {
@@ -57,7 +57,8 @@ export async function exportAccount(userId: string) {
         providerId: account.providerId,
         accountId: account.accountId,
         scope: account.scope,
-        hasPassword: account.password,
+        // Whether there is one, computed in SQL so the hash never leaves the database.
+        hasPassword: sql<boolean>`${account.password} is not null`,
         accessTokenExpiresAt: account.accessTokenExpiresAt,
         refreshTokenExpiresAt: account.refreshTokenExpiresAt,
         createdAt: account.createdAt,
@@ -140,7 +141,7 @@ export async function exportAccount(userId: string) {
     units: "SI: kilograms, metres, seconds; body fat as a ratio 0 to 1; timestamps in UTC",
     user: owner,
     legalHold: hold ?? null,
-    authAccounts: accounts.map(({ hasPassword, ...a }) => ({ ...a, hasPassword: hasPassword !== null })),
+    authAccounts: accounts,
     sessions,
     profile: prefs ?? null,
     measurements,
