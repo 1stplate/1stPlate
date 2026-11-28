@@ -187,18 +187,14 @@ copies that update, so reissue them.
 
 ## Progress photos
 
-Uploads are off on the hosted instance: `MEDIA_SCAN_REQUIRED=1` (in
-`fly.toml`) refuses them until a CSAM scanner is wired in
-(`apps/web/src/server/media-scan.ts`), which needs an approved provider and
-NCMEC registration. Desktop and self-hosted copies store photos locally
-(`MEDIA_DIR`) and don't scan.
+Hosted photos live in a Tigris bucket. `fly storage create -a 1stplate` made
+it and set `BUCKET_NAME` and the `AWS_*` secrets the app reads. Desktop and
+self-hosted copies store photos locally (`MEDIA_DIR`).
 
-To turn them on here, once scanning exists:
-
-1. `fly storage create -a 1stplate` (Tigris). It sets `BUCKET_NAME` and the
-   `AWS_*` secrets the app reads.
-2. Add the scanner, deploy, and check uploads work.
-3. Update the privacy policy (photos, scanning, retention).
+Uploads aren't scanned yet. A CSAM scanner (`apps/web/src/server/media-scan.ts`)
+needs an approved provider and NCMEC registration; that's on the backlog.
+Once it's wired in, set `MEDIA_SCAN_REQUIRED = "1"` in `fly.toml` and mention
+scanning in the privacy policy.
 
 Takedowns: admin area, **Manage** on the account, **Progress photos**.
 **Remove** hides a photo from its owner with a reason. **Quarantine** is for
