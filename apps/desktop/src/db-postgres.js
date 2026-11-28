@@ -8,7 +8,8 @@ import { connect } from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const run = promisify(execFile);
+const exec = promisify(execFile);
+const run = (file, args) => exec(file, args, { windowsHide: true });
 const exe = process.platform === "win32" ? ".exe" : "";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,12 +35,12 @@ function loadPassword(dataDir) {
  * If the app was force-killed, its Postgres may still be running on the data
  * directory and would block a second one. postmaster.pid names it; shut it down.
  */
-async function stopStale(clusterDir) {
+async function stopStale(clusterDir, stop) {
   const pidFile = path.join(clusterDir, "postmaster.pid");
   if (!existsSync(pidFile)) return;
   const pid = Number(readFileSync(pidFile, "utf8").split("\n")[0]);
   if (!pid || !alive(pid)) return; // Postgres clears a dead pid file itself.
-  process.kill(pid, "SIGINT");
+  await stop().catch(() => {});
   for (let i = 0; i < 100 && alive(pid); i++) await sleep(100);
   if (alive(pid)) throw new Error(`A previous database process (pid ${pid}) is still running.`);
 }
@@ -59,7 +60,10 @@ export async function startPostgres({ dataDir, port, postgresDir }) {
   }
   const clusterDir = path.join(dataDir, "postgres");
   const password = loadPassword(dataDir);
-  await stopStale(clusterDir);
+  // "fast" shutdown: disconnect clients, flush, exit. pg_ctl is used rather
+  // than a signal because Windows has no signal that Postgres can catch.
+  const stop = () => run(bin("pg_ctl"), ["stop", "-D", clusterDir, "-m", "fast", "-w", "-t", "30"]);
+  await stopStale(clusterDir, stop);
 
   if (!existsSync(path.join(clusterDir, "PG_VERSION"))) {
     // A half-written cluster from an interrupted first run cannot be reused.
@@ -83,6 +87,7 @@ export async function startPostgres({ dataDir, port, postgresDir }) {
   let log = "";
   const child = spawn(bin("postgres"), ["-D", clusterDir, "-p", String(port), "-c", "listen_addresses=127.0.0.1"], {
     stdio: ["ignore", "ignore", "pipe"],
+    windowsHide: true,
   });
   child.stderr.on("data", (chunk) => {
     log = (log + chunk).slice(-4000);
@@ -96,7 +101,7 @@ export async function startPostgres({ dataDir, port, postgresDir }) {
   while (!(await accepting(port))) {
     if (gone) throw new Error(`The database stopped during startup.\n${log}`);
     if (Date.now() > deadline) {
-      child.kill("SIGINT");
+      await stop().catch(() => child.kill());
       throw new Error(`The database did not start within 30s.\n${log}`);
     }
     await sleep(50);
@@ -107,7 +112,7 @@ export async function startPostgres({ dataDir, port, postgresDir }) {
     url: `postgres://postgres:${password}@127.0.0.1:${port}/postgres`,
     async stop() {
       if (gone) return;
-      child.kill("SIGINT"); // "fast" shutdown: disconnect clients, flush, exit.
+      await stop().catch(() => child.kill());
       await exited;
     },
   };

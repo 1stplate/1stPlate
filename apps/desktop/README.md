@@ -1,4 +1,4 @@
-# 1stplate desktop host (spike)
+# 1stplate desktop host
 
 Runs the unmodified web app on a home computer with no Docker and no Postgres
 install. Electron starts a bundled Postgres 17 on a loopback port, then runs
@@ -8,32 +8,53 @@ migrates on boot exactly as it does in the Docker image.
 ```sh
 pnpm build                                        # at the repo root
 pnpm --filter @1stplate/desktop prepare-server    # copy the build into apps/desktop/server
-pnpm --filter @1stplate/desktop prepare-postgres  # copy slimmed Postgres binaries into apps/desktop/postgres
+pnpm --filter @1stplate/desktop prepare-postgres  # fetch Postgres for this machine into apps/desktop/postgres
 pnpm --filter @1stplate/desktop start             # Electron, from the checkout
-pnpm --filter @1stplate/desktop start:node        # same host without Electron
-pnpm --filter @1stplate/desktop dist              # build dist/*.dmg and dist/*.zip (Mac, this machine's architecture)
+pnpm --filter @1stplate/desktop start:node        # the same host without Electron
+pnpm --filter @1stplate/desktop smoke             # end-to-end test of the host on this machine
+pnpm --filter @1stplate/desktop dist              # installers for this platform, in apps/desktop/dist
 ```
 
 `PORT` (default 3210), `HOST` (default 127.0.0.1) and `DATA_DIR` override the
 defaults. Data lives in Electron's user-data folder under `data/`: the Postgres
 cluster, its generated password and the auth secret.
 
+## Platforms
+
+| Platform | Installer | Checked by |
+|---|---|---|
+| macOS, Apple Silicon | `.dmg`, `.zip` | smoke test and the packaged app, run by hand |
+| Windows, x64 | one-click `.exe`, per-user | CI smoke test |
+| Linux, x64 | `.AppImage`, `.deb` | CI smoke test |
+
+`.github/workflows/desktop.yml` builds all three on their own machines and runs
+the smoke test on each before packaging. Installers can also be cross-built
+(`prepare-postgres win32 x64`, then `electron-builder --win`), but a cross-built
+installer has not run on its target.
+
 ## How it fits together
 
-- `src/host.js` starts the database and the server; `src/db-postgres.js` runs
-  `initdb` and `postgres` directly and shuts down a database left behind by a
-  force-kill.
-- `scripts/prepare-postgres.js` takes the binaries from the
-  `@embedded-postgres/<platform>` npm package, replaces duplicate libraries
-  with symlinks, keeps one CPU architecture and re-signs (309 MB to 68 MB on Mac).
+- `src/host.js` starts the database and the server. `src/db-postgres.js` runs
+  `initdb` and `postgres` directly, stops them through `pg_ctl`, and shuts down
+  a database left behind by a force-kill.
+- `src/main.js` is the Electron shell: one instance only, a status window, and
+  a tray icon whose menu opens the app in the browser.
+- `scripts/prepare-postgres.js` downloads the binaries for a target platform
+  from the `@embedded-postgres/<platform>` npm package, checks them against a
+  pinned hash, restores the library links, and on macOS keeps one CPU
+  architecture and re-signs (309 MB to 68 MB).
 - `scripts/prepare-server.js` lays the standalone build out like the Docker
-  image and turns off Next.js's on-disk page cache, which would otherwise write
-  into the installed app and break its signature.
-- `scripts/after-pack.cjs` copies both into the app's Resources during packaging.
+  image, removes the native image library (unused; this makes the folder the
+  same on every platform) and turns off Next.js's on-disk page cache, which
+  would otherwise write into the installed app and break its signature.
+- `scripts/after-pack.cjs` copies both into the app's resources during packaging.
+- `scripts/build-icons.js` draws every icon from the web app's mark. Its
+  outputs in `build/` and `assets/tray/` are committed; rerun it after
+  changing the drawing.
 
 ## Not done
 
-- Developer ID signing and notarisation: the build is ad-hoc signed, so
-  Gatekeeper rejects it on other Macs.
-- Intel Mac, Windows and Linux builds.
-- App icon, tray icon, auto-update, backups, LAN or remote access.
+- Code signing: the Mac build is ad-hoc signed and the Windows build is
+  unsigned, so both operating systems warn or refuse on other people's machines.
+- Auto-update, backups, access from other devices on the network.
+- Intel Mac and ARM Linux builds.

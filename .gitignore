@@ -15,8 +15,9 @@ npm-debug.log*
 # Claude Code local state (worktrees, settings)
 .claude/
 
-# Desktop spike: assembled server bundle and local data
+# Desktop app: assembled server bundle, downloaded Postgres, build output
 apps/desktop/server/
 apps/desktop/postgres/
 apps/desktop/dist/
 apps/desktop/.data/
+apps/desktop/.cache/
