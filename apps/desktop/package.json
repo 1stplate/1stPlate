@@ -1,0 +1,57 @@
+{
+  "name": "@1stplate/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "prepare-server": "node scripts/prepare-server.js",
+    "prepare-postgres": "node scripts/prepare-postgres.js",
+    "start": "electron .",
+    "start:node": "node src/cli.js",
+    "dist": "pnpm prepare-server && pnpm prepare-postgres && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "@embedded-postgres/darwin-arm64": "17.12.0-beta.19",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "description": "Run 1stplate on your own computer.",
+  "author": "1stplate",
+  "build": {
+    "appId": "com.1stplate.desktop",
+    "productName": "1stplate",
+    "directories": {
+      "output": "dist"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "files": [
+      "src/main.js",
+      "src/host.js",
+      "src/db-postgres.js",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.healthcare-fitness",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "afterPack": "scripts/after-pack.cjs"
+  }
+}
