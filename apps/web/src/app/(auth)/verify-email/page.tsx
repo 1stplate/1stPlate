@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { VerifyEmailStatus } from "@/components/password-reset";
 
-export const metadata = { title: "Confirm email · 1stplate" };
+export const metadata = { title: "Confirm email · 1stPlate" };
 
 export default function VerifyEmailPage() {
   return (

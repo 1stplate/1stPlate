@@ -54,12 +54,12 @@ const dmgBackground = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 
     <circle cx="16" cy="16" r="10.5" fill="none" stroke="${RIM}" stroke-width="3"/>
     <path d="M12.75 12.5L16.75 10v12.5" fill="none" stroke="${ACCENT}" stroke-width="2.75"/>
   </svg>
-  <text x="72" y="51" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#161616">1stplate</text>
+  <text x="72" y="51" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="17" font-weight="bold" fill="#161616">1stPlate</text>
   <line x1="60" y1="196" x2="600" y2="196" stroke="#161616" stroke-width="3"/>
   <rect x="52" y="186" width="10" height="20" rx="2" fill="#161616"/>
   <rect x="598" y="186" width="10" height="20" rx="2" fill="#161616"/>
   <path d="M319 180l22 16-22 16" fill="none" stroke="#b4501b" stroke-width="4"/>
-  <text x="36" y="366" font-family="Menlo, Courier New, monospace" font-size="12" fill="#5e5e5e">Drag 1stplate onto Applications. Your data stays on this computer.</text>
+  <text x="36" y="366" font-family="Menlo, Courier New, monospace" font-size="12" fill="#5e5e5e">Drag 1stPlate onto Applications. Your data stays on this computer.</text>
 </svg>`;
 
 /** Rasterise at the density that makes the drawing's own width land on `size` pixels. */

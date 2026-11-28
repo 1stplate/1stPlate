@@ -5,7 +5,7 @@ export default function NutritionPage() {
     <ComingSoon
       title="Nutrition"
       icon="nutrition"
-      intro="Food logging, macro targets and trend weight are the next phase of 1stplate. Until then, Fitness is where the work happens."
+      intro="Food logging, macro targets and trend weight are the next phase of 1stPlate. Until then, Fitness is where the work happens."
       planned={[
         { title: "Food search on open data", detail: "USDA FoodData Central and Open Food Facts" },
         { title: "Barcode scan, custom foods and recipes", detail: "Log what you actually eat, quickly" },

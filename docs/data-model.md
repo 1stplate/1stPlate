@@ -26,7 +26,7 @@ workout                       a performed session; ended_at null = in progress
 `working`, `drop`, `failure`.
 
 Built-in rows come from two seed files (`packages/db/seed`): gym exercises
-from free-exercise-db, and 1stplate's own whole-session activities (hiking,
+from free-exercise-db, and 1stPlate's own whole-session activities (hiking,
 outdoor runs and rides, paddling, skiing, team and racket sports, classes),
 which cover every Apple Fitness workout type. An activity is an exercise
 whose `category` is `outdoor`, `water sports`, `winter sports`, `sports`,

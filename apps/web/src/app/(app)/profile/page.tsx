@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { DISCORD_URL } from "@/lib/links";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { useProfile } from "@/lib/profile";
 import { applyTheme, type Theme, THEMES } from "@/lib/theme";
@@ -80,6 +81,25 @@ export default function ProfilePage() {
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
         </>
       )}
+
+      <section className="flex flex-col gap-3">
+        <h2 className="label">Community</h2>
+        <a
+          href={DISCORD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
+        >
+          <span className="flex items-center gap-3">
+            <Icon name="chat" size={18} className="text-accent" />
+            <span className="flex flex-col">
+              <span className="text-sm font-semibold">Join the Discord</span>
+              <span className="text-xs text-muted">Get help, suggest features and talk training</span>
+            </span>
+          </span>
+          <Icon name="chevron" size={16} className="text-muted" />
+        </a>
+      </section>
 
       <section className="flex flex-col gap-3">
         <h2 className="label">Account</h2>

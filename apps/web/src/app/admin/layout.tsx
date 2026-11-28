@@ -4,7 +4,7 @@ import { AdminGate, AdminShell } from "@/components/admin-shell";
 import { getAdminViewer } from "@/server/session";
 
 export const metadata: Metadata = {
-  title: "Admin · 1stplate",
+  title: "Admin · 1stPlate",
   robots: { index: false, follow: false },
 };
 

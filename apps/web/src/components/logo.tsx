@@ -1,5 +1,5 @@
 /**
- * The 1stplate mark: a plate seen face-on (weight plate or dinner plate) with
+ * The 1stPlate mark: a plate seen face-on (weight plate or dinner plate) with
  * the 1 stamped where the bar goes through. The rim takes the text colour and
  * the 1 takes the finish's accent. app/icon.svg and the PNG icons in public/
  * draw the same geometry; keep them in step.
@@ -18,7 +18,7 @@ export function Logo({ size = 28 }: { size?: number }) {
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark size={size} />
-      <span className="text-base font-semibold tracking-tight">1stplate</span>
+      <span className="text-base font-semibold tracking-tight">1stPlate</span>
     </span>
   );
 }

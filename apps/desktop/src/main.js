@@ -21,13 +21,13 @@ function setTray(state) {
   const running = state === "running";
   if (!tray) tray = new Tray(trayImage(state));
   else tray.setImage(trayImage(state));
-  tray.setToolTip(running ? `1stplate is running at ${host.url}` : "1stplate is starting");
+  tray.setToolTip(running ? `1stPlate is running at ${host.url}` : "1stPlate is starting");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: running ? "Open 1stplate" : "Starting…", enabled: running, click: () => shell.openExternal(host.url) },
+      { label: running ? "Open 1stPlate" : "Starting…", enabled: running, click: () => shell.openExternal(host.url) },
       { label: "Show window", click: showWindow },
       { type: "separator" },
-      { label: "Quit 1stplate", click: () => app.quit() },
+      { label: "Quit 1stPlate", click: () => app.quit() },
     ]),
   );
 }
@@ -48,7 +48,7 @@ function showWindow() {
     width: 420,
     height: 250,
     resizable: false,
-    title: "1stplate",
+    title: "1stPlate",
     autoHideMenuBar: true,
     // Linux takes the window icon from here; macOS and Windows use the app's own.
     icon: process.platform === "linux" ? path.join(trayDir, "tray.png") : undefined,
@@ -74,14 +74,19 @@ function renderWindow() {
   if (!window || window.isDestroyed()) return;
   window.loadURL(
     host
-      ? page(`<h2 style="margin: 0 0 8px">1stplate is running</h2>
+      ? page(`<h2 style="margin: 0 0 8px">1stPlate is running</h2>
           <p>Open it in your browser:</p>
           <p><a href="${host.url}" target="_blank">${host.url}</a></p>
           <p style="opacity: .6; font-size: 13px">Quit this app to stop the server.</p>`)
-      : page(`<h2 style="margin: 0 0 8px">Starting 1stplate…</h2>
+      : page(`<h2 style="margin: 0 0 8px">Starting 1stPlate…</h2>
           <p style="opacity: .6">Getting the database ready. The first start takes a little longer.</p>`),
   );
 }
+
+// The user-data folder is named after productName by default. Keep it on the
+// original lowercase name so renaming the product to "1stPlate" doesn't move
+// anyone's data (Linux paths are case-sensitive). Must run before the lock.
+app.setPath("userData", path.join(app.getPath("appData"), "1stplate"));
 
 // Two copies would fight over the data folder and the port.
 if (!app.requestSingleInstanceLock()) {
@@ -106,11 +111,11 @@ if (!app.requestSingleInstanceLock()) {
         fork: (script, options) => utilityProcess.fork(script, [], { ...options, stdio: "inherit" }),
       });
     } catch (error) {
-      dialog.showErrorBox("1stplate could not start", String(error?.message ?? error));
+      dialog.showErrorBox("1stPlate could not start", String(error?.message ?? error));
       app.exit(1);
       return;
     }
-    console.log(`1stplate is running at ${host.url} (database ${host.dbReadyMs} ms, total ${host.readyMs} ms)`);
+    console.log(`1stPlate is running at ${host.url} (database ${host.dbReadyMs} ms, total ${host.readyMs} ms)`);
     setTray("running");
     renderWindow();
     app.on("activate", showWindow);

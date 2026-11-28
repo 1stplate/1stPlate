@@ -7,7 +7,7 @@ Fitness tracking is split across apps that each do one thing: a nutrition app
 health store that lives only on your phone (Apple Health). Each is paid,
 incomplete, or closed, and none sees the whole picture.
 
-1stplate is one place for all of it: what you ate, how you trained, how your
+1stPlate is one place for all of it: what you ate, how you trained, how your
 body is responding and how you feel, reachable from any device and owned by
 you.
 

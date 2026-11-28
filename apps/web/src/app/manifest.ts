@@ -6,8 +6,8 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "1stplate",
-    short_name: "1stplate",
+    name: "1stPlate",
+    short_name: "1stPlate",
     description: "Open-source training, nutrition and wellbeing tracking you can self-host.",
     start_url: "/dashboard",
     display: "standalone",

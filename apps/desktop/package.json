@@ -19,11 +19,11 @@
     "electron-builder": "^26.18.0",
     "sharp": "0.35.5"
   },
-  "description": "Run 1stplate on your own computer.",
-  "author": "1stplate",
+  "description": "Run 1stPlate on your own computer.",
+  "author": "1stPlate",
   "build": {
     "appId": "com.1stplate.desktop",
-    "productName": "1stplate",
+    "productName": "1stPlate",
     "directories": {
       "output": "dist"
     },
@@ -87,7 +87,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "1stplate"
+      "shortcutName": "1stPlate"
     },
     "linux": {
       "target": [
@@ -106,8 +106,8 @@
       ],
       "category": "Utility",
       "icon": "build/icons",
-      "maintainer": "1stplate",
-      "synopsis": "Run 1stplate on your own computer",
+      "maintainer": "1stPlate",
+      "synopsis": "Run 1stPlate on your own computer",
       "executableName": "1stplate"
     },
     "artifactName": "1stplate-${version}-${os}-${arch}.${ext}"

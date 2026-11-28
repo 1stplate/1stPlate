@@ -1,4 +1,4 @@
-# 1stplate
+# 1stPlate
 
 Open-source tracking for training, nutrition and wellbeing in one place, on any
 device, hosted by us or by you.
@@ -34,6 +34,12 @@ and commit the new file in `packages/db/migrations`.
 
 **Deploy to Fly.io:** see the comments at the top of [fly.toml](fly.toml).
 
+## Community
+
+Questions, ideas, or just want to talk training with other people using
+1stPlate? [Join the Discord](https://discord.gg/YAR8kU7K9c). Bugs and feature
+requests are also welcome as [issues](https://github.com/1stplate/1stplate/issues).
+
 ## Layout
 
 | Path | What |
@@ -44,6 +50,6 @@ and commit the new file in `packages/db/migrations`.
 
 ## License
 
-[AGPL-3.0-only](LICENSE). You may run, modify and self-host 1stplate; if you
+[AGPL-3.0-only](LICENSE). You may run, modify and self-host 1stPlate; if you
 offer a modified version to others over a network, you must share your changes
 under the same licence.
