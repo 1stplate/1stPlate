@@ -33,7 +33,7 @@ function HostedPlan({ plan }: { plan: Plan }) {
     <section className="flex flex-col gap-4">
       <SectionHeading
         title="Plan"
-        description="The basics are free and always will be: logging, history, trends, goals, the API and export."
+        description="The basics are always free."
       />
       <DetailList
         items={[
@@ -42,12 +42,15 @@ function HostedPlan({ plan }: { plan: Plan }) {
             value: TIER_NAMES[plan.tier],
             note: plan.expiresAt ? `Until ${dateFormat.format(new Date(plan.expiresAt))}` : undefined,
           },
-          { label: "Progress photos", value: perDay(plan.limits.progressPhotosPerDay), note: "Coming soon" },
+          {
+            label: "Progress photos",
+            value: perDay(plan.limits.progressPhotosPerDay),
+            note: plan.photoUploads ? undefined : "Coming soon",
+          },
         ]}
       />
       <p className="text-sm text-muted">
-        Pro and Athlete add room for the things that cost us money to store, starting with progress photos. Paid plans
-        aren&apos;t open yet. To try one while we test, ask in the{" "}
+        Paid plans aren&apos;t open yet. To try one, ask in the{" "}
         <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-accent">
           Discord
         </a>
@@ -92,7 +95,7 @@ function LocalPlan({ plan }: { plan: Plan }) {
     <section className="flex flex-col gap-4">
       <SectionHeading
         title="Plan"
-        description="Everything that runs on your own computer or server is included, with no limits."
+        description="No limits on your own computer or server."
       />
       <DetailList
         items={[
@@ -109,8 +112,7 @@ function LocalPlan({ plan }: { plan: Plan }) {
         ]}
       />
       <p className="text-sm text-muted">
-        A 1stPlate key will unlock hosted add-ons, like logging food from a photo, once they launch. You don&apos;t
-        need one for anything that runs here.
+        A key will unlock hosted add-ons once they launch. Nothing here needs one.
       </p>
       {license ? (
         <div>

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "./db";
+import { MAX_UPLOAD_BYTES } from "./photos";
 import { requireUser } from "./routes/_auth";
 import { limitBody, sameOriginWrites } from "./routes/_guard";
 import { accountRoutes } from "./routes/account";
@@ -11,9 +12,13 @@ import { goalRoutes } from "./routes/goals";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
 import { planRoutes } from "./routes/plan";
+import { photoRoutes } from "./routes/photos";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
 import { workoutRoutes } from "./routes/workouts";
+
+const jsonLimit = limitBody(2 * 1024 * 1024);
+const uploadLimit = limitBody(MAX_UPLOAD_BYTES + 64 * 1024);
 
 /**
  * The public HTTP API. Everything the web UI does goes through here, so
@@ -26,8 +31,11 @@ export const api = new Hono()
   .basePath("/api/v1")
   // Before anything reads a body or looks at the session.
   .use(sameOriginWrites)
-  // The largest legitimate request (a workout of 50 exercises with 50 sets each) is well under this.
-  .use(limitBody(2 * 1024 * 1024))
+  // The largest legitimate JSON request (a workout of 50 exercises with 50 sets each) is well under
+  // 2 MB. Photo uploads get room for a phone photo plus the form around it.
+  .use((c, next) =>
+    (c.req.method === "POST" && c.req.path === "/api/v1/photos" ? uploadLimit : jsonLimit)(c, next),
+  )
   // Per address here; per account in `requireUser`.
   .use(limitByAddress)
   .get("/health", async (c) => {
@@ -45,6 +53,7 @@ export const api = new Hono()
   .route("/workouts", workoutRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
+  .route("/photos", photoRoutes)
   .route("/plan", planRoutes)
   .route("/admin", adminRoutes)
   .route("/cron", cronRoutes);

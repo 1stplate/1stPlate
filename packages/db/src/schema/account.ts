@@ -28,10 +28,14 @@ export const accountAuditAction = pgEnum("account_audit_action", [
   "exported",
   "plan_changed",
   "license_issued",
+  "photo_viewed",
+  "photo_removed",
+  "photo_quarantined",
+  "photo_restored",
 ]);
 
 /**
- * Append-only log of deletion, legal-hold and plan events. Deliberately not tied to
+ * Append-only log of deletion, legal-hold, plan and photo moderation events. Deliberately not tied to
  * `user` by a foreign key, so it survives the purge: the account is recorded
  * by id and by the email it had at the time.
  */

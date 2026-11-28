@@ -1,0 +1,98 @@
+import "server-only";
+import { randomBytes } from "node:crypto";
+import { schema } from "@1stplate/db";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
+import sharp, { type Metadata } from "sharp";
+import { db } from "./db";
+import { mediaScanner, scanRequired } from "./media-scan";
+import { mediaStorage } from "./media-storage";
+
+const { progressPhoto, profile, legalHold } = schema;
+
+/** Largest upload accepted, before processing. Phone photos are 2 to 8 MB. */
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+/** Long edge of the stored full-size image and of the thumbnail. */
+const FULL_EDGE = 2048;
+const THUMB_EDGE = 480;
+/** Refuse decompression bombs: about 100 megapixels. */
+const MAX_PIXELS = 100_000_000;
+const ACCEPTED_FORMATS = new Set(["jpeg", "png", "webp", "avif", "heif", "tiff"]);
+
+export const CONTENT_TYPE = "image/webp";
+export const fullKey = (storageKey: string) => `${storageKey}.webp`;
+export const thumbKey = (storageKey: string) => `${storageKey}.thumb.webp`;
+
+export type UploadsStatus =
+  | { available: true; reason: null }
+  /** `no_storage`: nowhere to keep files. `scanning_unavailable`: this instance must scan and has no scanner. */
+  | { available: false; reason: "no_storage" | "scanning_unavailable" };
+
+/** Whether this instance can take photo uploads right now, and if not, why. */
+export function uploadsStatus(): UploadsStatus {
+  if (!mediaStorage()) return { available: false, reason: "no_storage" };
+  if (scanRequired() && !mediaScanner()) return { available: false, reason: "scanning_unavailable" };
+  return { available: true, reason: null };
+}
+
+/**
+ * Photos uploaded today, in the user's time zone, that they still keep.
+ * Deleting a photo frees its slot. Removed and quarantined photos count:
+ * they were stored all the same.
+ */
+export async function photosUploadedToday(userId: string, executor: Pick<typeof db, "select"> = db) {
+  const [prefs] = await executor.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
+  const tz = prefs?.timezone ?? "UTC";
+  const startOfDay = sql`(date_trunc('day', now() at time zone ${tz}) at time zone ${tz})`;
+  const [{ count }] = await executor
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(progressPhoto)
+    .where(and(eq(progressPhoto.userId, userId), isNull(progressPhoto.deletedAt), gte(progressPhoto.createdAt, startOfDay)));
+  return count;
+}
+
+export class NotAnImage extends Error {}
+
+/**
+ * Decode, orient, resize and re-encode an upload as WebP. Re-encoding drops
+ * every piece of metadata (EXIF location and device, XMP, comments), and
+ * only pixels survive, so nothing hidden in the original file is kept.
+ */
+export async function processImage(input: Uint8Array) {
+  let meta: Metadata;
+  try {
+    meta = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();
+  } catch {
+    throw new NotAnImage();
+  }
+  if (!meta.format || !ACCEPTED_FORMATS.has(meta.format) || !meta.width || !meta.height) throw new NotAnImage();
+
+  const encode = async (edge: number, quality: number) => {
+    const { data, info } = await sharp(input, { limitInputPixels: MAX_PIXELS, failOn: "error" })
+      // Applies the EXIF orientation to the pixels, since the tag itself is dropped.
+      .rotate()
+      .resize({ width: edge, height: edge, fit: "inside", withoutEnlargement: true })
+      .webp({ quality })
+      .toBuffer({ resolveWithObject: true });
+    return { data: new Uint8Array(data), width: info.width, height: info.height };
+  };
+  try {
+    return { full: await encode(FULL_EDGE, 82), thumb: await encode(THUMB_EDGE, 72) };
+  } catch {
+    throw new NotAnImage();
+  }
+}
+
+/** A fresh, unguessable storage key under the user's prefix. */
+export const newStorageKey = (userId: string) => `${userId}/${randomBytes(24).toString("base64url")}`;
+
+/** Delete both stored files of a photo. */
+export async function deletePhotoFiles(storageKey: string) {
+  const storage = mediaStorage();
+  if (!storage) return;
+  await Promise.all([storage.delete(fullKey(storageKey)), storage.delete(thumbKey(storageKey))]);
+}
+
+export async function isHeld(userId: string) {
+  const [row] = await db.select({ userId: legalHold.userId }).from(legalHold).where(eq(legalHold.userId, userId));
+  return Boolean(row);
+}

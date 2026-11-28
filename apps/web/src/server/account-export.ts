@@ -20,6 +20,7 @@ const {
   legalHold,
   accountAudit,
   plan,
+  progressPhoto,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -52,6 +53,7 @@ export async function exportAccount(userId: string) {
     [hold],
     auditLog,
     [currentPlan],
+    photos,
   ] = await Promise.all([
     db
       .select({
@@ -101,6 +103,8 @@ export async function exportAccount(userId: string) {
       })
       .from(plan)
       .where(eq(plan.userId, userId)),
+    // Metadata only; the images stay in media storage under `storageKey`, preserved by a legal hold.
+    db.select().from(progressPhoto).where(eq(progressPhoto.userId, userId)).orderBy(asc(progressPhoto.takenAt)),
   ]);
 
   const routineIds = routines.map((r) => r.id);
@@ -179,6 +183,7 @@ export async function exportAccount(userId: string) {
         sets: setsOfWorkoutExercise(e.id),
       })),
     })),
+    progressPhotos: photos,
     auditLog,
   };
 }

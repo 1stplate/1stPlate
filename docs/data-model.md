@@ -83,6 +83,21 @@ every read. Keys unlock hosted add-ons used from those copies (none yet);
 they never limit or unlock anything local. Keys can't be revoked offline, so
 they always expire (at most a year).
 
+## Progress photos
+
+`progress_photo`: one row per photo, with `taken_at`, `pose` (front, side,
+back, other), size, and a `storage_key`. The image is not in Postgres: it is
+stored as WebP (full size and a thumbnail) in media storage, a bucket or a
+folder (`apps/web/src/server/media-storage.ts`), under `<userId>/<random>`.
+Uploads are re-encoded, so EXIF (location, device) is dropped.
+
+`status` is `ready`, `removed` (taken down by an admin; the owner sees the
+reason) or `quarantined` (kept as evidence, shown to nobody, hidden from the
+owner, account on legal hold). Deleting a photo soft-deletes the row and
+deletes the files, unless the account is held or the photo quarantined. The
+purge deletes an account's files after its rows. The daily plan limit counts
+photos uploaded today (user's time zone) and not deleted.
+
 ## Training
 
 ```

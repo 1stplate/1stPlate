@@ -10,6 +10,8 @@ primary_region = "lax"
 [env]
   # Fly's proxy sets this to the visitor's address; sign-in rate limiting keys on it.
   CLIENT_IP_HEADER = "fly-client-ip"
+  # Photo uploads stay off until a CSAM scanner is wired in (see apps/web/src/server/media-scan.ts).
+  MEDIA_SCAN_REQUIRED = "1"
 
 [http_service]
   internal_port = 3000

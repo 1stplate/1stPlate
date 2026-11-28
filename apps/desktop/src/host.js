@@ -82,6 +82,8 @@ export async function startHost({
       DATABASE_URL: db.url,
       BETTER_AUTH_SECRET: loadSecret(dataDir),
       BETTER_AUTH_URL: url,
+      // Progress photos live next to the database, on this computer.
+      MEDIA_DIR: path.join(dataDir, "media"),
     },
   });
   child.on("exit", () => {

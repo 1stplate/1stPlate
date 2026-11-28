@@ -4,6 +4,7 @@
 import { schema } from "@1stplate/db";
 import { and, eq, isNotNull, lte, or, sql } from "drizzle-orm";
 import { db } from "./db";
+import { mediaStorage } from "./media-storage";
 
 const { user, session, verification, legalHold, accountAudit } = schema;
 
@@ -84,12 +85,13 @@ export type PurgeResult = {
 /**
  * Permanently delete every account whose grace period has passed and that is
  * not under a legal hold. Deleting the user row cascades to everything it
- * owns (see docs/data-model.md). Safe to run at any time and as often as you
+ * owns (see docs/data-model.md); its stored files are deleted after. Safe to run at any time and as often as you
  * like: an account is only ever purged once, and a failed purge is rolled
  * back and retried on the next run.
  */
 export async function purgeClosedAccounts(): Promise<PurgeResult> {
-  return db.transaction(async (tx) => {
+  const purgedIds: string[] = [];
+  const result = await db.transaction(async (tx) => {
     const [{ locked }] = await tx.execute<{ locked: boolean }>(
       sql`select pg_try_advisory_xact_lock(${PURGE_LOCK_KEY}) as locked`,
     );
@@ -134,7 +136,10 @@ export async function purgeClosedAccounts(): Promise<PurgeResult> {
           await sp.delete(user).where(eq(user.id, row.id));
           return true;
         });
-        if (done) purged += 1;
+        if (done) {
+          purged += 1;
+          purgedIds.push(id);
+        }
       } catch (err) {
         failed += 1;
         console.error(`[purge] account ${id} could not be purged:`, err);
@@ -142,6 +147,26 @@ export async function purgeClosedAccounts(): Promise<PurgeResult> {
     }
     return { ran: true, purged, held, failed };
   });
+  await deleteMedia(purgedIds);
+  return result;
+}
+
+/**
+ * Delete the stored files (progress photos) of purged accounts, once their
+ * rows are gone for good. Every file lives under `<userId>/`. A failure is
+ * logged, not retried: the rows are already gone, so the files are orphans
+ * that `docs/operations.md` says how to clear by hand.
+ */
+async function deleteMedia(userIds: string[]) {
+  const storage = mediaStorage();
+  if (!storage) return;
+  for (const id of userIds) {
+    try {
+      await storage.deletePrefix(`${id}/`);
+    } catch (err) {
+      console.error(`[purge] files of account ${id} could not be deleted; remove ${id}/ from media storage by hand:`, err);
+    }
+  }
 }
 
 /** Run the purge now and log what it did. Never throws. */

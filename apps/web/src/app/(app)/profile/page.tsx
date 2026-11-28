@@ -73,6 +73,20 @@ export default function ProfilePage() {
             <Icon name="chevron" size={16} className="text-muted" />
           </Link>
 
+          <Link
+            href="/profile/photos"
+            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
+          >
+            <span className="flex items-center gap-3">
+              <Icon name="camera" size={18} className="text-accent" />
+              <span className="flex flex-col">
+                <span className="text-sm font-semibold">Progress photos</span>
+                <span className="text-xs text-muted">Private, side by side over time</span>
+              </span>
+            </span>
+            <Icon name="chevron" size={16} className="text-muted" />
+          </Link>
+
           <PreferencesSection profile={profile.data} />
 
           <FinishPicker
