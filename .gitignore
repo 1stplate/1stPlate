@@ -11,3 +11,6 @@ next-env.d.ts
 !.env.example
 npm-debug.log*
 .pnpm-debug.log*
+
+# Claude Code local state (worktrees, settings)
+.claude/
