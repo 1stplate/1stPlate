@@ -11,6 +11,8 @@
 | Web | Next.js (App Router), standalone output | UI and API in one deployable |
 | API | Hono, mounted at `/api/v1` | Small, typed, portable off Next.js if ever needed |
 | Auth | Better Auth, in-app | No external auth service; has Expo and API-key support for later |
+| Plans | Free, Pro, Athlete; limits only on the hosted instance (`HOSTED_PLANS`) | Charge only for what costs us money to run; the core and anything on your own machine stay free |
+| Licence keys | Ed25519-signed, checked offline | Desktop needs no network; keys unlock hosted add-ons only, since local checks in open code can be patched out |
 | Admin | Same app: `/admin`, or its own host via `ADMIN_URL` | No second deployable; the admin is `ADMIN_EMAIL`, else the first account |
 | Database | Postgres via Drizzle | Plain SQL migrations committed to the repo |
 | Mobile (later) | Expo / React Native | Needed for HealthKit and Health Connect; shares the API client |

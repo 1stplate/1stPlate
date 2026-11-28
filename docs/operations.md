@@ -10,7 +10,7 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY` |
 | Email | Resend, sending as `no-reply-1stplate@palouse.io` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
@@ -153,6 +153,37 @@ oldest dump). Restoring a backup brings purged accounts back: after a
 restore, run the purge again, and check `account_audit` for `purged` entries
 newer than the backup, whose accounts must be deleted again by hand
 (`delete from "user" where id = '<id>'`).
+
+## Plans and licence keys
+
+Accounts are on Free, Pro or Athlete (see [data-model.md](data-model.md#plans)).
+`HOSTED_PLANS=1` makes this instance enforce the per-plan limits; self-hosted
+and desktop copies leave it unset and have no limits. Until billing exists,
+plans are set by hand: in the admin area, **Manage** on an account, then
+**Change plan** (with an optional end date and a note such as "Beta
+tester"). The account moves back to Free when the end date passes. Every
+change is in the account log.
+
+**Issue key** on the same panel signs a licence key for that person's
+desktop or self-hosted copy, which they paste under Profile, Plan. Keys
+can't be revoked, so issue short ones (90 days) during testing. Issuing is
+logged; the key itself is shown once and not stored on this instance.
+
+The signing key is an Ed25519 private key. Its public half is built into the
+app (`apps/web/src/server/license.ts`). It was generated at
+`~/.config/1stplate/license-signing-key.pem` on the owner's machine and
+belongs in the password manager. Anyone holding it can mint keys.
+
+One-time setup:
+
+```sh
+fly secrets set -a 1stplate HOSTED_PLANS=1 LICENSE_SIGNING_KEY="$(cat ~/.config/1stplate/license-signing-key.pem)"
+```
+
+To rotate it: generate a new key (`openssl genpkey -algorithm ed25519`),
+put its public half (`openssl pkey -in <file> -pubout`) in `license.ts`,
+release, then set the secret. Keys signed with the old one stop working in
+copies that update, so reissue them.
 
 ## Backups
 

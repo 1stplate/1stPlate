@@ -45,12 +45,43 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   It has no foreign key to `user`, so it survives the purge; the account is
   recorded by id and by its email at the time. It is append-only.
 
+`account_audit` also logs `plan_changed` and `license_issued` (see Plans).
+
 `legal_hold` and `account_audit` are server records, not user data, so they
 don't carry the sync columns.
 
 The admin export (`GET /api/v1/admin/users/:id/export`) returns everything
 above for one account as JSON, soft-deleted rows included, without password
 hashes, OAuth tokens or session tokens.
+
+## Plans
+
+Every account is on Free, Pro or Athlete. `plan` holds one row per account
+that is not on Free: `tier`, `source` (`manual` for an admin grant, `key`
+for a licence key, `billing` later), an optional `expires_at`, an admin
+`note`, the `license_key` for key rows, and who granted it. No row means
+Free, and so does a row past `expires_at` or a key that no longer verifies;
+lapsed rows stay as a record until replaced. It cascades with the user, so
+the purge removes it.
+
+What each tier allows is in `apps/web/src/lib/plans.ts` (Free 2 progress
+photos a day, Pro 10, Athlete unlimited). Limits apply only for things that
+cost money to store or run on the hosted instance, and only where
+`HOSTED_PLANS=1`; on desktop and self-hosted copies every account gets
+everything. Features ask `getPlan(userId)` in `apps/web/src/server/plans.ts`,
+never the table, so billing can later write the row without touching them.
+The basics (logging, history, trends, goals, the API, export) are never
+limited.
+
+A licence key (`apps/web/src/server/license.ts`) is a plan signed with
+Ed25519: `1sp1.<payload>.<signature>`, the payload being base64url JSON with
+the tier, the email and hosted account id it was issued to, and issue and
+expiry times. The hosted instance signs with `LICENSE_SIGNING_KEY`; every
+copy checks against the public key in the code, offline. A desktop or
+self-hosted copy stores the key on the user's `plan` row and re-checks it on
+every read. Keys unlock hosted add-ons used from those copies (none yet);
+they never limit or unlock anything local. Keys can't be revoked offline, so
+they always expire (at most a year).
 
 ## Training
 

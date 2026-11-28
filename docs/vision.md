@@ -34,10 +34,19 @@ developers who want a foundation to extend.
 
 The core is free forever, hosted or self-hosted. If anything is ever charged
 for, it is optional add-ons with real running costs, delivered as hosted
-services that use the same public API as everyone else:
+services that use the same public API as everyone else.
 
+There are three plans: **Free**, **Pro** and **Athlete**. Free has every
+basic, and always will: logging, history, trends, goals, the API and
+export. Pro and Athlete raise limits on things that cost us money to store
+or run on the hosted instance:
+
+- Progress photos: 2 a day on Free, 10 on Pro, unlimited on Athlete.
 - Photo-based food recognition.
 - Video-based form feedback on lifts (far future).
+
+Nothing that runs on your own computer or server is limited. A licence key
+lets a desktop or self-hosted copy use the hosted add-ons.
 
 ## Not goals
 

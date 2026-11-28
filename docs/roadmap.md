@@ -20,7 +20,7 @@ only records where things stand.
   https://www.1stplate.com/roadmap. Empty means internal only.
 - **Public title** and **Public summary**: the plain-language wording users
   see on the site.
-- **Tier**: Core (free) or Pro (optional paid add-on).
+- **Tier**: Core (free), Pro or Athlete (optional paid plans; see [vision.md](vision.md)).
 - **Target date**: internal planning only, never shown publicly.
 
 Public items whose Status is Done show as Shipped. The website repo syncs the
@@ -75,6 +75,11 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Community: a Discord server (https://discord.gg/YAR8kU7K9c) for questions,
   ideas and feedback, linked from the profile page, the "coming soon" pages,
   the sign-up confirmation email, the README and the website.
+- Plans: every account is on Free, Pro or Athlete. Free is the default. On
+  the hosted instance the admin sets plans by hand for testers and issues
+  licence keys for desktop copies; billing comes later. Limits apply only
+  on the hosted instance, starting with progress photos when they ship
+  ([#67](https://github.com/1stplate/1stplate/issues/67)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
   spec in [fitness-md.md](fitness-md.md)).

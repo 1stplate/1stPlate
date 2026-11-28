@@ -19,6 +19,7 @@ const {
   workoutSet,
   legalHold,
   accountAudit,
+  plan,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -50,6 +51,7 @@ export async function exportAccount(userId: string) {
     workouts,
     [hold],
     auditLog,
+    [currentPlan],
   ] = await Promise.all([
     db
       .select({
@@ -86,6 +88,19 @@ export async function exportAccount(userId: string) {
     db.select().from(workout).where(eq(workout.userId, userId)).orderBy(asc(workout.startedAt)),
     db.select().from(legalHold).where(eq(legalHold.userId, userId)),
     db.select().from(accountAudit).where(eq(accountAudit.userId, userId)).orderBy(asc(accountAudit.createdAt)),
+    // The licence key itself is left out: it works like a credential.
+    db
+      .select({
+        tier: plan.tier,
+        source: plan.source,
+        expiresAt: plan.expiresAt,
+        note: plan.note,
+        grantedByEmail: plan.grantedByEmail,
+        createdAt: plan.createdAt,
+        updatedAt: plan.updatedAt,
+      })
+      .from(plan)
+      .where(eq(plan.userId, userId)),
   ]);
 
   const routineIds = routines.map((r) => r.id);
@@ -141,6 +156,7 @@ export async function exportAccount(userId: string) {
     units: "SI: kilograms, metres, seconds; body fat as a ratio 0 to 1; timestamps in UTC",
     user: owner,
     legalHold: hold ?? null,
+    plan: currentPlan ?? null,
     authAccounts: accounts,
     sessions,
     profile: prefs ?? null,

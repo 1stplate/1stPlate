@@ -10,6 +10,7 @@ import { exerciseRoutes } from "./routes/exercises";
 import { goalRoutes } from "./routes/goals";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
+import { planRoutes } from "./routes/plan";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
 import { workoutRoutes } from "./routes/workouts";
@@ -44,6 +45,7 @@ export const api = new Hono()
   .route("/workouts", workoutRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
+  .route("/plan", planRoutes)
   .route("/admin", adminRoutes)
   .route("/cron", cronRoutes);
 
