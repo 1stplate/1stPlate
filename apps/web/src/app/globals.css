@@ -143,3 +143,19 @@ body {
     font-size: max(16px, 1em) !important;
   }
 }
+
+/*
+ * iOS Safari gives date fields an intrinsic width that ignores `w-full`, so
+ * they overflow narrow containers, and an empty one collapses shorter than a
+ * text field. Drop the native chrome, let it shrink, and hold the same height
+ * as the other fields.
+ */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  min-height: calc(1.5em + 1rem + 2px);
+}
+input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
