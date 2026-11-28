@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "./db";
 import { requireUser } from "./routes/_auth";
+import { limitBody, sameOriginWrites } from "./routes/_guard";
 import { adminRoutes } from "./routes/admin";
 import { exerciseRoutes } from "./routes/exercises";
 import { goalRoutes } from "./routes/goals";
@@ -19,6 +20,10 @@ import { workoutRoutes } from "./routes/workouts";
  */
 export const api = new Hono()
   .basePath("/api/v1")
+  // Before anything reads a body or looks at the session.
+  .use(sameOriginWrites)
+  // The largest legitimate request (a workout of 50 exercises with 50 sets each) is well under this.
+  .use(limitBody(2 * 1024 * 1024))
   .get("/health", async (c) => {
     await db.execute(sql`select 1`);
     return c.json({ status: "ok" }, 200);
