@@ -17,7 +17,7 @@ pnpm --filter @1stplate/desktop dist              # installers for this platform
 
 `PORT` (default 3210), `HOST` (default 127.0.0.1) and `DATA_DIR` override the
 defaults. Data lives in Electron's user-data folder under `data/`: the Postgres
-cluster, its generated password and the auth secret.
+cluster and its log, its generated password and the auth secret.
 
 ## Platforms
 
@@ -35,7 +35,7 @@ installer has not run on its target.
 ## How it fits together
 
 - `src/host.js` starts the database and the server. `src/db-postgres.js` runs
-  `initdb` and `postgres` directly, stops them through `pg_ctl`, and shuts down
+  `initdb`, starts and stops Postgres through `pg_ctl`, and shuts down
   a database left behind by a force-kill.
 - `src/main.js` is the Electron shell: one instance only, a status window, and
   a tray icon whose menu opens the app in the browser.
