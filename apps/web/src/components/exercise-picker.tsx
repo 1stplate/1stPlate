@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
-import { filterExercises, useExercises } from "@/lib/exercises";
-import { capitalize, trackingTypeLabels } from "@/lib/labels";
+import { exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
+import type { trackingTypeLabels } from "@/lib/labels";
 
 type TrackingType = keyof typeof trackingTypeLabels;
 
@@ -72,10 +72,7 @@ export function ExercisePicker({
                 >
                   <span>
                     <span className="text-sm font-medium">{x.name}</span>
-                    <span className="block text-xs text-muted">
-                      {[x.primaryMuscle, x.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
-                        trackingTypeLabels[x.trackingType]}
-                    </span>
+                    <span className="block text-xs text-muted">{exerciseSubtitle(x)}</span>
                   </span>
                   <span className="text-sm text-muted">{single ? "Choose" : "Add"}</span>
                 </button>

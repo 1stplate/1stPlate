@@ -8,6 +8,7 @@ import {
   sendExistingAccountEmail,
   sendPasswordChangedEmail,
   sendPasswordResetEmail,
+  sendSignupAlert,
   sendVerificationEmail,
 } from "./email";
 
@@ -41,6 +42,14 @@ export const auth = betterAuth({
       const link = new URL(url);
       link.searchParams.set("callbackURL", "/verify-email");
       sendVerificationEmail(user.email, user.name, link.toString());
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // Once per new account, before it is verified. Signing up again with a taken address doesn't get here.
+        after: async (user) => sendSignupAlert(user.name, user.email, admin?.toString() ?? appUrl("/admin")),
+      },
     },
   },
   // The admin area can have its own origin (ADMIN_URL), which signs in separately.

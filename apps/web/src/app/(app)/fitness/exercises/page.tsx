@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { filterExercises, useExercises } from "@/lib/exercises";
+import { categoriesOf, exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
 import { capitalize, muscles, trackingTypeLabels } from "@/lib/labels";
 
 const SHOWN = 100;
@@ -19,9 +19,12 @@ export default function ExercisesPage() {
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string>();
 
+  const [category, setCategory] = useState("");
+  const categories = useMemo(() => categoriesOf(exercises.data ?? []), [exercises.data]);
+
   const matches = useMemo(
-    () => filterExercises(exercises.data ?? [], search, muscle),
-    [exercises.data, search, muscle],
+    () => filterExercises(exercises.data ?? [], search, muscle, category),
+    [exercises.data, search, muscle, category],
   );
 
   return (
@@ -35,14 +38,28 @@ export default function ExercisesPage() {
 
       {creating && <NewExerciseForm onDone={() => setCreating(false)} />}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input
           type="search"
-          placeholder="Search exercises"
-          aria-label="Search exercises"
+          placeholder="Search exercises and activities"
+          aria-label="Search exercises and activities"
+          className="min-w-48 flex-1"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        <Select
+          aria-label="Filter by type"
+          className="max-w-44"
+          value={category}
+          onChange={(e) => setCategory(e.target.value)}
+        >
+          <option value="">All types</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {capitalize(c)}
+            </option>
+          ))}
+        </Select>
         <Select
           aria-label="Filter by muscle"
           className="max-w-44"
@@ -74,10 +91,7 @@ export default function ExercisesPage() {
             >
               <span>
                 <span className="font-medium">{e.name}</span>
-                <span className="block text-sm text-muted">
-                  {[e.primaryMuscle, e.equipment].filter(Boolean).map((s) => capitalize(s!)).join(" · ") ||
-                    trackingTypeLabels[e.trackingType]}
-                </span>
+                <span className="block text-sm text-muted">{exerciseSubtitle(e)}</span>
               </span>
               {e.custom && (
                 <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium">
