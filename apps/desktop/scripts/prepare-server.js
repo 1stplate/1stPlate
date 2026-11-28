@@ -1,6 +1,6 @@
 // Assemble the Next.js standalone server into apps/desktop/server, laid out
 // exactly like the Docker image (see /Dockerfile). Run `pnpm build` first.
-import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -26,6 +26,12 @@ await copy(path.join(repo, "packages/db/seed"), path.join(out, "packages/db/seed
 
 // sharp (native, per platform) stays: progress photos use it to strip
 // metadata and resize. Each platform builds its own server folder in CI.
+// Tracing copies only the .node file, not the libvips DLLs beside it on
+// Windows, so copy the whole @img packages.
+const pnpmDir = path.join(repo, "node_modules/.pnpm");
+for (const dir of await readdir(pnpmDir)) {
+  if (dir.startsWith("@img+sharp-")) await copy(path.join(pnpmDir, dir), path.join(out, "node_modules/.pnpm", dir));
+}
 
 // Next.js writes rendered pages back into .next/server/route-cache while it
 // runs. Inside an installed app that breaks the code signature (and fails on

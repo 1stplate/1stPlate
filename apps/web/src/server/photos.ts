@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { schema } from "@1stplate/db";
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
-import sharp, { type Metadata } from "sharp";
+import type { Metadata } from "sharp";
 import { db } from "./db";
 import { mediaScanner, scanRequired } from "./media-scan";
 import { mediaStorage } from "./media-storage";
@@ -58,6 +58,8 @@ export class NotAnImage extends Error {}
  * only pixels survive, so nothing hidden in the original file is kept.
  */
 export async function processImage(input: Uint8Array) {
+  // Loaded on first upload, so a broken native install can't stop the server starting.
+  const { default: sharp } = await import("sharp");
   let meta: Metadata;
   try {
     meta = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();
