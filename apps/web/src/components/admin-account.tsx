@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useState } from "react";
 import { api, ok } from "@/lib/api";
-import type { AdminUser } from "./admin-users";
+import { AdminPlan } from "./admin-plan";
+import type { AdminPlans, AdminUser } from "./admin-users";
 import { Button, DetailList, ErrorText, Field, Textarea } from "./ui";
 
 type AuditEntry = InferResponseType<typeof api.admin.audit.$get, 200>["entries"][number];
@@ -19,6 +20,8 @@ const actionLabels: Record<AuditEntry["action"], string> = {
   hold_placed: "Legal hold placed",
   hold_lifted: "Legal hold lifted",
   exported: "Data exported",
+  plan_changed: "Plan changed",
+  license_issued: "Licence key issued",
 };
 
 function actorLabel(entry: AuditEntry) {
@@ -26,8 +29,8 @@ function actorLabel(entry: AuditEntry) {
   return entry.actorId === entry.userId ? "The user" : entry.actorEmail;
 }
 
-/** Status, legal hold, export and history for one account. Opened from its row. */
-export function AdminAccount({ user }: { user: AdminUser }) {
+/** Status, plan, legal hold, export and history for one account. Opened from its row. */
+export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPlans }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<"hold" | "lift">();
   const [reason, setReason] = useState("");
@@ -135,6 +138,8 @@ export function AdminAccount({ user }: { user: AdminUser }) {
       )}
       <ErrorText>{download.isError && "Could not export this account. Try again."}</ErrorText>
 
+      <AdminPlan user={user} plans={plans} />
+
       <AuditLog userId={user.id} />
     </div>
   );
@@ -150,7 +155,7 @@ export function AuditLog({ userId }: { userId?: string }) {
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="label">{userId ? "History" : "Deletion and legal hold log"}</h2>
+      <h2 className="label">{userId ? "History" : "Account log"}</h2>
       {query.isError && <ErrorText>Could not load the log.</ErrorText>}
       {entries?.length === 0 && <p className="text-sm text-muted">Nothing yet.</p>}
       {entries && entries.length > 0 && (

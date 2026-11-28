@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DeleteAccountSection } from "@/components/delete-account";
 import { Icon } from "@/components/icons";
+import { PlanSection } from "@/components/plan-section";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
@@ -82,6 +83,8 @@ export default function ProfilePage() {
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
         </>
       )}
+
+      <PlanSection />
 
       <section className="flex flex-col gap-3">
         <h2 className="label">Community</h2>
