@@ -8,18 +8,39 @@ const repoRoot = path.join(import.meta.dirname, "../..");
 const rootEnv = path.join(repoRoot, ".env");
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
-// Sent with every response. The policy stops at what cannot break the app: no
-// framing (clickjacking), no plugins, no <base> or form hijacking. Script
-// sources are not restricted yet; that needs nonces for Next's inline scripts.
+const dev = process.env.NODE_ENV === "development";
+
+// Everything the app loads comes from its own origin (fonts are bundled at
+// build time), so nothing else is allowed: no scripts, styles, images, fonts
+// or connections from or to other hosts, no framing, no plugins, no <base> or
+// form hijacking. Inline scripts and styles stay allowed: Next.js and the theme
+// boot script use them, and forbidding them needs per-request nonces, which
+// rule out the prerendered page shells. `next dev` also needs eval and its
+// hot-reload socket. A feature that loads something from another host has to
+// add that host here.
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  `connect-src 'self'${dev ? " ws: wss:" : ""}`,
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+// Sent with every response.
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
-  {
-    key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
-  },
+  { key: "Content-Security-Policy", value: contentSecurityPolicy },
   // Browsers ignore this over plain http, so a self-host on a LAN is unaffected.
   { key: "Strict-Transport-Security", value: "max-age=63072000" },
 ];
