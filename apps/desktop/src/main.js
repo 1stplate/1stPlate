@@ -53,10 +53,13 @@ function showWindow() {
     // Linux takes the window icon from here; macOS and Windows use the app's own.
     icon: process.platform === "linux" ? path.join(trayDir, "tray.png") : undefined,
   });
+  // The window only ever shows our own status page. Links open in the browser,
+  // web links only: openExternal would otherwise launch any registered scheme.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
   // Not every Linux desktop shows a tray, so there the window minimises
   // instead of closing and stays reachable.
   window.on("close", (event) => {
