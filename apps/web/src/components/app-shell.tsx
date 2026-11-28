@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
-import { MOBILE_ACTION_SLOT } from "@/components/primary-action";
+import { MOBILE_ACTION_SLOT, tabAction } from "@/components/primary-action";
 import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
@@ -35,6 +35,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const onLogger = pathname.startsWith("/fitness/workout");
+  // Not the ticking clock: the shell shouldn't re-render every second.
+  const inProgress = Boolean(useCurrentWorkout().data);
   const theme = useProfile().data?.theme;
   useApplyPendingTimezone();
   useEffect(() => {
@@ -71,17 +73,15 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
-        <div className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-[calc(var(--tabbar-h)+8.5rem)] md:px-8 md:pt-8 md:pb-12">
+        <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-6 ${onLogger ? "pb-[calc(var(--tabbar-h)+6rem)]" : "pb-[calc(var(--tabbar-h)+1.5rem)]"} md:px-8 md:pt-8 md:pb-12`}>
           {children}
         </div>
       </main>
 
       <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
-        <div id={MOBILE_ACTION_SLOT} className="flex flex-col" />
-        {!onLogger && <ResumeBar />}
         <nav
           aria-label="Main"
-          className="grid grid-cols-5 border-t border-line bg-surface px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
+          className="flex items-center gap-1 border-t border-line bg-surface px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
         >
           {areas.map((area) => {
             const active = pathname.startsWith(area.match);
@@ -90,7 +90,7 @@ function Shell({ children }: { children: ReactNode }) {
                 key={area.href}
                 href={area.href}
                 aria-current={active ? "page" : undefined}
-                className={`flex min-h-12 flex-col items-center justify-center gap-1 text-[0.625rem] font-medium ${
+                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[0.625rem] font-medium ${
                   active ? "text-accent" : "text-muted"
                 }`}
               >
@@ -99,6 +99,9 @@ function Shell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
+          {/* A workout in progress takes the slot; otherwise the page's main action, if it has one. */}
+          {!onLogger && <ResumeTab />}
+          <div id={MOBILE_ACTION_SLOT} className={!onLogger && inProgress ? "hidden" : "flex empty:hidden"} />
         </nav>
       </div>
     </>
@@ -130,19 +133,14 @@ function ResumeCard() {
   );
 }
 
-/** Mobile: the same, as a bar just above the tab bar. */
-function ResumeBar() {
+/** Mobile: the same, as the last slot of the tab bar, with the time so far. */
+function ResumeTab() {
   const clock = useWorkoutClock();
   if (!clock) return null;
   return (
-    <Link
-      href="/fitness/workout"
-      className="mx-3 mb-2 flex min-h-12 items-center gap-2.5 rounded-xl bg-accent px-3.5 text-sm text-on-accent"
-    >
-      <span className="truncate font-semibold">{clock.name}</span>
-      <span className="font-mono tabular-nums">{clock.elapsed}</span>
-      <span className="ml-auto font-semibold">Resume</span>
-      <Icon name="chevron" size={16} strokeWidth={2} />
+    <Link href="/fitness/workout" aria-label={`Resume ${clock.name}`} className={tabAction}>
+      <span className="font-mono text-sm leading-none tabular-nums">{clock.elapsed}</span>
+      Resume
     </Link>
   );
 }
