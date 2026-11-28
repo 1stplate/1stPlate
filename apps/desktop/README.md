@@ -32,6 +32,16 @@ the smoke test on each before packaging. Installers can also be cross-built
 (`prepare-postgres win32 x64`, then `electron-builder --win`), but a cross-built
 installer has not run on its target.
 
+## Releasing
+
+Push a version tag: `git tag v0.1.0 && git push origin v0.1.0`.
+`.github/workflows/desktop-release.yml` stamps the version, builds and smoke
+tests every platform through `desktop.yml`, then publishes a GitHub Release
+with fixed asset names (`1stplate-mac-arm64.dmg`, `1stplate-windows-x64.exe`,
+`1stplate-linux-x64.AppImage`, `1stplate-linux-x64.deb`, `SHA256SUMS.txt`).
+The website links to `releases/latest/download/<name>`, so renaming an asset
+breaks its download button.
+
 ## How it fits together
 
 - `src/host.js` starts the database and the server. `src/db-postgres.js` runs

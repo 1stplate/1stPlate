@@ -20,9 +20,16 @@ on:
       - pnpm-lock.yaml
       - .github/workflows/desktop.yml
   workflow_dispatch:
+  # desktop-release.yml calls this with the version taken from the tag.
+  workflow_call:
+    inputs:
+      version:
+        description: Version stamped into the installers, e.g. 0.1.0
+        type: string
+        required: false
 
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +57,10 @@ jobs:
       - run: pnpm --filter @1stplate/desktop prepare-postgres
       - name: Smoke test
         run: pnpm --filter @1stplate/desktop smoke
+      - name: Set version
+        if: inputs.version != ''
+        working-directory: apps/desktop
+        run: npm pkg set version=${{ inputs.version }}
       - name: Package
         run: pnpm --filter @1stplate/desktop dist
       - uses: actions/upload-artifact@v7
