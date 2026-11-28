@@ -86,6 +86,24 @@ spread over a week; otherwise it is null. A trend heading the wrong way, or
 one too slow to arrive within three years, gives `away` or `flat` and no
 date. The maths is in `apps/web/src/lib/projection.ts`.
 
+Weight and body fat goals can carry a `pace`: the planned change per week as a
+fraction of body weight (0.005 = 0.5% a week; at most 0.02). A share rather
+than a fixed amount, because 1 kg a week is gentle for one person and steep
+for another. For body fat, the pace is turned into points a week assuming 75%
+of the weight lost (or gained) is fat. With no pace, a target date sets one:
+the pace needed to get from the starting value to the target by that date,
+measured from when the goal was set so falling behind doesn't quietly raise
+it. The API returns this as `plan` (`source` `chosen` or `date`, the pace, its
+level from `gentle` to `unsafe`, and the weekly change it means).
+
+The plan feeds the projection. With a plan there is a date from the first
+weigh-in, read from the plan alone; as weigh-ins build up the trend takes
+over, with full say once it covers four weeks and seven observations. A target
+date asking for more than a healthy pace (1% of body weight a week down, 0.5%
+up) is projected at that healthy maximum instead, and the UI warns. Later,
+nutrition can set the pace from a calorie target. The maths is in
+`apps/web/src/lib/pace.ts`.
+
 ## Planned
 
 - **Nutrition:** `food` (with source provenance), `serving`, `recipe`,

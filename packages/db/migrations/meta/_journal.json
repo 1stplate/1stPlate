@@ -43,6 +43,13 @@
       "when": 1795823677308,
       "tag": "0005_goofy_squadron_supreme",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795888866284,
+      "tag": "0006_material_silver_samurai",
+      "breakpoints": true
     }
   ]
 }

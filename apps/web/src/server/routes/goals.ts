@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { inRange, METRIC_NAMES, type Metric } from "@/lib/metrics";
+import { isPaceMetric, MAX_PACE, planFor } from "@/lib/pace";
 import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
 import { db } from "../db";
@@ -30,6 +31,9 @@ const targetDate = z.iso
   .date()
   .refine((d) => d >= new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) && d <= "2100-12-31", "out of range");
 
+/** Planned change per week as a fraction of body weight; see lib/pace.ts. */
+const pace = z.number().positive().max(MAX_PACE).nullable().optional();
+
 const createBody = z.discriminatedUnion("kind", [
   z.object({
     id: z.uuid().optional(),
@@ -37,6 +41,7 @@ const createBody = z.discriminatedUnion("kind", [
     metric: z.enum(METRIC_NAMES),
     target: z.number(),
     targetDate: targetDate.nullable().optional(),
+    pace,
   }),
   z.object({
     id: z.uuid().optional(),
@@ -51,6 +56,7 @@ const createBody = z.discriminatedUnion("kind", [
 const patchBody = z.object({
   target: z.number().optional(),
   targetDate: targetDate.nullable().optional(),
+  pace,
 });
 
 const idParam = z.object({ id: z.uuid() });
@@ -64,6 +70,11 @@ function checkTarget(row: Pick<GoalRow, "kind" | "metric" | "recordKind">, targe
       ? inRange(row.metric as Metric, target)
       : target > 0 && target <= LIFT_MAX[row.recordKind as RecordKind];
   if (!ok) throw new ApiError(400, "target_out_of_range");
+}
+
+/** A pace only means something for body weight and body fat. */
+function checkPace(row: Pick<GoalRow, "metric">, value: number | null | undefined) {
+  if (value != null && !isPaceMetric(row.metric as Metric)) throw new ApiError(400, "pace_not_supported");
 }
 
 /** Measurement value as of `at`: the latest at or before it, else the first after it. */
@@ -114,7 +125,10 @@ function measurementsSince(userId: string, metric: string, since: Date) {
 /**
  * Active goals with their progress. `projection` is when the recent trend
  * reaches the target (see `lib/projection.ts`); null once the goal is reached
- * or while too little is logged to call a trend. `start` is the value when the goal was
+ * or while too little is logged to call a trend. `plan` is the weekly change
+ * the user means to make on a weight or body-fat goal, from its chosen pace or
+ * its target date (see `lib/pace.ts`); the projection leans on it until the
+ * trend has enough data. `start` is the value when the goal was
  * set (for a measurement with nothing logged before then, the first value
  * after); `current` is the latest measurement or the best set ever logged.
  * Lift goals always aim upwards; a measurement goal aims down when its target
@@ -155,6 +169,11 @@ async function loadGoals(userId: string, onlyId?: string) {
       const down = g.kind === "measurement" && start !== null && g.target < start;
       const achieved = current !== null && (down ? current <= g.target : current >= g.target);
       const direction = down ? ("down" as const) : ("up" as const);
+      const metric = g.metric as Metric | null;
+      const plan =
+        isPaceMetric(metric) && current !== null && !achieved
+          ? planFor({ ...g, metric, start, current, direction })
+          : null;
       const projection =
         achieved || current === null
           ? null
@@ -164,7 +183,7 @@ async function loadGoals(userId: string, onlyId?: string) {
                 : await sessionBests(userId, g.exerciseId!, g.recordKind as RecordKind, since, db),
               g.target,
               direction,
-              now,
+              { now, planPerWeek: plan?.assumedPerWeek ?? null, latest: current },
             );
       return {
         id: g.id,
@@ -174,12 +193,14 @@ async function loadGoals(userId: string, onlyId?: string) {
         recordKind: g.recordKind as RecordKind | null,
         target: g.target,
         targetDate: g.targetDate,
+        pace: g.pace,
         startedAt: g.startedAt,
         start,
         current,
         currentAt,
         direction,
         achieved,
+        plan,
         projection,
       };
     }),
@@ -223,6 +244,7 @@ export const goalRoutes = new Hono<AuthEnv>()
       checkTarget({ kind: "lift", metric: null, recordKind: body.recordKind }, body.target);
     } else {
       checkTarget({ kind: "measurement", metric: body.metric, recordKind: null }, body.target);
+      checkPace({ metric: body.metric }, body.pace);
     }
     const id = await db.transaction(async (tx) => {
       await retireMatching(tx, userId, body);
@@ -237,6 +259,7 @@ export const goalRoutes = new Hono<AuthEnv>()
           recordKind: body.kind === "lift" ? body.recordKind : null,
           target: body.target,
           targetDate: body.targetDate ?? null,
+          pace: body.kind === "measurement" ? (body.pace ?? null) : null,
         })
         .onConflictDoNothing({ target: goal.id })
         .returning({ id: goal.id });
@@ -246,7 +269,7 @@ export const goalRoutes = new Hono<AuthEnv>()
     const [created] = await loadGoals(userId, id);
     return c.json(created, 201);
   })
-  // Change the target or date. What a goal measures is fixed: set a new goal instead.
+  // Change the target, date or pace. What a goal measures is fixed: set a new goal instead.
   .patch("/:id", zValidator("param", idParam), zValidator("json", patchBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
@@ -255,6 +278,7 @@ export const goalRoutes = new Hono<AuthEnv>()
     const [row] = await db.select().from(goal).where(mine);
     if (!row) return c.json({ error: "not_found" }, 404);
     if (body.target !== undefined) checkTarget(row, body.target);
+    checkPace(row, body.pace);
     await db
       .update(goal)
       .set({ ...body, updatedAt: new Date() })

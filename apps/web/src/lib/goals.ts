@@ -43,7 +43,15 @@ export function useGoalMutations() {
       onSuccess,
     }),
     update: useMutation({
-      mutationFn: async ({ id, ...json }: { id: string; target?: number; targetDate?: string | null }) =>
+      mutationFn: async ({
+        id,
+        ...json
+      }: {
+        id: string;
+        target?: number;
+        targetDate?: string | null;
+        pace?: number | null;
+      }) =>
         (await ok(api.goals[":id"].$patch({ param: { id }, json }))).json(),
       onSuccess,
     }),
@@ -147,3 +155,19 @@ export function remainingText(g: Goal, u: UnitSystem): string | null {
   if (g.achieved || g.current === null) return null;
   return `${formatGoalValue(subjectOf(g), Math.abs(g.target - g.current), u)} to go`;
 }
+
+/** A weekly change: "0.9 kg a week", "0.4 points a week" (body fat moves in percentage points). */
+export function formatRate(s: GoalSubject, perWeek: number, u: UnitSystem): string {
+  const v = Math.abs(perWeek);
+  if (s.kind === "measurement" && s.metric === "body_fat") return `${Number((v * 100).toFixed(1))} points a week`;
+  return `${formatGoalValue(s, v, u)} a week`;
+}
+
+/** A pace as a share of body weight: "0.5%". */
+export const formatPace = (pace: number) => `${Number((pace * 100).toFixed(2))}%`;
+
+/** "1 Mar 2027". A calendar date ("2027-03-01"), formatted in UTC to keep the day. */
+export const formatDay = (iso: string) =>
+  new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
+    new Date(`${iso}T00:00:00Z`),
+  );

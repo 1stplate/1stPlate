@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
+import { GoalPace } from "@/components/goal-pace";
 import { GoalProgress } from "@/components/goal-progress";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -18,8 +19,9 @@ import {
   useGoalMutations,
   useGoals,
 } from "@/lib/goals";
-import { useLogMeasurement } from "@/lib/measurements";
+import { useLogMeasurement, useMeasurements } from "@/lib/measurements";
 import { METRICS, type Metric, SIZE_METRICS } from "@/lib/metrics";
+import { isPaceMetric, MAX_PACE, type PaceMetric } from "@/lib/pace";
 import { useProfile } from "@/lib/profile";
 import { RECORD_KINDS, RECORD_LABELS, type RecordKind, type TrackingType } from "@/lib/records";
 import type { UnitSystem } from "@/lib/units";
@@ -165,16 +167,19 @@ function EditGoal({ goal, unit, onClose }: { goal: Goal; unit: UnitSystem; onClo
   const subject = subjectOf(goal);
   const [target, setTarget] = useState(toInput(subject, goal.target, unit));
   const [date, setDate] = useState(goal.targetDate ?? "");
+  const [pace, setPace] = useState<number | null>(goal.pace);
   const [problem, setProblem] = useState<string>();
   const pending = update.isPending || remove.isPending;
+  const metric = goal.metric;
 
   function save(e: React.FormEvent) {
     e.preventDefault();
     const value = parseGoalInput(subject, target, unit);
     if (value === undefined) return setProblem("Enter a target.");
+    if (pace !== null && pace > MAX_PACE) return setProblem("Choose a slower pace.");
     setProblem(undefined);
     update.mutate(
-      { id: goal.id, target: value, targetDate: date || null },
+      { id: goal.id, target: value, targetDate: date || null, ...(isPaceMetric(metric) && { pace }) },
       { onSuccess: onClose, onError: () => setProblem("Could not save. Check the target and try again.") },
     );
   }
@@ -189,6 +194,18 @@ function EditGoal({ goal, unit, onClose }: { goal: Goal; unit: UnitSystem; onClo
           <Input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
+      {isPaceMetric(metric) && (
+        <GoalPace
+          metric={metric}
+          current={goal.current}
+          target={parseGoalInput(subject, target, unit)}
+          date={date}
+          pace={pace}
+          unit={unit}
+          onPace={setPace}
+          onDate={setDate}
+        />
+      )}
       <ErrorText>{problem ?? (remove.isError && "Could not remove. Try again.")}</ErrorText>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending}>
@@ -217,6 +234,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
   const [recordKind, setRecordKind] = useState<RecordKind>("weight");
   const [target, setTarget] = useState("");
   const [date, setDate] = useState("");
+  const [pace, setPace] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
 
   const metric: Metric | null = choice === "lift" ? null : choice === "size" ? size : choice;
@@ -231,6 +249,11 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
       : g.kind === "lift" && g.exercise?.id === exercise?.id && g.recordKind === recordKind,
   );
 
+  function choose(next: Choice) {
+    setChoice(next);
+    setPace(null);
+  }
+
   function pickExercise(x: { id: string; name: string; trackingType: TrackingType }) {
     setExercise(x);
     setPicking(false);
@@ -244,10 +267,11 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
     if (!subject) return setProblem("Choose an exercise.");
     const value = parseGoalInput(subject, target, unit);
     if (value === undefined) return setProblem("Enter a target.");
+    if (pace !== null && pace > MAX_PACE) return setProblem("Choose a slower pace.");
     setProblem(undefined);
     const common = { id: crypto.randomUUID(), target: value, targetDate: date || null };
     const body: NewGoal = metric
-      ? { ...common, kind: "measurement", metric }
+      ? { ...common, kind: "measurement", metric, pace: isPaceMetric(metric) ? pace : null }
       : { ...common, kind: "lift", exerciseId: exercise!.id, recordKind };
     create.mutate(body, {
       onSuccess: onClose,
@@ -260,7 +284,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
       <h2 className="font-medium">New goal</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Goal for">
-          <Select value={choice} onChange={(e) => setChoice(e.target.value as Choice)}>
+          <Select value={choice} onChange={(e) => choose(e.target.value as Choice)}>
             <option value="body_mass">Weight</option>
             <option value="body_fat">Body fat</option>
             <option value="size">A measurement (waist, bicep…)</option>
@@ -326,6 +350,20 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
         </div>
       )}
 
+      {subject && isPaceMetric(metric) && (
+        <NewGoalPace
+          // A fresh picker per metric: presets and the current value differ.
+          key={metric}
+          metric={metric}
+          target={parseGoalInput(subject, target, unit)}
+          date={date}
+          pace={pace}
+          unit={unit}
+          onPace={setPace}
+          onDate={setDate}
+        />
+      )}
+
       {replaces && (
         <p className="text-xs text-muted">
           This replaces your current{" "}
@@ -346,4 +384,11 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
       </div>
     </form>
   );
+}
+
+/** The pace picker for a new goal, reading the latest logged value to plan from. */
+function NewGoalPace(props: Omit<React.ComponentProps<typeof GoalPace>, "current"> & { metric: PaceMetric }) {
+  const latest = useMeasurements(props.metric, 1);
+  if (latest.isPending) return null;
+  return <GoalPace {...props} current={latest.data?.[0]?.value ?? null} />;
 }
