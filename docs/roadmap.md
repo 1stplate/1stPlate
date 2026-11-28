@@ -9,7 +9,9 @@ Each phase ends with something usable every day.
   height, date of birth, sex), weigh-ins (weight and body fat) logged from
   the profile or the dashboard,
   exercise library with custom exercises, routines, live workout logger,
-  workout history, per-exercise progress and personal records.
+  workout history, per-exercise progress and personal records, goals
+  (weight, body fat, tape measurements such as waist or bicep, and lifts)
+  with progress on the dashboard.
 - The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
   and Profile. Nutrition and Recovery show "coming soon" pages. The look is
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the

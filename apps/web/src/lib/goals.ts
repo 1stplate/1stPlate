@@ -1,0 +1,149 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { InferRequestType, InferResponseType } from "hono/client";
+import { api, ok } from "@/lib/api";
+import { formatBodyFat, parseBodyFat } from "@/lib/measurements";
+import { METRICS, type Metric } from "@/lib/metrics";
+import { RECORD_LABELS, type RecordKind } from "@/lib/records";
+import {
+  distanceUnit,
+  formatDistance,
+  formatDuration,
+  formatSize,
+  formatWeight,
+  parseDuration,
+  sizeToMetres,
+  sizeUnit,
+  toKg,
+  toMetres,
+  type UnitSystem,
+  weightUnit,
+} from "@/lib/units";
+
+export type Goal = InferResponseType<typeof api.goals.$get, 200>[number];
+export type NewGoal = InferRequestType<typeof api.goals.$post>["json"];
+
+/** What a goal measures; decides how its values are shown and typed. */
+export type GoalSubject = { kind: "measurement"; metric: Metric } | { kind: "lift"; recordKind: RecordKind };
+
+export const subjectOf = (g: Goal): GoalSubject =>
+  g.kind === "measurement" ? { kind: "measurement", metric: g.metric! } : { kind: "lift", recordKind: g.recordKind! };
+
+const goalsKey = ["goals"] as const;
+
+export function useGoals() {
+  return useQuery({ queryKey: goalsKey, queryFn: async () => (await ok(api.goals.$get())).json() });
+}
+
+export function useGoalMutations() {
+  const queryClient = useQueryClient();
+  const onSuccess = () => queryClient.invalidateQueries({ queryKey: goalsKey });
+  return {
+    create: useMutation({
+      mutationFn: async (json: NewGoal) => (await ok(api.goals.$post({ json }))).json(),
+      onSuccess,
+    }),
+    update: useMutation({
+      mutationFn: async ({ id, ...json }: { id: string; target?: number; targetDate?: string | null }) =>
+        (await ok(api.goals[":id"].$patch({ param: { id }, json }))).json(),
+      onSuccess,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) => {
+        await ok(api.goals[":id"].$delete({ param: { id } }));
+      },
+      onSuccess,
+    }),
+  };
+}
+
+/** "Weight", "Waist", "Bench Press (Barbell)". */
+export const goalTitle = (g: Goal) => (g.kind === "measurement" ? METRICS[g.metric!].label : (g.exercise?.name ?? "Exercise"));
+
+/** Second line for a lift goal: which record it is about. */
+export const goalDetail = (g: Goal) => (g.kind === "lift" ? RECORD_LABELS[g.recordKind!] : null);
+
+/** The unit a value is typed in, for a field label; null when none applies. */
+export function inputUnit(s: GoalSubject, u: UnitSystem): string | null {
+  if (s.kind === "measurement") {
+    if (s.metric === "body_mass") return weightUnit(u);
+    if (s.metric === "body_fat") return "%";
+    return sizeUnit(u);
+  }
+  switch (s.recordKind) {
+    case "weight":
+    case "e1rm":
+    case "volume":
+      return weightUnit(u);
+    case "reps":
+      return "reps";
+    case "duration":
+      return "m:ss";
+    case "distance":
+      return distanceUnit(u);
+  }
+}
+
+/** A stored value as text in the user's units, without the unit. */
+export function toInput(s: GoalSubject, value: number, u: UnitSystem): string {
+  if (s.kind === "measurement") {
+    if (s.metric === "body_mass") return formatWeight(value, u);
+    if (s.metric === "body_fat") return formatBodyFat(value).replace("%", "");
+    return formatSize(value, u);
+  }
+  switch (s.recordKind) {
+    case "weight":
+    case "e1rm":
+    case "volume":
+      return formatWeight(value, u);
+    case "reps":
+      return String(Math.round(value));
+    case "duration":
+      return formatDuration(Math.round(value));
+    case "distance":
+      return formatDistance(value, u);
+  }
+}
+
+/** A stored value with its unit: "82.4 kg", "18%", "81 cm", "12 reps", "1:30". */
+export function formatGoalValue(s: GoalSubject, value: number, u: UnitSystem): string {
+  if (s.kind === "measurement" && s.metric === "body_fat") return formatBodyFat(value);
+  if (s.kind === "lift" && s.recordKind === "reps") return `${Math.round(value)} reps`;
+  if (s.kind === "lift" && s.recordKind === "duration") return formatDuration(Math.round(value));
+  return `${toInput(s, value, u)} ${inputUnit(s, u)}`;
+}
+
+/** Text typed in the user's units → the stored SI value; undefined if it does not parse. */
+export function parseGoalInput(s: GoalSubject, text: string, u: UnitSystem): number | undefined {
+  const t = text.trim();
+  if (!t) return undefined;
+  if (s.kind === "lift" && s.recordKind === "duration") return parseDuration(t);
+  if (s.kind === "measurement" && s.metric === "body_fat") return parseBodyFat(t) ?? undefined;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  if (s.kind === "measurement") return s.metric === "body_mass" ? toKg(n, u) : sizeToMetres(n, u);
+  switch (s.recordKind) {
+    case "weight":
+    case "e1rm":
+    case "volume":
+      return toKg(n, u);
+    case "reps":
+      return Number.isInteger(n) ? n : undefined;
+    case "distance":
+      return toMetres(n, u);
+  }
+}
+
+/** How far from start to target, 0 to 1; null when there is no starting point yet. */
+export function progressOf(g: Goal): number | null {
+  if (g.achieved) return 1;
+  if (g.start === null || g.current === null) return null;
+  const span = g.target - g.start;
+  if (span === 0) return 0;
+  return Math.min(1, Math.max(0, (g.current - g.start) / span));
+}
+
+/** "4.2 kg to go", "3 reps to go"; null once reached or with nothing logged. */
+export function remainingText(g: Goal, u: UnitSystem): string | null {
+  if (g.achieved || g.current === null) return null;
+  return `${formatGoalValue(subjectOf(g), Math.abs(g.target - g.current), u)} to go`;
+}

@@ -1,0 +1,57 @@
+"use client";
+
+import Link from "next/link";
+import { GoalProgress } from "@/components/goal-progress";
+import { Icon } from "@/components/icons";
+import { ErrorText } from "@/components/ui";
+import { useGoals } from "@/lib/goals";
+import type { UnitSystem } from "@/lib/units";
+
+const SHOWN = 4;
+
+/** Dashboard card: the goals still in progress first, with a way to set one. */
+export function GoalsCard({ unit, timeZone }: { unit: UnitSystem; timeZone: string }) {
+  const goals = useGoals();
+  const all = goals.data ?? [];
+  // Open goals first, keeping the order they were set in.
+  const sorted = [...all.filter((g) => !g.achieved), ...all.filter((g) => g.achieved)];
+  const reached = all.filter((g) => g.achieved).length;
+
+  return (
+    <section aria-label="Goals" className="min-w-0 rounded-xl border border-line bg-surface px-4 py-4 md:px-5.5 md:py-5">
+      <div className="mb-3 flex items-center gap-2">
+        <Icon name="target" size={15} className="text-muted" />
+        <h2 className="flex-1 text-base font-semibold">Goals</h2>
+        {all.length > 0 && (
+          <span className="font-mono text-xs text-muted">
+            {reached} of {all.length} reached
+          </span>
+        )}
+      </div>
+      <ErrorText>{goals.isError && "Could not load goals."}</ErrorText>
+      {goals.isPending && <p className="text-sm text-muted">Loading…</p>}
+      {goals.data && all.length === 0 && (
+        <p className="text-sm text-muted">
+          Aim for a weight, body fat, a measurement such as waist or bicep, or a lift.{" "}
+          <Link href="/profile/goals" className="font-medium text-accent hover:underline">
+            Set a goal →
+          </Link>
+        </p>
+      )}
+      {sorted.length > 0 && (
+        <>
+          <ul className="grid gap-x-8 md:grid-cols-2">
+            {sorted.slice(0, SHOWN).map((g) => (
+              <li key={g.id} className="border-t border-line py-3">
+                <GoalProgress goal={g} unit={unit} timeZone={timeZone} />
+              </li>
+            ))}
+          </ul>
+          <Link href="/profile/goals" className="block border-t border-line pt-3 text-sm font-medium text-accent">
+            {all.length > SHOWN ? `All ${all.length} goals →` : "Manage goals →"}
+          </Link>
+        </>
+      )}
+    </section>
+  );
+}

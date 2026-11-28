@@ -11,14 +11,15 @@ const best = (expr: ReturnType<typeof sql>) =>
 
 /**
  * Each exercise's best marks from finished workouts that started before
- * `before`, leaving out `excludeId`. Mirrors `measure` in `lib/records.ts`.
+ * `before` (null: ever), leaving out `excludeId` (null: none). Mirrors
+ * `measure` in `lib/records.ts`.
  */
 export async function bestsBefore(
   tx: Tx | typeof db,
   userId: string,
   exerciseIds: string[],
-  excludeId: string,
-  before: Date,
+  excludeId: string | null,
+  before: Date | null,
 ): Promise<Record<string, Bests>> {
   if (exerciseIds.length === 0) return {};
   const w = workoutSet.weightKg;
@@ -42,8 +43,8 @@ export async function bestsBefore(
         eq(workout.userId, userId),
         isNotNull(workout.endedAt),
         isNull(workout.deletedAt),
-        ne(workout.id, excludeId),
-        lt(workout.startedAt, before),
+        excludeId === null ? undefined : ne(workout.id, excludeId),
+        before === null ? undefined : lt(workout.startedAt, before),
         isNull(workoutExercise.deletedAt),
         inArray(workoutExercise.exerciseId, [...new Set(exerciseIds)]),
         isNotNull(workoutSet.completedAt),

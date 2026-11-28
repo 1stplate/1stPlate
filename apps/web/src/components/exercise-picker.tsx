@@ -7,13 +7,18 @@ import { capitalize, trackingTypeLabels } from "@/lib/labels";
 
 type TrackingType = keyof typeof trackingTypeLabels;
 
-/** Search the library and add exercises one tap at a time. */
+/**
+ * Search the library and add exercises one tap at a time. With `single`, a
+ * pick is the whole job: the caller closes the picker in `onPick`.
+ */
 export function ExercisePicker({
   onPick,
   onDone,
+  single = false,
 }: {
   onPick: (e: { id: string; name: string; trackingType: TrackingType }) => void;
   onDone: () => void;
+  single?: boolean;
 }) {
   const exercises = useExercises();
   const [search, setSearch] = useState("");
@@ -29,9 +34,9 @@ export function ExercisePicker({
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-medium">Add exercises</h3>
+        <h3 className="font-medium">{single ? "Choose an exercise" : "Add exercises"}</h3>
         <Button type="button" variant="secondary" onClick={onDone}>
-          Done{added > 0 && ` (${added} added)`}
+          {single ? "Cancel" : <>Done{added > 0 && ` (${added} added)`}</>}
         </Button>
       </div>
       <Input
@@ -72,7 +77,7 @@ export function ExercisePicker({
                         trackingTypeLabels[x.trackingType]}
                     </span>
                   </span>
-                  <span className="text-sm text-muted">Add</span>
+                  <span className="text-sm text-muted">{single ? "Choose" : "Add"}</span>
                 </button>
               </li>
             ))}

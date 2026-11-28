@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
@@ -54,6 +55,20 @@ export default function ProfilePage() {
       {profile.data && (
         <>
           <BodySection profile={profile.data} />
+
+          <Link
+            href="/profile/goals"
+            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
+          >
+            <span className="flex items-center gap-3">
+              <Icon name="target" size={18} className="text-accent" />
+              <span className="flex flex-col">
+                <span className="text-sm font-semibold">Goals</span>
+                <span className="text-xs text-muted">Weight, body fat, measurements and lifts</span>
+              </span>
+            </span>
+            <Icon name="chevron" size={16} className="text-muted" />
+          </Link>
 
           <PreferencesSection profile={profile.data} />
 

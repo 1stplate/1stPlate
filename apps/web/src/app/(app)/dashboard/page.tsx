@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { BodyTile } from "@/components/body-tile";
+import { GoalsCard } from "@/components/goals-card";
 import { Icon, type IconName } from "@/components/icons";
 import { PrimaryAction } from "@/components/primary-action";
 import { ErrorText, PageHeader } from "@/components/ui";
@@ -111,6 +112,8 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
         <SoonTile icon="nutrition" label="Nutrition" href="/nutrition" note="Calories and macros" />
         <SoonTile icon="recovery" label="Sleep" href="/recovery" note="Sleep and recovery" />
       </section>
+
+      <GoalsCard unit={unit} timeZone={timeZone} />
 
       <div className="grid gap-3 md:gap-4 lg:grid-cols-4">
         <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5 lg:col-span-3">

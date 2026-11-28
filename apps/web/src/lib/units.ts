@@ -55,6 +55,15 @@ export const DURATION_SUGGESTIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240, 300,
 
 const M_PER_IN = 0.0254;
 
+/** Tape measurements: centimetres or inches. */
+export const sizeUnit = (u: UnitSystem) => (u === "imperial" ? "in" : "cm");
+
+export const formatSize = (m: number, u: UnitSystem) => trim(u === "imperial" ? m / M_PER_IN : m * 100, 1);
+
+/** Metres from a tape measurement typed in the user's unit. */
+export const sizeToMetres = (value: number, u: UnitSystem) =>
+  Number((u === "imperial" ? value * M_PER_IN : value / 100).toFixed(4));
+
 /** Height in the user's units: centimetres, or feet and inches. */
 export const heightParts = (m: number, u: UnitSystem) => {
   if (u === "metric") return { cm: String(Math.round(m * 100)), ft: "", inch: "" };

@@ -3,25 +3,14 @@ import { zValidator } from "@hono/zod-validator";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { inRange, METRIC_NAMES, METRICS } from "@/lib/metrics";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 
 const { measurement } = schema;
 
-/**
- * Metrics that can be written by hand, with their canonical unit and the
- * allowed range (see docs/data-model.md). Device sync will add more.
- */
-const METRICS = {
-  body_mass: { unit: "kg", min: 1, max: 700 },
-  /** A fraction, 0.18 = 18%. */
-  body_fat: { unit: "ratio", min: 0.01, max: 0.75 },
-} as const;
-type Metric = keyof typeof METRICS;
-const metricNames = Object.keys(METRICS) as [Metric, ...Metric[]];
-
 const listQuery = z.object({
-  metric: z.enum(metricNames),
+  metric: z.enum(METRIC_NAMES),
   limit: z.coerce.number().int().min(1).max(500).default(30),
 });
 
@@ -29,11 +18,11 @@ const createBody = z
   .object({
     /** Clients may supply the id so entries can be made offline. */
     id: z.uuid().optional(),
-    metric: z.enum(metricNames),
+    metric: z.enum(METRIC_NAMES),
     value: z.number(),
     recordedAt: z.iso.datetime({ offset: true }).optional(),
   })
-  .refine((b) => b.value >= METRICS[b.metric].min && b.value <= METRICS[b.metric].max, {
+  .refine((b) => inRange(b.metric, b.value), {
     message: "value out of range",
     path: ["value"],
   });
