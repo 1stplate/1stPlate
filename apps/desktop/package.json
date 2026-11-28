@@ -8,14 +8,16 @@
   "scripts": {
     "prepare-server": "node scripts/prepare-server.js",
     "prepare-postgres": "node scripts/prepare-postgres.js",
+    "build-icons": "node scripts/build-icons.js",
     "start": "electron .",
     "start:node": "node src/cli.js",
-    "dist": "pnpm prepare-server && pnpm prepare-postgres && electron-builder --mac --publish never"
+    "smoke": "node scripts/smoke.js",
+    "dist": "electron-builder --publish never"
   },
   "devDependencies": {
-    "@embedded-postgres/darwin-arm64": "17.12.0-beta.19",
     "electron": "^45.5.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "sharp": "0.35.5"
   },
   "description": "Run 1stplate on your own computer.",
   "author": "1stplate",
@@ -25,12 +27,12 @@
     "directories": {
       "output": "dist"
     },
-    "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
     "files": [
       "src/main.js",
       "src/host.js",
       "src/db-postgres.js",
+      "assets/tray/**",
       "package.json"
     ],
     "mac": {
@@ -52,6 +54,63 @@
       "identity": "-",
       "hardenedRuntime": false
     },
-    "afterPack": "scripts/after-pack.cjs"
-  }
+    "afterPack": "scripts/after-pack.cjs",
+    "dmg": {
+      "window": {
+        "width": 660,
+        "height": 400
+      },
+      "iconSize": 112,
+      "contents": [
+        {
+          "x": 190,
+          "y": 196
+        },
+        {
+          "x": 470,
+          "y": 196,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "1stplate"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Utility",
+      "icon": "build/icons",
+      "maintainer": "1stplate",
+      "synopsis": "Run 1stplate on your own computer",
+      "executableName": "1stplate"
+    },
+    "artifactName": "1stplate-${version}-${os}-${arch}.${ext}"
+  },
+  "homepage": "https://github.com/1stplate/1stplate"
 }

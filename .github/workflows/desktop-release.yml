@@ -1,0 +1,59 @@
+# Publishes the desktop installers as a GitHub Release when a version tag is
+# pushed (git tag v0.1.0 && git push origin v0.1.0). It reuses desktop.yml, so
+# nothing is released unless every platform's smoke test passes.
+#
+# Assets get fixed names so https://github.com/1stplate/1stplate/releases/latest/download/<name>
+# always serves the newest build. The website links to these names; keep them
+# in step with website/src/pages/index.astro.
+name: Desktop release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.v.outputs.value }}
+    steps:
+      - id: v
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "value=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/desktop.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: built
+          merge-multiple: true
+      - name: Name assets
+        run: |
+          mkdir out
+          cp built/*.dmg      out/1stplate-mac-arm64.dmg
+          cp built/*.exe      out/1stplate-windows-x64.exe
+          cp built/*.AppImage out/1stplate-linux-x64.AppImage
+          cp built/*.deb      out/1stplate-linux-x64.deb
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" out/* \
+            --repo "${{ github.repository }}" \
+            --title "1stplate $TAG" \
+            --generate-notes \
+            --notes "Desktop builds for macOS (Apple Silicon), Windows (x64) and Linux (x64). Builds are not code-signed yet: macOS and Windows will warn the first time you open them."

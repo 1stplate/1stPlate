@@ -1,0 +1,75 @@
+# Builds the desktop host app on each platform it ships for, and proves it
+# works there before packaging: the smoke test starts the bundled Postgres and
+# the web server, signs up, writes data, restarts and reads it back.
+name: Desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/desktop/**
+      - apps/web/**
+      - packages/db/**
+      - pnpm-lock.yaml
+      - .github/workflows/desktop.yml
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - apps/web/**
+      - packages/db/**
+      - pnpm-lock.yaml
+      - .github/workflows/desktop.yml
+  workflow_dispatch:
+  # desktop-release.yml calls this with the version taken from the tag.
+  workflow_call:
+    inputs:
+      version:
+        description: Version stamped into the installers, e.g. 0.1.0
+        type: string
+        required: false
+
+concurrency:
+  group: desktop-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS (Apple Silicon), os: macos-latest }
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @1stplate/desktop prepare-server
+      - run: pnpm --filter @1stplate/desktop prepare-postgres
+      - name: Smoke test
+        run: pnpm --filter @1stplate/desktop smoke
+      - name: Set version
+        if: inputs.version != ''
+        working-directory: apps/desktop
+        run: npm pkg set version=${{ inputs.version }}
+      - name: Package
+        run: pnpm --filter @1stplate/desktop dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: 1stplate-${{ runner.os }}
+          path: |
+            apps/desktop/dist/*.dmg
+            apps/desktop/dist/*.exe
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+          if-no-files-found: error
+          retention-days: 7
