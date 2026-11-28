@@ -30,7 +30,7 @@ The guiding order of work: each phase ends with something usable every day.
 Training first, then nutrition, then one dashboard across everything, then
 mobile, then recovery. Paid add-ons are optional and never gate the core.
 
-## Where things stand (27 November 2026)
+## Where things stand (28 November 2026)
 
 - Live at https://app.1stplate.com (see [operations.md](operations.md)).
 - Working: accounts, profile settings (units, time zone, colour finish,
@@ -41,6 +41,11 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   (weight, body fat, tape measurements such as waist or bicep, and lifts)
   with progress on the dashboard and a projected date for each goal, read
   from the recent trend ([#63](https://github.com/1stplate/1stplate/issues/63)).
+  Weight and body fat goals can carry a planned pace (a share of body weight
+  a week), or take one from their target date with a warning when it asks
+  for an unhealthy pace; the projection starts from the plan and hands over
+  to the trend as weigh-ins build
+  ([#68](https://github.com/1stplate/1stplate/issues/68)).
 - The exercise library also holds 111 whole-session activities (outdoor,
   water and winter sports, team sports, classes), covering every Apple
   Fitness workout type, and the list filters by type
