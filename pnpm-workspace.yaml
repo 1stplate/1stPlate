@@ -2,7 +2,9 @@ packages:
   - apps/*
   - packages/*
 ignoredBuiltDependencies:
+  - electron-winstaller
   - sharp
   - unrs-resolver
 onlyBuiltDependencies:
+  - electron
   - esbuild
