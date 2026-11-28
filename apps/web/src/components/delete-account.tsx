@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { PRIVACY_URL } from "@/lib/links";
 import { Icon } from "./icons";
 import { Button, ErrorText, Field, Input } from "./ui";
 
@@ -102,6 +103,14 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
         </p>
         <p className="text-muted">
           Changed your mind? Sign in before then and choose Restore. We&apos;ll email you the date.
+          {PRIVACY_URL && (
+            <>
+              {" "}
+              <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">
+                What we keep and why
+              </a>
+            </>
+          )}
         </p>
       </div>
       {status.data.hasPassword ? (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { PRIVACY_URL } from "@/lib/links";
 import { PENDING_TIMEZONE_KEY } from "@/lib/profile";
 import { Button, ErrorText, Field, Input } from "./ui";
 
@@ -102,6 +103,15 @@ export function AuthForm({
       <Button type="submit" disabled={pending}>
         {signUp ? "Create account" : "Sign in"}
       </Button>
+      {signUp && PRIVACY_URL && (
+        <p className="text-xs text-muted">
+          By creating an account you agree to how we handle your data, set out in our{" "}
+          <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">
+            privacy policy
+          </a>
+          .
+        </p>
+      )}
       {!onSignedIn && (
         <p className="text-sm text-muted">
           {signUp ? "Already have an account? " : "New here? "}
