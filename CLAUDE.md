@@ -9,6 +9,8 @@ https://github.com/orgs/1stplate/projects/1 (issues in this repo);
 - Name: write **1stPlate** in anything people read (UI text, page titles,
   emails, docs, release notes). Lowercase `1stplate` is for code: package
   names, URLs and domains, storage keys, app and file names, DB values.
+- Keep every description as simple and short as possible: UI text, helper
+  notes, docs, PR descriptions. One short sentence where one will do.
 - pnpm workspace. `apps/web` is Next.js, `packages/db` is Drizzle.
 - Next.js here is newer than most training data. Follow `apps/web/AGENTS.md`:
   check `apps/web/node_modules/next/dist/docs/` before writing Next code.

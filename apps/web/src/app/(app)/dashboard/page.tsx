@@ -42,6 +42,7 @@ export default function DashboardPage() {
           href="/fitness/workout"
           icon={current.data ? "chevron" : "plus"}
           label={current.data ? "Resume workout" : "Start workout"}
+          short="Start"
           mobile={!current.data}
         />
       </PageHeader>

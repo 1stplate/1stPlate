@@ -49,6 +49,7 @@ function StartScreen({ timeZone }: { timeZone: string }) {
           <h1 className="text-2xl font-semibold tracking-tight">Workout</h1>
           <PrimaryAction
             label="Start an empty workout"
+            short="Start"
             disabled={start.isPending}
             onClick={() => start.mutate(undefined)}
           />
