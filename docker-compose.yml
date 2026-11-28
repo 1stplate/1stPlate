@@ -8,7 +8,9 @@ services:
       POSTGRES_PASSWORD: firstplate
       POSTGRES_DB: firstplate
     ports:
-      - "5432:5432"
+      # This machine only: the password above is public, and Docker's published
+      # ports bypass most host firewalls. The app reaches it over the compose network.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

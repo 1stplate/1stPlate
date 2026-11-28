@@ -32,6 +32,9 @@ concurrency:
   group: desktop-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -46,7 +49,7 @@ jobs:
           - { name: Linux, os: ubuntu-latest }
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -60,7 +63,11 @@ jobs:
       - name: Set version
         if: inputs.version != ''
         working-directory: apps/desktop
-        run: npm pkg set version=${{ inputs.version }}
+        shell: bash
+        env:
+          # From the tag name: passed as data, never pasted into the script.
+          VERSION: ${{ inputs.version }}
+        run: npm pkg set "version=$VERSION"
       - name: Package
         run: pnpm --filter @1stplate/desktop dist
       - uses: actions/upload-artifact@v7

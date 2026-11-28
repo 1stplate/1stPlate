@@ -5,6 +5,13 @@ ignoredBuiltDependencies:
   - electron-winstaller
   - sharp
   - unrs-resolver
+# Build-time tools that pin versions with known advisories; none of this ships.
+# Drop an entry once the tool depends on a fixed version itself.
+overrides:
+  # drizzle-kit's loader still asks for esbuild 0.18 (GHSA-67mh-4wv8-2f99).
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0
+  # electron-builder (GHSA-g3hv-75wg-m249).
+  "minimatch@>=7.0.0 <11.0.1": ^11.0.1
 onlyBuiltDependencies:
   - electron
   - esbuild

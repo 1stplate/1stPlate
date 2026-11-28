@@ -7,6 +7,10 @@
 app = "1stplate"
 primary_region = "lax"
 
+[env]
+  # Fly's proxy sets this to the visitor's address; sign-in rate limiting keys on it.
+  CLIENT_IP_HEADER = "fly-client-ip"
+
 [http_service]
   internal_port = 3000
   force_https = true

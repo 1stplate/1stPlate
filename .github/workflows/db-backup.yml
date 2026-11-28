@@ -14,6 +14,9 @@ on:
 
 concurrency: db-backup
 
+permissions:
+  contents: read
+
 env:
   FLY_DB_APP: 1stplate-db
   DB_NAME: firstplate
@@ -40,7 +43,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends "postgresql-client-$PG_MAJOR" age
           echo "/usr/lib/postgresql/$PG_MAJOR/bin" >> "$GITHUB_PATH"
 
-      - uses: superfly/flyctl-actions/setup-flyctl@1.5
+      # Pinned to a commit: this job holds the database credentials.
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
 
       - name: Dump
         env:
@@ -55,7 +59,7 @@ jobs:
           pg_dump -h localhost -p 15432 -U backup -d "$DB_NAME" \
             --format=custom --no-owner --no-acl -f "$name.dump"
           kill "$proxy"
-          ls -l "$name.dump"
+          test -s "$name.dump"
 
       - name: Restore into scratch Postgres
         env:
@@ -63,23 +67,20 @@ jobs:
         run: |
           pg_restore -h localhost -p 5433 -U postgres -d postgres \
             --exit-on-error --no-owner --no-acl "$NAME.dump"
+          # An empty dump would "restore" fine; refuse it.
+          test "$(psql -h localhost -p 5433 -U postgres -d postgres -Atc 'select count(*) from "user"')" -gt 0
+          # Run pages of a public repository are public: say that it worked, not how much is in it.
           {
             echo "### Backup $NAME"
             echo
-            echo "Restored cleanly into a scratch database."
-            echo
-            echo '```'
-            psql -h localhost -p 5433 -U postgres -d postgres -At -c "
-              select 'accounts ' || count(*) from \"user\";
-              select 'workouts ' || count(*) from workout;"
-            echo '```'
+            echo "Restored cleanly into a scratch database, which holds accounts."
           } >> "$GITHUB_STEP_SUMMARY"
-          # An empty dump would "restore" fine; refuse it.
-          test "$(psql -h localhost -p 5433 -U postgres -d postgres -Atc 'select count(*) from "user"')" -gt 0
 
       - name: Encrypt
+        env:
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
-          age -r "${{ vars.BACKUP_AGE_RECIPIENT }}" -o "$NAME.dump.age" "$NAME.dump"
+          age -r "$RECIPIENT" -o "$NAME.dump.age" "$NAME.dump"
           rm "$NAME.dump"
 
       - uses: actions/upload-artifact@v7

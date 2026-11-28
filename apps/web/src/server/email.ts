@@ -44,6 +44,24 @@ function dispatch(message: Message) {
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/**
+ * The account name as it may appear in an email. Whoever signs up chooses the
+ * name, and the email goes to an address they also chose, so a name is a way
+ * to put their words in our message to somebody else. Only letters, spaces,
+ * apostrophes and hyphens survive (no links, numbers or punctuation), and it
+ * is kept short.
+ */
+export function displayName(name: string) {
+  const clean = name
+    .normalize("NFKC")
+    .replace(/[^\p{L}\p{M}' -]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40)
+    .trim();
+  return clean || "there";
+}
+
 /** Plain, bare-metal layout: one column, one accent button, readable without images. */
 function render({ heading, lines, action, footer }: {
   heading: string;
@@ -76,7 +94,7 @@ export function sendVerificationEmail(to: string, name: string, url: string) {
     subject: "Confirm your email for 1stplate",
     ...render({
       heading: "Confirm your email",
-      lines: [`Hi ${name}, tap the button below to confirm this is your email address and finish setting up your 1stplate account.`],
+      lines: [`Hi ${displayName(name)},tap the button below to confirm this is your email address and finish setting up your 1stplate account.`],
       action: { label: "Confirm email", url },
       footer: "The link works for one hour. If you didn't create a 1stplate account, you can ignore this email.",
     }),
@@ -89,7 +107,7 @@ export function sendPasswordResetEmail(to: string, name: string, url: string) {
     subject: "Reset your 1stplate password",
     ...render({
       heading: "Reset your password",
-      lines: [`Hi ${name}, someone asked to reset the password for your 1stplate account. Choose a new one with the button below.`],
+      lines: [`Hi ${displayName(name)},someone asked to reset the password for your 1stplate account. Choose a new one with the button below.`],
       action: { label: "Choose a new password", url },
       footer: "The link works for one hour. If you didn't ask for this, ignore this email: your password stays the same.",
     }),
@@ -103,7 +121,7 @@ export function sendPasswordChangedEmail(to: string, name: string, signInUrl: st
     ...render({
       heading: "Your password was changed",
       lines: [
-        `Hi ${name}, the password for your 1stplate account was just changed and you've been signed out on your other devices.`,
+        `Hi ${displayName(name)},the password for your 1stplate account was just changed and you've been signed out on your other devices.`,
         "If this was you, there's nothing else to do.",
       ],
       action: { label: "Sign in", url: signInUrl },
@@ -119,7 +137,7 @@ export function sendExistingAccountEmail(to: string, name: string, signInUrl: st
     ...render({
       heading: "You already have an account",
       lines: [
-        `Hi ${name}, someone tried to create a 1stplate account with this email address. There's already one here, so nothing was changed.`,
+        `Hi ${displayName(name)},someone tried to create a 1stplate account with this email address. There's already one here, so nothing was changed.`,
         "If it was you, sign in instead. Forgot your password? Use the link on the sign-in page.",
       ],
       action: { label: "Sign in", url: signInUrl },
