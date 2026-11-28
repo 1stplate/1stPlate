@@ -1,0 +1,2 @@
+ALTER TABLE "goal" ADD COLUMN "pace" numeric;--> statement-breakpoint
+ALTER TABLE "goal" ADD CONSTRAINT "goal_pace" CHECK ("goal"."pace" is null or ("goal"."metric" in ('body_mass', 'body_fat') and "goal"."pace" > 0 and "goal"."pace" <= 0.02));

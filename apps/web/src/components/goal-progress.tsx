@@ -1,14 +1,19 @@
 import type { ReactNode } from "react";
-import { formatGoalValue, type Goal, goalDetail, goalTitle, progressOf, remainingText, subjectOf } from "@/lib/goals";
+import {
+  formatDay,
+  formatGoalValue,
+  formatPace,
+  formatRate,
+  type Goal,
+  goalDetail,
+  goalTitle,
+  progressOf,
+  remainingText,
+  subjectOf,
+} from "@/lib/goals";
 import type { UnitSystem } from "@/lib/units";
 
 const DAY = 86_400_000;
-
-/** "1 Mar 2027". A target date is a calendar date, so format it in UTC to keep the day. */
-const formatDay = (iso: string) =>
-  new Intl.DateTimeFormat(undefined, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
 
 /** The calendar day ("2027-03-01") a moment falls on in the user's time zone. */
 const dayIn = (timeZone: string, at: Date) =>
@@ -21,23 +26,61 @@ const daysBetween = (from: string, to: string) =>
 const span = (days: number) => (days < 14 ? `${days} ${days === 1 ? "day" : "days"}` : `${Math.round(days / 7)} weeks`);
 
 /**
- * Where the recent trend lands: "Projected 14 Mar 2027 at 0.4 kg a week · 3 weeks after your target date".
- * Null when there is no trend to read yet.
+ * How the plan compares with what the weigh-ins show, in the goal's direction:
+ * within 15% of the plan counts as on plan.
+ */
+function versusPlan(planPerWeek: number, trendPerWeek: number) {
+  const ratio = trendPerWeek / planPerWeek;
+  return ratio > 1.15 ? "ahead of plan" : ratio < 0.85 ? "behind plan" : "on plan";
+}
+
+/**
+ * Where the goal is heading, e.g. "Projected 14 Mar 2027 · planned 0.9 kg a
+ * week, trending 0.6 kg a week · behind plan · 3 weeks after your target
+ * date". Before there is a trend, the date comes from the plan alone. Null
+ * when there is neither.
  */
 function projectionText(goal: Goal, unit: UnitSystem, timeZone: string) {
   const p = goal.projection;
   if (!p) return null;
-  if (p.trend === "away") return "Recent trend is moving away from the target";
-  if (p.trend === "flat" || !p.projectedAt) return "Recent trend is flat, so no projected date yet";
+  const subject = subjectOf(goal);
+  const plan = goal.plan;
+  const planned = plan && `${plan.source === "chosen" ? "planned" : "your date needs"} ${formatRate(subject, plan.perWeek, unit)}`;
+  if (p.trend === "away") return ["Recent trend is moving away from the target", planned].filter(Boolean).join(" · ");
+  if (p.trend === "flat" || !p.projectedAt)
+    return ["Recent trend is flat, so no projected date yet", planned].filter(Boolean).join(" · ");
   const day = dayIn(timeZone, new Date(p.projectedAt));
   if (daysBetween(dayIn(timeZone, new Date()), day) <= 0) return "On pace to reach it any day now";
-  // A weekly rate reads well for body measurements; lift records move in steps, so leave it out there.
-  const rate =
-    goal.kind === "measurement" ? ` at ${formatGoalValue(subjectOf(goal), Math.abs(p.perWeek), unit)} a week` : "";
+
+  // `rate` follows the date ("Projected 14 Mar at 0.9 kg a week"); `comparison` is its own part.
+  let rate: string | null = null;
+  let comparison: string | null = null;
+  if (plan && p.trendPerWeek === null) {
+    // Nothing to read yet: the date is the plan's (held to a healthy pace if the date asks for more).
+    rate = `at ${formatRate(subject, p.perWeek, unit)} ${plan.source === "chosen" ? "as planned" : "if you keep a healthy pace"}`;
+  } else if (plan && p.trendPerWeek !== null) {
+    comparison = `${planned}, trending ${formatRate(subject, p.trendPerWeek, unit)} · ${versusPlan(plan.perWeek, p.trendPerWeek)}`;
+  } else if (goal.kind === "measurement") {
+    // A weekly rate reads well for body measurements; lift records move in steps, so leave it out there.
+    rate = `at ${formatRate(subject, p.perWeek, unit)}`;
+  }
   const late = goal.targetDate ? daysBetween(goal.targetDate, day) : null;
   const versus =
-    late === null ? "" : late > 0 ? ` · ${span(late)} after your target date` : late < 0 ? ` · ${span(-late)} ahead of your target date` : " · right on your target date";
-  return `Projected ${formatDay(day)}${rate}${versus}`;
+    late === null
+      ? null
+      : late > 0
+        ? `${span(late)} after your target date`
+        : late < 0
+          ? `${span(-late)} ahead of your target date`
+          : "right on your target date";
+  return [`Projected ${formatDay(day)}${rate ? ` ${rate}` : ""}`, comparison, versus].filter(Boolean).join(" · ");
+}
+
+/** A target date that asks for more than is healthy, said once beside the goal. */
+function paceWarning(goal: Goal) {
+  const plan = goal.plan;
+  if (!plan || plan.source !== "date" || (plan.level !== "fast" && plan.level !== "unsafe")) return null;
+  return `Your target date needs ${formatPace(plan.pace)} of body weight a week, faster than is healthy. Consider a later date.`;
 }
 
 /** "by 1 Mar 2027 · 13 weeks left", counted from today in the user's time zone. */
@@ -70,6 +113,7 @@ export function GoalProgress({
     .join(" · ");
   const remaining = remainingText(goal, unit);
   const projection = projectionText(goal, unit, timeZone);
+  const warning = paceWarning(goal);
 
   return (
     <div className="flex flex-col gap-2">
@@ -112,6 +156,7 @@ export function GoalProgress({
         )}
       </span>
       {projection && <span className="text-xs text-muted">{projection}</span>}
+      {warning && <span className="text-xs text-danger">{warning}</span>}
     </div>
   );
 }
