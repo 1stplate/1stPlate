@@ -2,8 +2,9 @@
 
 Open-source (AGPL) fitness tracker: training, nutrition, wellbeing. Read
 `docs/architecture.md` before making structural changes; its Rules section is
-binding. `docs/roadmap.md` is the backlog: it says where things stand and
-what is next. `docs/operations.md` covers the hosted Fly.io instance.
+binding. The backlog is the GitHub Project at
+https://github.com/orgs/1stplate/projects/1 (issues in this repo);
+`docs/roadmap.md` says where things stand and how the project's fields work. `docs/operations.md` covers the hosted Fly.io instance.
 
 - pnpm workspace. `apps/web` is Next.js, `packages/db` is Drizzle.
 - Next.js here is newer than most training data. Follow `apps/web/AGENTS.md`:

@@ -3,8 +3,9 @@
 Open-source tracking for training, nutrition and wellbeing in one place, on any
 device, hosted by us or by you.
 
-Status: early foundation. Accounts, the database schema and the API skeleton
-exist; the training logger is the first feature being built. See
+Live at https://app.1stplate.com, with training, routines, records, weigh-ins
+and goals working today. See the [public roadmap](https://www.1stplate.com/roadmap),
+the [backlog](https://github.com/orgs/1stplate/projects/1) and
 [docs/roadmap.md](docs/roadmap.md).
 
 ## Run it
