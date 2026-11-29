@@ -51,6 +51,10 @@ function HostedPlan({ plan }: { plan: Plan }) {
             label: "Strength score and age levels",
             value: plan.limits.strengthInsights ? "Included" : "Pro and up",
           },
+          {
+            label: "AI coach connections (MCP)",
+            value: plan.limits.mcp ? "Included" : "Pro and up",
+          },
         ]}
       />
       <p className="text-sm text-muted">

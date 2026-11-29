@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -295,3 +295,6 @@ export const goalRoutes = new Hono<AuthEnv>()
     if (deleted.length === 0) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const goalInput = { create: createBody, patch: patchBody };

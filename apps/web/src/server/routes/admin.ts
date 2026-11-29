@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -12,7 +12,7 @@ import { mediaStorage } from "../media-storage";
 import { CONTENT_TYPE, fullKey, isHeld, uploadsStatus } from "../photos";
 import { effectiveTier, plansEnforced } from "../plans";
 import { strengthProfile } from "../strength";
-import { type AuthEnv, requireAdmin, requireUser } from "./_auth";
+import { type AuthEnv, requireAdmin, requireUser, sessionOnly } from "./_auth";
 
 const { user, session, workout, legalHold, accountAudit, plan, progressPhoto, liftReview, exercise } = schema;
 
@@ -53,7 +53,7 @@ const photoRef = (id: string, reason: string) => `Photo ${id.slice(0, 8)}: ${rea
 const dateOnly = (d: Date) => d.toISOString().slice(0, 10);
 
 export const adminRoutes = new Hono<AuthEnv>()
-  .use(requireUser, requireAdmin)
+  .use(requireUser, sessionOnly, requireAdmin)
   // Every account on the instance, newest first.
   .get("/users", async (c) => {
     const rows = await db

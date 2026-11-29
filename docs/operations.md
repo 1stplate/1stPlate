@@ -292,6 +292,7 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 
 - Backup role password: `ALTER ROLE backup PASSWORD '...'` as `postgres`, then `gh secret set BACKUP_DB_PASSWORD`.
 - Fly token: `fly tokens list -a 1stplate-db`, revoke `github-backups`, create a new one, `gh secret set FLY_BACKUP_TOKEN`.
+- `BETTER_AUTH_SECRET`: also encrypts the OAuth signing keys in `jwks`. After changing it, delete the `jwks` rows so new keys are made; connected AI apps may need to connect again.
 - Encryption key: `age-keygen`, update `BACKUP_AGE_RECIPIENT`. Keep the old private key until the last dump made with it has expired (30 days).
 
 ## Known gaps
@@ -302,6 +303,9 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 - `fly postgres connect` is interactive; do not pipe SQL into it from a
   script, it hangs.
 - Sign-up is open to anyone with the URL.
+- Webhook retries run every minute, but only while the app machine is awake. It
+  stops when idle, so a retry can wait until the next visit. First attempts are
+  sent straight away.
 - The database VM has 512 MB. At 256 MB it ran out of memory and stopped
   answering (2026-11-28).
 - Admin access goes by email. With email set up, an account can't sign in

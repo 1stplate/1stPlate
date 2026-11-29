@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { db } from "../db";
 import { readLicense } from "../license";
 import { uploadsStatus } from "../photos";
 import { getPlan } from "../plans";
-import { type AuthEnv, requireUser } from "./_auth";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 
 const { plan } = schema;
 
@@ -38,7 +38,7 @@ export const planRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   .get("/", async (c) => c.json(await planResponse(c.get("user").id), 200))
   // Desktop and self-hosted copies only. The hosted instance takes its plans from the admin (later, billing).
-  .put("/license", zValidator("json", licenseBody), async (c) => {
+  .put("/license", sessionOnly, zValidator("json", licenseBody), async (c) => {
     const userId = c.get("user").id;
     if ((await getPlan(userId)).enforced) return c.json({ error: "hosted_instance" }, 409);
     const read = readLicense(c.req.valid("json").key);
@@ -58,7 +58,7 @@ export const planRoutes = new Hono<AuthEnv>()
       .onConflictDoUpdate({ target: plan.userId, set: { ...values, updatedAt: new Date() } });
     return c.json(await planResponse(userId), 200);
   })
-  .delete("/license", async (c) => {
+  .delete("/license", sessionOnly, async (c) => {
     const userId = c.get("user").id;
     await db.delete(plan).where(and(eq(plan.userId, userId), eq(plan.source, "key")));
     return c.json(await planResponse(userId), 200);

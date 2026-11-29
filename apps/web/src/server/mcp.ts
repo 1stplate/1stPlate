@@ -1,0 +1,471 @@
+import "server-only";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { METRIC_NAMES } from "@/lib/metrics";
+import { api } from "./api";
+import { asUser } from "./routes/_auth";
+import { exerciseInput } from "./routes/exercises";
+import { goalInput } from "./routes/goals";
+import { measurementInput } from "./routes/measurements";
+import { moodInput } from "./routes/mood";
+import { nutritionInput } from "./routes/nutrition";
+import { profileInput } from "./routes/profile";
+import { routineInput } from "./routes/routines";
+import { templateInput } from "./routes/templates";
+import { workoutInput } from "./routes/workouts";
+
+type User = Parameters<typeof asUser>[1];
+
+const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change one person's training data so you can coach them.
+
+- Units are SI: kilograms, metres, seconds, litres. Convert from what the person says, and check get_profile for their unit preference when talking back.
+- Days are "YYYY-MM-DD" in the person's time zone (get_profile). Times are ISO 8601 with an offset.
+- Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
+- A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks and templates, optionally scheduled on weekdays.
+- Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
+- Tell the person what you changed. Ask before deleting anything.`;
+
+const idArg = z.object({ id: z.uuid() });
+const text = (data: unknown) => ({
+  content: [{ type: "text" as const, text: data === null || data === undefined ? "Done." : JSON.stringify(data, null, 2) }],
+});
+const READ = { readOnlyHint: true, openWorldHint: false } as const;
+const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+const DELETE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
+
+/**
+ * An MCP server for one user. Every tool goes through the public API as that
+ * user, so validation, ownership checks and limits are the API's own.
+ */
+export function coachServer(user: User, origin: string) {
+  async function call(method: string, path: string, body?: unknown) {
+    const request = asUser(
+      new Request(new URL(`/api/v1${path}`, origin), {
+        method,
+        headers: body === undefined ? undefined : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+      user,
+    );
+    const response = await api.fetch(request);
+    const data: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(`${method} ${path} failed (${response.status}): ${JSON.stringify(data)}`);
+    }
+    return data;
+  }
+  const q = (params: Record<string, string | number | undefined>) => {
+    const s = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined) s.set(k, String(v));
+    const str = s.toString();
+    return str ? `?${str}` : "";
+  };
+
+  const server = new McpServer({ name: "1stplate", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  const tool = server.registerTool.bind(server);
+
+  // --- Overview and profile ---
+
+  tool(
+    "get_overview",
+    {
+      title: "Overview",
+      description: "Start here. The person's profile, goals, nutrition targets, workout in progress, routines and templates.",
+      annotations: READ,
+    },
+    async () => {
+      const [profile, goals, nutrition, current, routines, templates] = await Promise.all([
+        call("GET", "/profile"),
+        call("GET", "/goals"),
+        call("GET", "/nutrition/target"),
+        call("GET", "/workouts/current"),
+        call("GET", "/routines"),
+        call("GET", "/templates"),
+      ]);
+      return text({ profile, goals, nutritionTarget: nutrition, workoutInProgress: current, routines, templates });
+    },
+  );
+
+  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date and sex.", annotations: READ }, async () =>
+    text(await call("GET", "/profile")),
+  );
+
+  tool(
+    "update_profile",
+    { title: "Update profile", description: "Change height (m), birth date, sex, units or time zone.", inputSchema: profileInput.patch, annotations: WRITE },
+    async (args) => text(await call("PATCH", "/profile", args)),
+  );
+
+  // --- Exercises ---
+
+  tool(
+    "search_exercises",
+    {
+      title: "Search exercises",
+      description: "Find exercises in the library (built-in and the person's own) by name, muscle or equipment.",
+      inputSchema: z.object({
+        query: z.string().max(100).optional().describe("Words in the name, e.g. 'bench press'"),
+        muscle: z.string().max(60).optional().describe("Primary muscle, e.g. 'chest'"),
+        equipment: z.string().max(60).optional().describe("e.g. 'barbell', 'dumbbell', 'body only'"),
+        limit: z.int().min(1).max(100).default(25),
+      }),
+      annotations: READ,
+    },
+    async ({ query, muscle, equipment, limit }) => {
+      type Row = { name: string; primaryMuscle: string | null; equipment: string | null };
+      const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+      const has = (value: string | null, want?: string) => !want || (value ?? "").toLowerCase().includes(want.toLowerCase());
+      const all = (await call("GET", "/exercises")) as Row[];
+      const found = all.filter(
+        (e) => words.every((w) => e.name.toLowerCase().includes(w)) && has(e.primaryMuscle, muscle) && has(e.equipment, equipment),
+      );
+      return text({ total: found.length, exercises: found.slice(0, limit) });
+    },
+  );
+
+  tool(
+    "get_exercise",
+    { title: "Exercise", description: "An exercise's details and the person's history with it.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => {
+      const [exercise, history] = await Promise.all([call("GET", `/exercises/${id}`), call("GET", `/exercises/${id}/history`)]);
+      return text({ exercise, history });
+    },
+  );
+
+  tool(
+    "create_exercise",
+    { title: "Create exercise", description: "Add a custom exercise to the person's library.", inputSchema: exerciseInput.create, annotations: WRITE },
+    async (args) => text(await call("POST", "/exercises", args)),
+  );
+
+  tool(
+    "update_exercise",
+    {
+      title: "Update exercise",
+      description: "Change one of the person's custom exercises.",
+      inputSchema: z.object({ id: z.uuid(), changes: exerciseInput.patch }),
+      annotations: WRITE,
+    },
+    async ({ id, changes }) => text(await call("PATCH", `/exercises/${id}`, changes)),
+  );
+
+  tool(
+    "delete_exercise",
+    { title: "Delete exercise", description: "Delete one of the person's custom exercises.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/exercises/${id}`)),
+  );
+
+  // --- Templates ---
+
+  tool("list_templates", { title: "Templates", description: "All workout templates and folders.", annotations: READ }, async () =>
+    text(await call("GET", "/templates")),
+  );
+
+  tool(
+    "get_template",
+    { title: "Template", description: "A template with its exercises and target sets.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => text(await call("GET", `/templates/${id}`)),
+  );
+
+  tool(
+    "create_template",
+    {
+      title: "Create template",
+      description: "Create a workout template: exercises in order, each with target sets (reps, weight in kg, RPE, duration, distance).",
+      inputSchema: templateInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/templates", args)),
+  );
+
+  tool(
+    "update_template",
+    {
+      title: "Update template",
+      description: "Replace a template's name, notes, folder and full exercise list. Read it first and keep what shouldn't change.",
+      inputSchema: z.object({ id: z.uuid(), template: templateInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, template }) => text(await call("PUT", `/templates/${id}`, template)),
+  );
+
+  tool(
+    "copy_template",
+    { title: "Copy template", description: "Duplicate a template.", inputSchema: idArg, annotations: WRITE },
+    async ({ id }) => text(await call("POST", `/templates/${id}/copy`)),
+  );
+
+  tool(
+    "create_template_folder",
+    { title: "Create folder", description: "Create a folder for templates.", inputSchema: templateInput.folder, annotations: WRITE },
+    async (args) => text(await call("POST", "/templates/folders", args)),
+  );
+
+  tool(
+    "move_template",
+    {
+      title: "Move template",
+      description: "Put a template in a folder, or take it out (folderId null).",
+      inputSchema: z.object({ id: z.uuid(), folderId: z.uuid().nullable() }),
+      annotations: WRITE,
+    },
+    async ({ id, folderId }) => text(await call("PUT", `/templates/${id}/folder`, { folderId })),
+  );
+
+  tool(
+    "delete_template",
+    { title: "Delete template", description: "Delete a template. It is also removed from routines.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/templates/${id}`)),
+  );
+
+  tool(
+    "delete_template_folder",
+    { title: "Delete folder", description: "Delete a folder. Its templates are kept, outside any folder.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/templates/folders/${id}`)),
+  );
+
+  // --- Routines ---
+
+  tool("list_routines", { title: "Routines", description: "All routines with their items and schedules.", annotations: READ }, async () =>
+    text(await call("GET", "/routines")),
+  );
+
+  tool(
+    "get_routine",
+    { title: "Routine", description: "A routine's tasks, templates and schedule.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => text(await call("GET", `/routines/${id}`)),
+  );
+
+  tool(
+    "get_schedule",
+    {
+      title: "Schedule",
+      description: "Scheduled routines day by day, with what was done. At most 62 days.",
+      inputSchema: z.object({ from: routineInput.day, to: routineInput.day }),
+      annotations: READ,
+    },
+    async ({ from, to }) => text(await call("GET", `/routines/schedule${q({ from, to })}`)),
+  );
+
+  tool(
+    "create_routine",
+    {
+      title: "Create routine",
+      description: "Create a routine: tasks and workout templates in order, optionally scheduled on weekdays (0 = Monday) at a local time.",
+      inputSchema: routineInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/routines", args)),
+  );
+
+  tool(
+    "update_routine",
+    {
+      title: "Update routine",
+      description: "Replace a routine's name, notes, full item list and schedule. Read it first and keep what shouldn't change.",
+      inputSchema: z.object({ id: z.uuid(), routine: routineInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, routine }) => text(await call("PUT", `/routines/${id}`, routine)),
+  );
+
+  tool(
+    "check_routine_item",
+    {
+      title: "Tick routine item",
+      description: "Tick or untick a routine item for a day.",
+      inputSchema: z.object({ routineId: z.uuid(), day: routineInput.day, itemId: z.uuid(), checked: z.boolean() }),
+      annotations: WRITE,
+    },
+    async ({ routineId, day, itemId, checked }) => text(await call("PUT", `/routines/${routineId}/days/${day}/items/${itemId}`, { checked })),
+  );
+
+  tool(
+    "delete_routine",
+    { title: "Delete routine", description: "Delete a routine.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/routines/${id}`)),
+  );
+
+  // --- Workouts ---
+
+  tool(
+    "list_workouts",
+    {
+      title: "Workout history",
+      description: "Past workouts, newest first. Page with `before` (the startedAt of the last one you have).",
+      inputSchema: z.object({ before: z.iso.datetime({ offset: true }).optional(), limit: z.int().min(1).max(100).default(20) }),
+      annotations: READ,
+    },
+    async ({ before, limit }) => text(await call("GET", `/workouts${q({ before, limit })}`)),
+  );
+
+  tool(
+    "get_workout",
+    { title: "Workout", description: "A workout with every exercise and set.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => text(await call("GET", `/workouts/${id}`)),
+  );
+
+  tool(
+    "start_workout",
+    {
+      title: "Start workout",
+      description: "Start a workout now, empty or from a template. Only one can be in progress.",
+      inputSchema: workoutInput.start,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/workouts", args)),
+  );
+
+  tool(
+    "update_workout",
+    {
+      title: "Update workout",
+      description: "Replace a workout's name, notes and full exercise list. Sets with completedAt are done. Read it first.",
+      inputSchema: z.object({ id: z.uuid(), workout: workoutInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, workout }) => text(await call("PUT", `/workouts/${id}`, workout)),
+  );
+
+  tool(
+    "finish_workout",
+    { title: "Finish workout", description: "Finish a workout in progress.", inputSchema: idArg.extend({ endedAt: z.iso.datetime({ offset: true }).optional() }), annotations: WRITE },
+    async ({ id, endedAt }) => text(await call("POST", `/workouts/${id}/finish`, { endedAt })),
+  );
+
+  tool(
+    "log_workout",
+    {
+      title: "Log past workout",
+      description: "Record a workout that already happened, in one step. Every set needs completedAt.",
+      inputSchema: z.object({
+        workout: workoutInput.content.extend({ startedAt: z.iso.datetime({ offset: true }) }),
+        endedAt: z.iso.datetime({ offset: true }),
+      }),
+      annotations: WRITE,
+    },
+    async ({ workout, endedAt }) => {
+      const started = (await call("POST", "/workouts", { name: workout.name, startedAt: workout.startedAt })) as { id: string };
+      try {
+        await call("PUT", `/workouts/${started.id}`, workout);
+        return text(await call("POST", `/workouts/${started.id}/finish`, { endedAt }));
+      } catch (error) {
+        // Don't leave a half-made workout in progress.
+        await call("DELETE", `/workouts/${started.id}`).catch(() => {});
+        throw error;
+      }
+    },
+  );
+
+  tool(
+    "delete_workout",
+    { title: "Delete workout", description: "Delete a workout, or discard the one in progress.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/workouts/${id}`)),
+  );
+
+  tool("get_strength", { title: "Strength", description: "Personal records and strength levels by lift.", annotations: READ }, async () =>
+    text(await call("GET", "/strength")),
+  );
+
+  // --- Body, goals, nutrition, mood ---
+
+  tool(
+    "get_measurements",
+    {
+      title: "Measurements",
+      description: "Logged values of one metric (body mass in kg, body fat as a fraction, sizes in m, water in L, …), newest first.",
+      inputSchema: z.object({
+        metric: z.enum(METRIC_NAMES),
+        from: z.iso.datetime({ offset: true }).optional(),
+        to: z.iso.datetime({ offset: true }).optional(),
+        limit: z.int().min(1).max(500).default(30),
+      }),
+      annotations: READ,
+    },
+    async (args) => text(await call("GET", `/measurements${q(args)}`)),
+  );
+
+  tool(
+    "log_measurement",
+    { title: "Log measurement", description: "Record a measurement in SI units.", inputSchema: measurementInput.create, annotations: WRITE },
+    async (args) => text(await call("POST", "/measurements", args)),
+  );
+
+  tool(
+    "delete_measurement",
+    { title: "Delete measurement", description: "Delete a measurement.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/measurements/${id}`)),
+  );
+
+  tool("get_goals", { title: "Goals", description: "Goals with progress and projected dates.", annotations: READ }, async () =>
+    text(await call("GET", "/goals")),
+  );
+
+  tool(
+    "create_goal",
+    {
+      title: "Create goal",
+      description: "A body goal (metric target, optional pace per week) or a lift goal (exercise record target).",
+      inputSchema: z.object({ goal: goalInput.create }),
+      annotations: WRITE,
+    },
+    async ({ goal }) => text(await call("POST", "/goals", goal)),
+  );
+
+  tool(
+    "update_goal",
+    { title: "Update goal", description: "Change a goal's target, date or pace.", inputSchema: z.object({ id: z.uuid(), changes: goalInput.patch }), annotations: WRITE },
+    async ({ id, changes }) => text(await call("PATCH", `/goals/${id}`, changes)),
+  );
+
+  tool(
+    "delete_goal",
+    { title: "Delete goal", description: "Delete a goal.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/goals/${id}`)),
+  );
+
+  tool("get_nutrition_target", { title: "Nutrition targets", description: "Daily calorie, macro and water targets.", annotations: READ }, async () =>
+    text(await call("GET", "/nutrition/target")),
+  );
+
+  tool(
+    "set_nutrition_target",
+    {
+      title: "Set nutrition targets",
+      description: "Set daily targets either as grams (macros in kg) or as calories split by shares that add up to 1. Water in litres.",
+      inputSchema: z.object({ target: nutritionInput.target }),
+      annotations: WRITE,
+    },
+    async ({ target }) => text(await call("PUT", "/nutrition/target", target)),
+  );
+
+  tool(
+    "get_mood",
+    {
+      title: "Mood",
+      description: "Daily mood check-ins (1–5 with a note) between two days.",
+      inputSchema: z.object({ from: moodInput.day, to: moodInput.day }),
+      annotations: READ,
+    },
+    async ({ from, to }) => text(await call("GET", `/mood${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_mood",
+    {
+      title: "Log mood",
+      description: "Record the mood check-in for a day (1 = awful, 5 = great).",
+      inputSchema: moodInput.checkIn.extend({ day: moodInput.day }),
+      annotations: WRITE,
+    },
+    async ({ day, ...body }) => text(await call("PUT", `/mood/${day}`, body)),
+  );
+
+  tool(
+    "delete_mood",
+    { title: "Delete mood", description: "Delete a day's mood check-in.", inputSchema: z.object({ day: moodInput.day }), annotations: DELETE },
+    async ({ day }) => text(await call("DELETE", `/mood/${day}`)),
+  );
+
+  return server;
+}

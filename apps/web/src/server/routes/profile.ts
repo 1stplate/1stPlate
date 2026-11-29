@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -58,3 +58,6 @@ export const profileRoutes = new Hono<AuthEnv>()
       .returning(columns);
     return c.json(row, 200);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const profileInput = { patch: patchBody };

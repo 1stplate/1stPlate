@@ -9,6 +9,24 @@ Source of truth: `packages/db/src/schema`. This file explains the shape.
 and slow-changing body facts (height, date of birth, sex). Body weight and
 body fat are measurements, not profile fields, so they keep a history.
 
+## API tokens and AI coaches
+
+`api_token` holds personal access tokens: a SHA-256 hash, the last four
+characters, a name, an optional expiry and when it was last used. A token
+works on `/api/v1` (except account, admin and token management) and on the
+MCP server at `/api/mcp`. Revoking deletes the row.
+
+AI apps can also connect through OAuth: `jwks` and the `oauth_*` tables
+belong to Better Auth's JWT and MCP plugins. Disconnecting an app deletes
+its `oauth_consent` row and tokens. All of it cascades with the user.
+
+`webhook` holds a user's webhook addresses, the events each wants (`*` for
+all), its signing secret and how many deliveries in a row failed (at 20 it
+is switched off). `webhook_delivery` is one event for one webhook, retried
+with backoff and kept 30 days. Events come from successful API writes
+(`apps/web/src/server/routes/_events.ts`), so the app, scripts and AI coaches
+all trigger them.
+
 ## Account deletion
 
 Deleting an account is a soft delete with a 30-day grace period, then a
@@ -72,7 +90,7 @@ cost money to store or run on the hosted instance, and only where
 everything. Features ask `getPlan(userId)` in `apps/web/src/server/plans.ts`,
 never the table, so billing can later write the row without touching them.
 The basics (logging, history, trends, goals, the API, export) are never
-limited.
+limited. AI coach connections (MCP) are Pro and up on the hosted instance.
 
 A licence key (`apps/web/src/server/license.ts`) is a plan signed with
 Ed25519: `1sp1.<payload>.<signature>`, the payload being base64url JSON with

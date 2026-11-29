@@ -32,6 +32,11 @@ pnpm dev                    # http://localhost:3000, migrations apply on start
 After changing anything in `packages/db/src/schema`, run `pnpm db:generate`
 and commit the new file in `packages/db/migrations`.
 
+**API, webhooks and AI coaches:** see https://www.1stplate.com/developers.
+Make a token under Profile → Connections. Claude's connectors sign in through
+OAuth, which needs the instance on https or localhost. Webhooks only call
+public addresses unless you set `WEBHOOKS_ALLOW_PRIVATE=1`.
+
 **Deploy to Fly.io:** see the comments at the top of [fly.toml](fly.toml).
 
 ## Community

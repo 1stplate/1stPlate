@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Zip, ZipPassThrough } from "fflate";
 import { Hono } from "hono";
