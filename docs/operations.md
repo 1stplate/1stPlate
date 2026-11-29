@@ -292,6 +292,7 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 
 - Backup role password: `ALTER ROLE backup PASSWORD '...'` as `postgres`, then `gh secret set BACKUP_DB_PASSWORD`.
 - Fly token: `fly tokens list -a 1stplate-db`, revoke `github-backups`, create a new one, `gh secret set FLY_BACKUP_TOKEN`.
+- `BETTER_AUTH_SECRET`: also encrypts the OAuth signing keys in `jwks`. After changing it, delete the `jwks` rows so new keys are made; connected AI apps may need to connect again.
 - Encryption key: `age-keygen`, update `BACKUP_AGE_RECIPIENT`. Keep the old private key until the last dump made with it has expired (30 days).
 
 ## Known gaps

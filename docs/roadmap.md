@@ -56,6 +56,12 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Nutrition tracks water against a daily target and holds calorie and macro
   targets, set in grams or as calories and percentages. Recovery has a daily
   mood check-in (1 to 5, with a note). Both show on the dashboard.
+- AI coaches: Claude or another MCP app can read and update workouts,
+  templates, routines, goals, measurements, targets and mood through
+  `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
+  connect by signing in (OAuth) or with a personal access token from Profile →
+  AI coach; tokens also work on the API. Pro and up on the hosted instance,
+  free everywhere else.
 - The exercise library also holds 111 whole-session activities (outdoor,
   water and winter sports, team sports, classes), covering every Apple
   Fitness workout type, and the list filters by type

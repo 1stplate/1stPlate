@@ -295,3 +295,6 @@ export const goalRoutes = new Hono<AuthEnv>()
     if (deleted.length === 0) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const goalInput = { create: createBody, patch: patchBody };

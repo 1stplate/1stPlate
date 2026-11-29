@@ -1,10 +1,15 @@
 import { schema } from "@1stplate/db";
+import { cimd } from "@better-auth/cimd";
+import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { adminOrigin } from "@/lib/admin-origin";
 import { accountState, accountStateByEmail, accountStateById } from "./account-deletion";
 import { db } from "./db";
+import { MCP_SCOPES, mcpResource } from "./mcp-config";
 import {
   emailEnabled,
   sendExistingAccountEmail,
@@ -51,7 +56,36 @@ const closedAccountBlocked = new Set([
 
 const isGone = async (userId: string) => (await accountStateById(userId)) === "gone";
 
+const resource = mcpResource();
+
+/**
+ * OAuth sign-in for MCP clients (Claude and others), so people can connect
+ * without copying a token. Needs an https address (or localhost); elsewhere
+ * MCP clients use personal access tokens only.
+ */
+const oauthPlugins = resource
+  ? [
+      jwt({ disableSettingJwtHeader: true }),
+      mcp({
+        resource,
+        loginPage: "/sign-in",
+        consentPage: "/connect",
+        scopes: ["openid", "profile", "offline_access", ...MCP_SCOPES],
+        // Claude and most MCP clients still register themselves (DCR). They only get the MCP scopes.
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        clientRegistrationDefaultScopes: ["openid", "profile", "offline_access", ...MCP_SCOPES],
+        refreshTokenReuseInterval: 0,
+      }),
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
+    ]
+  : [];
+
 export const auth = betterAuth({
+  // The JWT plugin's session-token route would hand out tokens signed with the OAuth key.
+  disabledPaths: resource ? ["/token"] : [],
+  plugins: oauthPlugins,
   database: drizzleAdapter(db, { provider: "pg", schema }),
   emailAndPassword: {
     enabled: true,

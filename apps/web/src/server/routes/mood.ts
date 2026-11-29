@@ -105,3 +105,6 @@ export const moodRoutes = new Hono<AuthEnv>()
       .where(and(owned(c.get("user").id, c.req.valid("param").day), isNull(measurement.deletedAt)));
     return c.body(null, 204);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const moodInput = { day, checkIn: checkInBody };

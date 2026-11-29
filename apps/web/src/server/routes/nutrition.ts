@@ -71,3 +71,6 @@ export const nutritionRoutes = new Hono<AuthEnv>()
       .returning(columns);
     return c.json(row, 200);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const nutritionInput = { target: targetBody };

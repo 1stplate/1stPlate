@@ -603,3 +603,6 @@ export const workoutRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   });
+
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
+export const workoutInput = { start: startBody, content: contentBody, finish: finishBody };

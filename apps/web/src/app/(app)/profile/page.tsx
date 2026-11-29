@@ -92,6 +92,11 @@ export default function ProfilePage() {
       <PlanSection />
 
       <section className="flex flex-col gap-3">
+        <h2 className="label">Connections</h2>
+        <LinkCard href="/profile/ai-coach" icon="spark" title="AI coach" note="Let Claude or another AI app see and update your training" />
+      </section>
+
+      <section className="flex flex-col gap-3">
         <h2 className="label">Community</h2>
         <LinkCard href={DISCORD_URL} external icon="chat" title="Join the Discord" note="Get help, suggest features and talk training" />
         <LinkCard href={ROADMAP_URL} external icon="map" title="Roadmap" note="What's coming to 1stPlate" />

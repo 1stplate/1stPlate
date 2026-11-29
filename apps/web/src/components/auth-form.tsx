@@ -67,7 +67,8 @@ export function AuthForm({
     formElement.reset();
     setPending(false);
     if (onSignedIn) onSignedIn();
-    else router.push("/dashboard");
+    // Signing in for an AI app (OAuth): the auth client is already taking the browser on to /connect.
+    else if (!new URLSearchParams(window.location.search).has("sig")) router.push("/dashboard");
   }
 
   if (checkEmail) return <CheckEmail email={checkEmail} />;

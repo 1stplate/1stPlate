@@ -1,0 +1,47 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { schema } from "@1stplate/db";
+import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { db } from "./db";
+
+const { apiToken, user } = schema;
+
+/** Every personal access token starts with this, so secret scanners and our middleware can spot one. */
+export const TOKEN_PREFIX = "1sp_";
+
+const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** A new token: the secret to show once, and what to store. */
+export function newToken() {
+  const token = TOKEN_PREFIX + randomBytes(32).toString("base64url");
+  return { token, tokenHash: hash(token), hint: token.slice(-4) };
+}
+
+/** Writing `lastUsedAt` on every request would be a write per call; once a minute is plenty. */
+const TOUCH_MS = 60_000;
+
+/** The account a personal access token belongs to, or null when it is unknown or expired. */
+export async function userForToken(token: string) {
+  if (!token.startsWith(TOKEN_PREFIX) || token.length > 200) return null;
+  const now = new Date();
+  const [row] = await db
+    .select({ tokenId: apiToken.id, lastUsedAt: apiToken.lastUsedAt, user })
+    .from(apiToken)
+    .innerJoin(user, eq(user.id, apiToken.userId))
+    .where(and(eq(apiToken.tokenHash, hash(token)), or(isNull(apiToken.expiresAt), gt(apiToken.expiresAt, now))));
+  if (!row) return null;
+  if (!row.lastUsedAt || now.getTime() - row.lastUsedAt.getTime() > TOUCH_MS) {
+    await db
+      .update(apiToken)
+      .set({ lastUsedAt: now })
+      .where(and(eq(apiToken.id, row.tokenId), or(isNull(apiToken.lastUsedAt), lt(apiToken.lastUsedAt, new Date(now.getTime() - TOUCH_MS)))));
+  }
+  return row.user;
+}
+
+/** The bearer token on a request, if any. */
+export function bearerOf(headers: Headers) {
+  const value = headers.get("authorization");
+  const match = value?.match(/^Bearer\s+(\S+)$/i);
+  return match?.[1];
+}

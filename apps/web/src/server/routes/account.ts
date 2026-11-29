@@ -8,7 +8,7 @@ import { isAdmin } from "../admin";
 import { auth } from "../auth";
 import { db } from "../db";
 import { sendAccountDeletionEmail } from "../email";
-import { type AuthEnv, requireSession, requireUser } from "./_auth";
+import { type AuthEnv, requireSession, requireUser, sessionOnly } from "./_auth";
 
 const { user, account, profile } = schema;
 
@@ -36,7 +36,7 @@ const signInUrl = () => new URL("/sign-in", process.env.BETTER_AUTH_URL).toStrin
  * closed account can use. See server/account-deletion.ts for the lifecycle.
  */
 export const accountRoutes = new Hono<AuthEnv>()
-  .get("/", requireSession, async (c) => {
+  .get("/", requireSession, sessionOnly, async (c) => {
     const { id, deletionRequestedAt } = c.get("user");
     return c.json(
       {
@@ -49,7 +49,7 @@ export const accountRoutes = new Hono<AuthEnv>()
     );
   })
   // Close the account now; it is purged after the grace period unless restored.
-  .post("/delete", requireUser, zValidator("json", deleteBody), async (c) => {
+  .post("/delete", requireUser, sessionOnly, zValidator("json", deleteBody), async (c) => {
     const me = c.get("user");
     const body = c.req.valid("json");
     // Deleting the admin account would hand the instance to someone else (see server/admin.ts).
@@ -95,7 +95,7 @@ export const accountRoutes = new Hono<AuthEnv>()
     return c.json({ purgeAfter: purgeAfter.toISOString() }, 200);
   })
   // Cancel the deletion. Doing it twice is harmless.
-  .post("/restore", requireSession, async (c) => {
+  .post("/restore", requireSession, sessionOnly, async (c) => {
     const me = c.get("user");
     if (accountState(me) === "closed") {
       await db.transaction(async (tx) => {

@@ -59,6 +59,29 @@ try {
   assert.deepEqual((await routine.json()).items.map((i) => i.kind), ["task", "template"]);
   step("routine with a task and a template");
 
+  // An AI coach connected with a personal access token, over MCP.
+  const { token } = await (await call("/api/v1/connections/tokens", { name: "Smoke", expiresInDays: 1 })).json();
+  const mcp = async (method, params) => {
+    const response = await fetch(`${origin}/api/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    return JSON.parse(text.match(/^data: (.*)$/m)?.[1] ?? text).result;
+  };
+  const { tools } = await mcp("tools/list");
+  assert.ok(tools.some((t) => t.name === "create_template"));
+  const listed = await mcp("tools/call", { name: "list_templates", arguments: {} });
+  assert.equal(JSON.parse(listed.content[0].text).templates.length, 10);
+  step(`MCP: ${tools.length} tools, reads data with a token`);
+
   assert.equal((await call("/sign-in")).status, 200);
   step("page render");
 

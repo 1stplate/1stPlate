@@ -7,6 +7,7 @@ import { requireUser } from "./routes/_auth";
 import { limitBody, sameOriginWrites } from "./routes/_guard";
 import { accountRoutes } from "./routes/account";
 import { adminRoutes } from "./routes/admin";
+import { connectionRoutes } from "./routes/connections";
 import { cronRoutes } from "./routes/cron";
 import { exerciseRoutes } from "./routes/exercises";
 import { goalRoutes } from "./routes/goals";
@@ -67,6 +68,7 @@ export const api = new Hono()
   .route("/photos", photoRoutes)
   .route("/strength", strengthRoutes)
   .route("/plan", planRoutes)
+  .route("/connections", connectionRoutes)
   .route("/admin", adminRoutes)
   .route("/cron", cronRoutes);
 

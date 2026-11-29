@@ -32,6 +32,10 @@ pnpm dev                    # http://localhost:3000, migrations apply on start
 After changing anything in `packages/db/src/schema`, run `pnpm db:generate`
 and commit the new file in `packages/db/migrations`.
 
+**AI coaches (MCP):** connect Claude or another MCP app at `/api/mcp`.
+Make a token under Profile → AI coach. Sign-in through OAuth (for Claude's
+connectors) needs the instance on https, or on localhost.
+
 **Deploy to Fly.io:** see the comments at the top of [fly.toml](fly.toml).
 
 ## Community
