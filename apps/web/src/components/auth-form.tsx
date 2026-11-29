@@ -38,6 +38,11 @@ export function AuthForm({
     setPending(true);
     const email = String(form.get("email"));
     const password = String(form.get("password"));
+    if (signUp && password !== String(form.get("confirm"))) {
+      setError("Passwords don't match.");
+      setPending(false);
+      return;
+    }
     const { data, error } = signUp
       ? await authClient.signUp.email({ name: String(form.get("name")), email, password })
       : await authClient.signIn.email({ email, password });
@@ -76,7 +81,7 @@ export function AuthForm({
   return (
     <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">
-        {signUp ? "Create your account" : "Sign in"}
+        {signUp ? "Create your account" : onSignedIn ? "Sign in" : "Welcome back"}
       </h1>
       {signUp && (
         <Field label="Name">
@@ -95,6 +100,11 @@ export function AuthForm({
           required
         />
       </Field>
+      {signUp && (
+        <Field label="Confirm password">
+          <Input name="confirm" type="password" autoComplete="new-password" minLength={8} required />
+        </Field>
+      )}
       {!signUp && !onSignedIn && (
         <Link className="-mt-2 self-end text-sm text-muted underline" href="/forgot-password">
           Forgot password?
@@ -114,12 +124,19 @@ export function AuthForm({
         </p>
       )}
       {!onSignedIn && (
-        <p className="text-sm text-muted">
-          {signUp ? "Already have an account? " : "New here? "}
-          <Link className="font-medium underline" href={signUp ? "/sign-in" : "/sign-up"}>
-            {signUp ? "Sign in" : "Create an account"}
+        <>
+          <p className="flex items-center gap-3 text-sm text-muted">
+            <span className="h-px flex-1 bg-line" />
+            {signUp ? "Have an account?" : "New here?"}
+            <span className="h-px flex-1 bg-line" />
+          </p>
+          <Link
+            href={signUp ? "/sign-in" : "/sign-up"}
+            className="rounded-lg border border-line px-4 py-2 text-center text-sm font-medium transition-colors hover:bg-raised"
+          >
+            {signUp ? "Sign in" : "Create account"}
           </Link>
-        </p>
+        </>
       )}
     </form>
   );
