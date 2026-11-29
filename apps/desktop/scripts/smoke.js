@@ -41,14 +41,23 @@ try {
   assert.ok(exercises.length > 800, `expected the seeded exercise library, got ${exercises.length}`);
   step(`${exercises.length} seeded exercises`);
 
-  // Routine creation runs in a transaction; fire several at once.
+  // Template creation runs in a transaction; fire several at once.
   const created = await Promise.all(
     Array.from({ length: 10 }, (_, i) =>
-      call("/api/v1/routines", { name: `Routine ${i}`, exercises: [{ exerciseId: exercises[0].id, sets: [{}] }] }),
+      call("/api/v1/templates", { name: `Template ${i}`, exercises: [{ exerciseId: exercises[0].id, sets: [{}] }] }),
     ),
   );
   assert.deepEqual(created.map((r) => r.status), Array(10).fill(201));
   step("10 concurrent transactional writes");
+
+  const template = await created[0].json();
+  const routine = await call("/api/v1/routines", {
+    name: "Morning",
+    items: [{ kind: "task", name: "Stretch" }, { kind: "template", templateId: template.id }],
+  });
+  assert.equal(routine.status, 201);
+  assert.deepEqual((await routine.json()).items.map((i) => i.kind), ["task", "template"]);
+  step("routine with a task and a template");
 
   assert.equal((await call("/sign-in")).status, 200);
   step("page render");
@@ -57,7 +66,8 @@ try {
   host = await start();
   step(`restart in ${host.readyMs} ms`);
   assert.equal((await (await call("/api/v1/me")).json()).email, "smoke@example.com");
-  assert.equal((await (await call("/api/v1/routines")).json()).length, 10);
+  assert.equal((await (await call("/api/v1/templates")).json()).templates.length, 10);
+  assert.equal((await (await call("/api/v1/routines")).json()).length, 1);
   step("session and data survived the restart");
 } finally {
   await host.stop();

@@ -16,10 +16,19 @@ const { measurement } = schema;
  */
 const PREFIX = "day:";
 
+/** A real calendar day: "2026-02-30" matches the pattern but isn't one. */
+const day = z
+  .string()
+  .regex(DAY_KEY)
+  .refine((d) => {
+    const parsed = new Date(`${d}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
+  }, "invalid date");
+
 const rangeQuery = z
-  .object({ from: z.string().regex(DAY_KEY), to: z.string().regex(DAY_KEY) })
+  .object({ from: day, to: day })
   .refine((q) => q.from <= q.to && q.to <= addDays(q.from, 366), { message: "bad range" });
-const dayParam = z.object({ day: z.string().regex(DAY_KEY) });
+const dayParam = z.object({ day });
 const checkInBody = z.object({
   score: z.number().int().min(1).max(5),
   note: z.string().trim().max(500).nullable().optional(),
