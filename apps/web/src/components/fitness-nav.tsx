@@ -34,3 +34,14 @@ export function FitnessNav() {
     </nav>
   );
 }
+
+/** Link to what's planned for Fitness, left off that page itself. */
+export function FitnessSoonLink() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/fitness/soon")) return null;
+  return (
+    <Link href="/fitness/soon" className="text-sm font-medium text-accent">
+      Coming to Fitness →
+    </Link>
+  );
+}

@@ -87,6 +87,10 @@ export default function ProfilePage() {
             <Icon name="chevron" size={16} className="text-muted" />
           </Link>
 
+          <Link href="/profile/soon" className="text-sm font-medium text-accent">
+            Coming to Profile →
+          </Link>
+
           <PreferencesSection profile={profile.data} />
 
           <FinishPicker

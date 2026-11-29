@@ -152,6 +152,10 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
           </div>
         </section>
       </div>
+
+      <Link href="/dashboard/soon" className="text-sm font-medium text-accent">
+        Coming to 1stPlate →
+      </Link>
     </>
   );
 }
