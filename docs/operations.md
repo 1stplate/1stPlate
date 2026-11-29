@@ -11,7 +11,7 @@
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
 | Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY` |
-| Email | Resend, sending as `no-reply-1stplate@palouse.io` (see below) |
+| Email | Resend, sending as `no-reply-1stplate@palouse.ai` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
 The app machine stops when idle and starts on the next request, so the first
@@ -61,15 +61,15 @@ to the first account created.
 ## Email
 
 Sign-up confirmation, password reset and the "password changed" notice go
-out through [Resend](https://resend.com) from `no-reply-1stplate@palouse.io`.
-The `palouse.io` domain has to stay verified in Resend (SPF and DKIM records
+out through [Resend](https://resend.com) from `no-reply-1stplate@palouse.ai`.
+The `palouse.ai` domain has to stay verified in Resend (SPF and DKIM records
 at the DNS provider), or sends fail.
 
 One-time setup:
 
 ```sh
-# Resend dashboard: API Keys -> create a key with "Sending access" for palouse.io
-fly secrets set -a 1stplate RESEND_API_KEY=re_... EMAIL_FROM="1stPlate <no-reply-1stplate@palouse.io>"
+# Resend dashboard: API Keys -> create a key with "Sending access" for palouse.ai
+fly secrets set -a 1stplate RESEND_API_KEY=re_... EMAIL_FROM="1stPlate <no-reply-1stplate@palouse.ai>"
 ```
 
 Setting the secrets restarts the app. From then on new accounts must confirm
