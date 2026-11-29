@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { MOBILE_ACTION_SLOT, tabAction } from "@/components/primary-action";
 import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
+import { useDueCount } from "@/lib/routines";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
 import { useCurrentWorkout, useNow } from "@/lib/workouts";
@@ -38,6 +39,9 @@ function Shell({ children }: { children: ReactNode }) {
   // Not the ticking clock: the shell shouldn't re-render every second.
   const inProgress = Boolean(useCurrentWorkout().data);
   const theme = useProfile().data?.theme;
+  // Routines due now or past due, shown on the Dashboard tab.
+  const due = useDueCount();
+  const badge = (area: Area) => (area.href === "/dashboard" && due > 0 ? due : 0);
   useApplyPendingTimezone();
   useEffect(() => {
     if (theme) applyTheme(theme);
@@ -64,6 +68,7 @@ function Shell({ children }: { children: ReactNode }) {
                 <Icon name={area.icon} size={18} className={active ? "text-accent" : undefined} />
                 <span className="flex-1">{area.label}</span>
                 {area.soon && <span className="label text-[0.625rem]!">Soon</span>}
+                {badge(area) > 0 && <DueBadge count={badge(area)} />}
               </Link>
             );
           })}
@@ -97,7 +102,10 @@ function Shell({ children }: { children: ReactNode }) {
                   active ? "text-accent" : "text-muted"
                 }`}
               >
-                <Icon name={area.icon} size={22} />
+                <span className="relative">
+                  <Icon name={area.icon} size={22} />
+                  {badge(area) > 0 && <DueBadge count={badge(area)} className="absolute -top-1.5 -right-2.5" />}
+                </span>
                 {area.label}
               </Link>
             );
@@ -145,5 +153,17 @@ function ResumeTab() {
       <span className="font-mono text-sm leading-none tabular-nums">{clock.elapsed}</span>
       Resume
     </Link>
+  );
+}
+
+/** How many routines are due, on a tab. */
+function DueBadge({ count, className = "" }: { count: number; className?: string }) {
+  return (
+    <span
+      aria-label={`${count} ${count === 1 ? "routine" : "routines"} due`}
+      className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 font-mono text-[0.625rem] leading-none font-semibold text-white ${className}`}
+    >
+      {count}
+    </span>
   );
 }

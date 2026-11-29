@@ -12,8 +12,10 @@ const {
   goal,
   exercise,
   routine,
+  routineCheck,
   routineExercise,
   routineSet,
+  routineTask,
   workout,
   workoutExercise,
   workoutSet,
@@ -118,6 +120,18 @@ export async function exportAccount(userId: string) {
         .where(inArray(routineExercise.routineId, routineIds))
         .orderBy(asc(routineExercise.position))
     : [];
+  const routineTasks = routineIds.length
+    ? await db
+        .select()
+        .from(routineTask)
+        .where(inArray(routineTask.routineId, routineIds))
+        .orderBy(asc(routineTask.position))
+    : [];
+  const routineChecks = await db
+    .select()
+    .from(routineCheck)
+    .where(eq(routineCheck.userId, userId))
+    .orderBy(asc(routineCheck.day));
   const routineSets = routineExercises.length
     ? await db
         .select()
@@ -153,6 +167,8 @@ export async function exportAccount(userId: string) {
 
   const setsOfRoutineExercise = groupBy(routineSets, (s) => s.routineExerciseId);
   const exercisesOfRoutine = groupBy(routineExercises, (e) => e.routineId);
+  const tasksOfRoutine = groupBy(routineTasks, (t) => t.routineId);
+  const checksOfRoutine = groupBy(routineChecks, (k) => k.routineId);
   const setsOfWorkoutExercise = groupBy(workoutSets, (s) => s.workoutExerciseId);
   const exercisesOfWorkout = groupBy(workoutExercises, (e) => e.workoutId);
 
@@ -177,6 +193,8 @@ export async function exportAccount(userId: string) {
         exerciseName: names.get(e.exerciseId) ?? null,
         sets: setsOfRoutineExercise(e.id),
       })),
+      tasks: tasksOfRoutine(r.id),
+      checks: checksOfRoutine(r.id),
     })),
     workouts: workouts.map((w) => ({
       ...w,

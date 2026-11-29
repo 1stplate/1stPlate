@@ -6,12 +6,15 @@ import { BodyTile } from "@/components/body-tile";
 import { GoalsCard } from "@/components/goals-card";
 import { Icon, type IconName } from "@/components/icons";
 import { PrimaryAction } from "@/components/primary-action";
+import { RoutineStatus } from "@/components/routine-status";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { formatLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
+import { type Occurrence, useSchedule } from "@/lib/routines";
+import { addDays, dayKey, formatClock, occurrenceStatus } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
-import { useCurrentWorkout } from "@/lib/workouts";
+import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
 type Summary = {
   id: string;
@@ -58,18 +61,6 @@ function TodayLabel({ timeZone }: { timeZone: string }) {
   return new Intl.DateTimeFormat(undefined, { timeZone, weekday: "long", day: "numeric", month: "long" }).format(
     new Date(),
   );
-}
-
-/** "2026-11-27" for the calendar day `date` falls on in `timeZone`. */
-function dayKey(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
-}
-
-/** The day key `n` days after `key` (negative for before). */
-function addDays(key: string, n: number) {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 }
 
 function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone: string; unit: UnitSystem }) {
@@ -123,7 +114,12 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
       </section>
 
       <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
-        <h2 className="text-base font-semibold">Timeline</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold">Timeline</h2>
+          <Link href="/dashboard/routines" className="text-sm font-medium text-accent">
+            Routines →
+          </Link>
+        </div>
         <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
         {workouts.length > TIMELINE_LENGTH && (
           <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
@@ -174,12 +170,24 @@ function SoonTile({ icon, label, href, note }: { icon: IconName; label: string; 
   );
 }
 
+type Entry = { at: string; day: string } & ({ kind: "workout"; workout: Summary } | { kind: "routine"; routine: Occurrence });
+
+/** Days of scheduled routines the timeline looks back over. */
+const ROUTINE_DAYS = 6;
+
 function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone: string; today: string }) {
-  if (workouts.length === 0) {
+  const schedule = useSchedule(ROUTINE_DAYS);
+  const now = useNow(60_000);
+  const entries: Entry[] = [
+    ...workouts.map((w): Entry => ({ kind: "workout", at: w.startedAt, day: dayKey(new Date(w.startedAt), timeZone), workout: w })),
+    ...(schedule.data ?? []).map((o): Entry => ({ kind: "routine", at: o.dueAt, day: o.day, routine: o })),
+  ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+
+  if (entries.length === 0) {
     return (
       <p className="border-t border-line py-4 mt-3 text-sm text-muted">
-        Nothing logged yet. Finished workouts show up here, and meals, sleep and weigh-ins will join them as those
-        areas arrive.
+        Nothing here yet. Finished workouts and scheduled routines show up here, and meals, sleep and weigh-ins will
+        join them as those areas arrive.
       </p>
     );
   }
@@ -187,17 +195,16 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
   const dayLabel = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
   const yesterday = addDays(today, -1);
 
-  const days: { key: string; label: string; items: Summary[] }[] = [];
-  for (const w of workouts) {
-    const started = new Date(w.startedAt);
-    const key = dayKey(started, timeZone);
+  const days: { key: string; label: string; items: Entry[] }[] = [];
+  for (const e of entries) {
+    const key = e.day;
     let day = days.at(-1);
     if (day?.key !== key) {
-      const label = key === today ? "Today" : key === yesterday ? "Yesterday" : dayLabel.format(started);
+      const label = key === today ? "Today" : key === yesterday ? "Yesterday" : dayLabel.format(new Date(e.at));
       day = { key, label, items: [] };
       days.push(day);
     }
-    day.items.push(w);
+    day.items.push(e);
   }
 
   return (
@@ -206,7 +213,33 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
         <div key={day.key}>
           <h3 className="label pt-4.5 pb-2">{day.label}</h3>
           <ul>
-            {day.items.map((w) => (
+            {day.items.map((e) => {
+              if (e.kind === "routine") {
+                const o = e.routine;
+                return (
+                  <li key={`${o.routineId}-${o.day}`}>
+                    <Link
+                      href={`/dashboard/routines/${o.routineId}/${o.day}`}
+                      className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5 md:grid-cols-[3rem_2.25rem_minmax(0,1fr)_auto] md:gap-3.5"
+                    >
+                      <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{formatClock(o.time)}</span>
+                      <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
+                        <Icon name="list" size={17} />
+                      </span>
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="truncate text-sm font-semibold">{o.name}</span>
+                        <span className="truncate text-[0.8125rem] text-muted">
+                          <span className="md:hidden">{formatClock(o.time)} · </span>
+                          {o.checked} of {o.total} done
+                        </span>
+                      </span>
+                      <RoutineStatus status={occurrenceStatus(o, now, today)} />
+                    </Link>
+                  </li>
+                );
+              }
+              const w = e.workout;
+              return (
               <li key={w.id}>
                 <Link
                   href={`/fitness/history/${w.id}`}
@@ -237,7 +270,8 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
                   </span>
                 </Link>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       ))}

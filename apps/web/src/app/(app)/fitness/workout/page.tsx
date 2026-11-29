@@ -8,6 +8,7 @@ import { Button, ErrorText } from "@/components/ui";
 import { WorkoutList } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
+import { useRoutines } from "@/lib/routines";
 import { useCurrentWorkout, useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
 
 export default function WorkoutPage() {
@@ -33,10 +34,8 @@ export default function WorkoutPage() {
 
 function StartScreen({ timeZone }: { timeZone: string }) {
   const start = useStartWorkout();
-  const routines = useQuery({
-    queryKey: ["routines"],
-    queryFn: async () => (await ok(api.routines.$get())).json(),
-  });
+  const routines = useRoutines();
+  const workoutRoutines = routines.data?.filter((r) => r.exercises.length > 0);
   const recent = useQuery({
     queryKey: ["workouts", "recent"],
     queryFn: async () => (await ok(api.workouts.$get({ query: { limit: "5" } }))).json(),
@@ -66,14 +65,14 @@ function StartScreen({ timeZone }: { timeZone: string }) {
         <h2 className="font-medium">Start from a routine</h2>
         {routines.isPending && <p className="text-sm text-muted">Loading routines…</p>}
         <ErrorText>{routines.isError && "Could not load routines."}</ErrorText>
-        {routines.data?.length === 0 && (
+        {workoutRoutines?.length === 0 && (
           <p className="text-sm text-muted">
-            No routines yet. <Link href="/fitness/routines/new" className="underline">Create one</Link> to start
+            No routines yet. <Link href="/dashboard/routines/new" className="underline">Create one</Link> to start
             a workout with its exercises and sets filled in.
           </p>
         )}
         <ul className="divide-y divide-line">
-          {routines.data?.map((r) => (
+          {workoutRoutines?.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-3">
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{r.name}</span>
@@ -85,7 +84,7 @@ function StartScreen({ timeZone }: { timeZone: string }) {
                 type="button"
                 variant="secondary"
                 disabled={start.isPending}
-                onClick={() => start.mutate(r.id)}
+                onClick={() => start.mutate({ routineId: r.id })}
               >
                 Start
               </Button>

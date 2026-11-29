@@ -46,6 +46,11 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   for an unhealthy pace; the projection starts from the plan and hands over
   to the trend as weigh-ins build
   ([#68](https://github.com/1stplate/1stplate/issues/68)).
+- Routines can mix checklist tasks and exercises and be scheduled on chosen
+  weekdays at one time. Scheduled routines show on the dashboard timeline as
+  upcoming, due, past due, done or missed, and the Dashboard tab shows how many
+  are due. Finishing a workout started from one ticks off its exercises.
+  Reminders are in-app only for now.
 - The exercise library also holds 111 whole-session activities (outdoor,
   water and winter sports, team sports, classes), covering every Apple
   Fitness workout type, and the list filters by type

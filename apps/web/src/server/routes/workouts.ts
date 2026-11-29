@@ -3,12 +3,13 @@ import { zValidator } from "@hono/zod-validator";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
-const { exercise, routine, routineExercise, routineSet, workout, workoutExercise, workoutSet } = schema;
+const { exercise, routine, routineCheck, routineExercise, routineSet, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -46,14 +47,18 @@ const contentBody = z.object({
   exercises: z.array(exerciseBody).max(50).default([]),
 });
 
-const startBody = z.object({
+const startBody = z
+  .object({
   id: z.uuid().optional(),
   /** Copy this routine's exercises and target sets into the new workout. */
   routineId: z.uuid().optional(),
+  /** The routine's scheduled day this is for; finishing ticks off the routine's exercises that day. */
+  routineDay: z.string().regex(DAY_KEY).optional(),
   /** Defaults to the routine's name, or "Workout". */
   name: text(120).optional(),
   startedAt: instant.optional(),
-});
+  })
+  .refine((b) => !b.routineDay || b.routineId, { message: "routineDay needs routineId", path: ["routineDay"] });
 
 const finishBody = z.object({ endedAt: instant.optional() });
 const listQuery = z.object({
@@ -173,6 +178,36 @@ async function writeContent(
         exerciseIds.length > 0 ? notInArray(workoutExercise.id, exerciseIds) : undefined,
       ),
     );
+}
+
+/** Tick off the routine's exercises that the finished workout `workoutId` still holds. */
+async function tickRoutineExercises(tx: Tx, userId: string, workoutId: string, routineId: string, day: string) {
+  const done = tx
+    .select({ exerciseId: workoutExercise.exerciseId })
+    .from(workoutExercise)
+    .where(and(eq(workoutExercise.workoutId, workoutId), isNull(workoutExercise.deletedAt)));
+  const items = await tx
+    .select({ id: routineExercise.id })
+    .from(routineExercise)
+    .innerJoin(routine, eq(routine.id, routineExercise.routineId))
+    .where(
+      and(
+        eq(routineExercise.routineId, routineId),
+        eq(routine.userId, userId),
+        isNull(routine.deletedAt),
+        isNull(routineExercise.deletedAt),
+        inArray(routineExercise.exerciseId, done),
+      ),
+    );
+  if (items.length === 0) return;
+  await tx
+    .insert(routineCheck)
+    .values(items.map((i) => ({ userId, routineId, itemId: i.id, day, fromWorkout: true })))
+    .onConflictDoUpdate({
+      target: [routineCheck.routineId, routineCheck.itemId, routineCheck.day],
+      set: { deletedAt: null, updatedAt: new Date() },
+      setWhere: sql`${routineCheck.deletedAt} is not null`,
+    });
 }
 
 /** A routine's exercises and target sets as workout content, targets filled in as values. */
@@ -506,7 +541,12 @@ export const workoutRoutes = new Hono<AuthEnv>()
     const { endedAt } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       const [head] = await tx
-        .select({ startedAt: workout.startedAt, endedAt: workout.endedAt })
+        .select({
+          startedAt: workout.startedAt,
+          endedAt: workout.endedAt,
+          routineId: workout.routineId,
+          routineDay: workout.routineDay,
+        })
         .from(workout)
         .where(ownedBy(userId, id))
         .for("update");
@@ -541,6 +581,9 @@ export const workoutRoutes = new Hono<AuthEnv>()
             ),
           );
         await tx.update(workout).set({ endedAt: end }).where(eq(workout.id, id));
+        if (head.routineId && head.routineDay) {
+          await tickRoutineExercises(tx, userId, id, head.routineId, head.routineDay);
+        }
       }
       return readWorkout(tx, userId, id);
     });

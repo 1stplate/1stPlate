@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
+  date,
   index,
   integer,
   numeric,
@@ -48,7 +50,11 @@ export const exercise = pgTable(
   (t) => [index().on(t.ownerId), uniqueIndex().on(t.source, t.sourceId)],
 );
 
-/** A reusable workout template. */
+/**
+ * Something the user repeats: a workout, a morning checklist, or a mix. Its
+ * items are exercises (`routine_exercise`) and tasks (`routine_task`), which
+ * share one `position` order. With days and a time it is scheduled.
+ */
 export const routine = pgTable(
   "routine",
   {
@@ -59,9 +65,55 @@ export const routine = pgTable(
     name: text().notNull(),
     notes: text(),
     position: integer().notNull().default(0),
+    /** Weekdays it is scheduled on, 0 = Monday to 6 = Sunday. Empty = not scheduled. */
+    scheduleDays: integer().array().notNull().default([]),
+    /** Local clock time on those days, "07:00", in the user's time zone. */
+    scheduleTime: text(),
     ...syncColumns,
   },
   (t) => [index().on(t.userId)],
+);
+
+/** A checklist item in a routine, such as "Brush teeth". */
+export const routineTask = pgTable(
+  "routine_task",
+  {
+    id: id(),
+    routineId: uuid()
+      .notNull()
+      .references(() => routine.id, { onDelete: "cascade" }),
+    /** Shares one order with the routine's exercises. */
+    position: integer().notNull(),
+    name: text().notNull(),
+    notes: text(),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.routineId)],
+);
+
+/**
+ * An item of a routine (task or exercise) ticked off for one day. Unticking
+ * soft-deletes the row; ticking again revives it.
+ */
+export const routineCheck = pgTable(
+  "routine_check",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    routineId: uuid()
+      .notNull()
+      .references(() => routine.id, { onDelete: "cascade" }),
+    /** A `routine_task` or `routine_exercise` id. */
+    itemId: uuid().notNull(),
+    /** The calendar day in the user's time zone. */
+    day: date({ mode: "string" }).notNull(),
+    /** True when ticked by finishing a workout rather than by hand. */
+    fromWorkout: boolean().notNull().default(false),
+    ...syncColumns,
+  },
+  (t) => [uniqueIndex().on(t.routineId, t.itemId, t.day), index().on(t.userId, t.day)],
 );
 
 export const routineExercise = pgTable(
@@ -113,6 +165,8 @@ export const workout = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     routineId: uuid().references(() => routine.id, { onDelete: "set null" }),
+    /** The scheduled day of the routine this was started for; finishing ticks its exercises. */
+    routineDay: date({ mode: "string" }),
     name: text().notNull(),
     notes: text(),
     startedAt: timestamp({ withTimezone: true }).notNull(),

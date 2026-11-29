@@ -12,6 +12,8 @@ const paths = {
   chevron: "M9 6l6 6-6 6",
   chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1.3-5.8A8 8 0 1 1 21 12z",
   camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  check: "M5 12.5l4.5 4.5L19 7",
+  list: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   target: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
 } as const;
 

@@ -24,8 +24,8 @@ export function useStartWorkout() {
   const router = useRouter();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (routineId?: string) => {
-      const res = await api.workouts.$post({ json: { id: crypto.randomUUID(), routineId } });
+    mutationFn: async (from?: { routineId: string; routineDay?: string }) => {
+      const res = await api.workouts.$post({ json: { id: crypto.randomUUID(), ...from } });
       // Thrown inside the route's transaction, so the typed client does not list it.
       if ((res.status as number) === 409) {
         const body = (await res.clone().json()) as { error?: string };

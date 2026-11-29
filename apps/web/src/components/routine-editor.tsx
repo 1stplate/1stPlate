@@ -9,6 +9,8 @@ import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input,
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
+import { routinesKey, scheduleKey } from "@/lib/routines";
+import { DAY_LETTERS } from "@/lib/schedule";
 import {
   distanceUnit,
   formatDistance,
@@ -39,6 +41,7 @@ type DraftSet = {
 };
 
 type DraftExercise = {
+  kind: "exercise";
   id: string;
   exerciseId: string;
   name: string;
@@ -50,7 +53,22 @@ type DraftExercise = {
   sets: DraftSet[];
 };
 
-type Draft = { name: string; notes: string; exercises: DraftExercise[] };
+type DraftTask = { kind: "task"; id: string; name: string; notes: string; linked: false };
+
+type DraftItem = DraftExercise | DraftTask;
+
+type Draft = {
+  name: string;
+  notes: string;
+  items: DraftItem[];
+  scheduled: boolean;
+  days: number[];
+  /** "07:00" */
+  time: string;
+};
+
+/** Where routine pages live. */
+export const ROUTINES_PATH = "/dashboard/routines";
 
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 
@@ -64,17 +82,26 @@ const emptySet = (): DraftSet => ({
   targetRpe: null,
 });
 
+const isExercise = (i: DraftItem | undefined): i is DraftExercise => i?.kind === "exercise";
+
 function toDraft(r: RoutineDetail | undefined, unit: UnitSystem): Draft {
-  if (!r) return { name: "", notes: "", exercises: [] };
+  if (!r) return { name: "", notes: "", items: [], scheduled: false, days: [0, 1, 2, 3, 4, 5, 6], time: "07:00" };
   return {
     name: r.name,
     notes: r.notes ?? "",
-    exercises: r.exercises.map((e, i, all) => ({
+    scheduled: r.schedule !== null,
+    days: r.schedule?.days ?? [0, 1, 2, 3, 4, 5, 6],
+    time: r.schedule?.time ?? "07:00",
+    items: r.items.map((e, i, all): DraftItem => {
+      if (e.kind === "task") return { kind: "task", id: e.id, name: e.name, notes: e.notes ?? "", linked: false };
+      const prev = all[i - 1];
+      return {
+      kind: "exercise",
       id: e.id,
       exerciseId: e.exerciseId,
       name: e.exercise.name,
       trackingType: e.exercise.trackingType,
-      linked: i > 0 && e.supersetGroup !== null && all[i - 1].supersetGroup === e.supersetGroup,
+      linked: prev?.kind === "exercise" && e.supersetGroup !== null && prev.supersetGroup === e.supersetGroup,
       restSeconds: e.restSeconds,
       notes: e.notes ?? "",
       sets: e.sets.map((s) => ({
@@ -91,19 +118,28 @@ function toDraft(r: RoutineDetail | undefined, unit: UnitSystem): Draft {
         distance: s.targetDistanceM === null ? "" : formatDistance(s.targetDistanceM, unit),
         targetRpe: s.targetRpe,
       })),
-    })),
+      };
+    }),
   };
 }
 
 /** Request body from the form, or the first problem found. */
 function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } {
   if (!d.name.trim()) return { error: "Give the routine a name." };
-  const exercises: Body["exercises"] = [];
+  if (d.scheduled && d.days.length === 0) return { error: "Pick at least one day, or turn the schedule off." };
+  if (d.scheduled && !d.time) return { error: "Pick a time for the schedule." };
+  const items: NonNullable<Body["items"]> = [];
   let group = 0;
-  for (const [i, e] of d.exercises.entries()) {
-    const startsGroup = !e.linked && d.exercises[i + 1]?.linked;
+  for (const [i, e] of d.items.entries()) {
+    if (e.kind === "task") {
+      if (!e.name.trim()) return { error: `Task ${i + 1}: give it a name.` };
+      items.push({ kind: "task", id: e.id, name: e.name.trim(), notes: e.notes.trim() || null });
+      continue;
+    }
+    const next = d.items[i + 1];
+    const startsGroup = !e.linked && isExercise(next) && next.linked;
     if (startsGroup) group += 1;
-    const sets: NonNullable<Body["exercises"]>[number]["sets"] = [];
+    const sets: NonNullable<Extract<NonNullable<Body["items"]>[number], { kind: "exercise" }>["sets"]> = [];
     for (const [n, s] of e.sets.entries()) {
       const where = `${e.name}, set ${n + 1}`;
       const reps = s.reps.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
@@ -129,7 +165,8 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       });
     }
     const inGroup = e.linked || startsGroup;
-    exercises.push({
+    items.push({
+      kind: "exercise",
       id: e.id,
       exerciseId: e.exerciseId,
       supersetGroup: inGroup ? group : null,
@@ -138,18 +175,25 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       sets,
     });
   }
-  return { body: { name: d.name.trim(), notes: d.notes.trim() || null, exercises } };
+  return {
+    body: {
+      name: d.name.trim(),
+      notes: d.notes.trim() || null,
+      items,
+      schedule: d.scheduled ? { days: d.days, time: d.time } : null,
+    },
+  };
 }
 
 /**
  * `list` without the exercise at `index`. If that exercise started a superset,
  * the next one starts it instead; if it sat inside one, the rest stay together.
  */
-function detach(list: DraftExercise[], index: number) {
+function detach(list: DraftItem[], index: number): DraftItem[] {
   const removed = list[index];
   return list
     .filter((_, i) => i !== index)
-    .map((e, i) => (i === 0 || (i === index && !removed.linked) ? { ...e, linked: false } : e));
+    .map((e, i) => (e.kind === "exercise" && (i === 0 || (i === index && !removed.linked)) ? { ...e, linked: false } : e));
 }
 
 /** Create a routine (no `routine`) or edit one. */
@@ -180,8 +224,8 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
     setDirty(true);
     setProblem(undefined);
   };
-  const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
-    update((d) => ({ ...d, exercises: d.exercises.map((e) => (e.id === id ? change(e) : e)) }));
+  const updateItem = <T extends DraftItem>(id: string, change: (e: T) => T) =>
+    update((d) => ({ ...d, items: d.items.map((e) => (e.id === id ? change(e as T) : e)) }));
 
   const save = useMutation({
     mutationFn: async (body: Body) =>
@@ -191,8 +235,19 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
     onSuccess: (saved) => {
       setDirty(false);
       queryClient.setQueryData(["routines", saved.id], saved);
-      void queryClient.invalidateQueries({ queryKey: ["routines"], exact: true });
-      if (!routine) router.replace(`/fitness/routines/${saved.id}`);
+      void queryClient.invalidateQueries({ queryKey: routinesKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: scheduleKey });
+      if (!routine) router.replace(`${ROUTINES_PATH}/${saved.id}`);
+    },
+  });
+
+  const copy = useMutation({
+    mutationFn: async () => (await ok(api.routines[":id"].copy.$post({ param: { id: routine!.id } }))).json(),
+    onSuccess: (copied) => {
+      queryClient.setQueryData(["routines", copied.id], copied);
+      void queryClient.invalidateQueries({ queryKey: routinesKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: scheduleKey });
+      router.push(`${ROUTINES_PATH}/${copied.id}`);
     },
   });
 
@@ -201,8 +256,9 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
     onSuccess: () => {
       setDirty(false);
       queryClient.removeQueries({ queryKey: ["routines", routine!.id] });
-      void queryClient.invalidateQueries({ queryKey: ["routines"], exact: true });
-      router.push("/fitness/routines");
+      void queryClient.invalidateQueries({ queryKey: routinesKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: scheduleKey });
+      router.push(ROUTINES_PATH);
     },
   });
 
@@ -214,13 +270,13 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
 
   function move(index: number, by: -1 | 1) {
     update((d) => {
-      const item = d.exercises[index];
-      const exercises = detach(d.exercises, index);
+      const item = d.items[index];
+      const items = detach(d.items, index);
       // A moved exercise leaves its superset and does not join one where it lands.
-      exercises.splice(index + by, 0, { ...item, linked: false });
-      const after = exercises[index + by + 1];
-      if (after) exercises[index + by + 1] = { ...after, linked: false };
-      return { ...d, exercises };
+      items.splice(index + by, 0, { ...item, linked: false } as DraftItem);
+      const after = items[index + by + 1];
+      if (after) items[index + by + 1] = { ...after, linked: false } as DraftItem;
+      return { ...d, items };
     });
   }
 
@@ -238,7 +294,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           <Input
             value={draft.name}
             maxLength={120}
-            placeholder="Push day"
+            placeholder="Morning routine"
             autoFocus={!routine}
             onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
           />
@@ -255,23 +311,37 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         </Field>
       </div>
 
-      {draft.exercises.length === 0 && !picking && (
-        <p className="text-sm text-muted">No exercises yet.</p>
+      <ScheduleFields draft={draft} update={update} />
+
+      {draft.items.length === 0 && !picking && (
+        <p className="text-sm text-muted">Nothing in it yet. Add tasks, exercises or both.</p>
       )}
 
       <ol className="flex flex-col">
-        {draft.exercises.map((e, i) => (
+        {draft.items.map((e, i) => (
           <li key={e.id} className={e.linked ? "" : i > 0 ? "mt-3" : ""}>
-            <ExerciseCard
-              exercise={e}
-              unit={unit}
-              first={i === 0}
-              last={i === draft.exercises.length - 1}
-              inSuperset={e.linked || !!draft.exercises[i + 1]?.linked}
-              onChange={(change) => updateExercise(e.id, change)}
-              onMove={(by) => move(i, by)}
-              onRemove={() => update((d) => ({ ...d, exercises: detach(d.exercises, i) }))}
-            />
+            {e.kind === "task" ? (
+              <TaskCard
+                task={e}
+                first={i === 0}
+                last={i === draft.items.length - 1}
+                onChange={(change) => updateItem<DraftTask>(e.id, change)}
+                onMove={(by) => move(i, by)}
+                onRemove={() => update((d) => ({ ...d, items: detach(d.items, i) }))}
+              />
+            ) : (
+              <ExerciseCard
+                exercise={e}
+                unit={unit}
+                first={i === 0}
+                last={i === draft.items.length - 1}
+                canLink={isExercise(draft.items[i - 1])}
+                inSuperset={e.linked || (isExercise(draft.items[i + 1]) && draft.items[i + 1].linked)}
+                onChange={(change) => updateItem<DraftExercise>(e.id, change)}
+                onMove={(by) => move(i, by)}
+                onRemove={() => update((d) => ({ ...d, items: detach(d.items, i) }))}
+              />
+            )}
           </li>
         ))}
       </ol>
@@ -281,9 +351,10 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           onPick={(x) =>
             update((d) => ({
               ...d,
-              exercises: [
-                ...d.exercises,
+              items: [
+                ...d.items,
                 {
+                  kind: "exercise",
                   id: crypto.randomUUID(),
                   exerciseId: x.id,
                   name: x.name,
@@ -299,7 +370,19 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           onDone={() => setPicking(false)}
         />
       ) : (
-        <div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() =>
+              update((d) => ({
+                ...d,
+                items: [...d.items, { kind: "task", id: crypto.randomUUID(), name: "", notes: "", linked: false }],
+              }))
+            }
+          >
+            Add task
+          </Button>
           <Button type="button" variant="secondary" onClick={() => setPicking(true)}>
             Add exercises
           </Button>
@@ -315,7 +398,18 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         </Button>
         {routine && !dirty && save.isSuccess && <span className="text-sm text-muted">Saved</span>}
         {routine && (
-          <span className="ml-auto">
+          <span className="ml-auto flex flex-wrap justify-end gap-2">
+            {!confirmingDelete && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={dirty || copy.isPending}
+                title={dirty ? "Save changes first" : "Make a copy, e.g. to schedule it at another time"}
+                onClick={() => copy.mutate()}
+              >
+                Duplicate
+              </Button>
+            )}
             {confirmingDelete ? (
               <>
                 <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
@@ -333,7 +427,10 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           </span>
         )}
       </div>
-      <ErrorText>{remove.isError && "Could not delete the routine. Try again."}</ErrorText>
+      <ErrorText>
+        {remove.isError && "Could not delete the routine. Try again."}
+        {copy.isError && "Could not duplicate the routine. Try again."}
+      </ErrorText>
     </form>
   );
 }
@@ -346,6 +443,7 @@ function ExerciseCard({
   unit,
   first,
   last,
+  canLink,
   inSuperset,
   onChange,
   onMove,
@@ -355,6 +453,8 @@ function ExerciseCard({
   unit: UnitSystem;
   first: boolean;
   last: boolean;
+  /** The item above is an exercise, so this one can join it in a superset. */
+  canLink: boolean;
   inSuperset: boolean;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onMove: (by: -1 | 1) => void;
@@ -503,7 +603,7 @@ function ExerciseCard({
             ))}
           </Select>
         </label>
-        {!first && (
+        {canLink && (
           <label className="flex items-center gap-2 text-muted">
             <input
               type="checkbox"
@@ -514,6 +614,118 @@ function ExerciseCard({
           </label>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Days and a time, or off. */
+function ScheduleFields({ draft, update }: { draft: Draft; update: (change: (d: Draft) => Draft) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-xl border border-line p-4">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          checked={draft.scheduled}
+          onChange={(e) => update((d) => ({ ...d, scheduled: e.target.checked }))}
+        />
+        Schedule it
+      </label>
+      {draft.scheduled ? (
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">Days</span>
+            <div className="flex gap-1">
+              {DAY_LETTERS.map((letter, day) => {
+                const on = draft.days.includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][day]}
+                    onClick={() =>
+                      update((d) => ({
+                        ...d,
+                        days: on ? d.days.filter((x) => x !== day) : [...d.days, day].sort(),
+                      }))
+                    }
+                    className={`size-9 rounded-lg border text-sm font-medium ${
+                      on ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-muted"
+                    }`}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm text-muted">Time</span>
+            <Input
+              type="time"
+              required
+              value={draft.time}
+              className="w-auto"
+              onChange={(e) => update((d) => ({ ...d, time: e.target.value }))}
+            />
+          </label>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">Scheduled routines show on your timeline at their time. Duplicate one to do it at another time too.</p>
+      )}
+    </fieldset>
+  );
+}
+
+function TaskCard({
+  task,
+  first,
+  last,
+  onChange,
+  onMove,
+  onRemove,
+}: {
+  task: DraftTask;
+  first: boolean;
+  last: boolean;
+  onChange: (change: (t: DraftTask) => DraftTask) => void;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
+  const label = task.name.trim() || "task";
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line p-4">
+      <div className="flex items-center gap-2">
+        <span aria-hidden className="size-4 shrink-0 rounded border border-muted" />
+        <Input
+          aria-label="Task"
+          value={task.name}
+          maxLength={200}
+          placeholder="Drink a glass of water"
+          autoFocus={!task.name}
+          className="flex-1"
+          onChange={(e) => onChange((t) => ({ ...t, name: e.target.value }))}
+        />
+        <div className="flex shrink-0">
+          <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${label} up`}>
+            ↑
+          </button>
+          <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
+            ↓
+          </button>
+          <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${label}`}>
+            Remove
+          </button>
+        </div>
+      </div>
+      <Input
+        aria-label="Task notes"
+        value={task.notes}
+        maxLength={1000}
+        placeholder="Notes (optional), e.g. 10 minutes"
+        className="text-sm"
+        onChange={(e) => onChange((t) => ({ ...t, notes: e.target.value }))}
+      />
     </div>
   );
 }
