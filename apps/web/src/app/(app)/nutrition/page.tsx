@@ -1,4 +1,13 @@
 import { ComingSoon } from "@/components/coming-soon";
+import {
+  CoachChatPreview,
+  FoodLogPreview,
+  FoodSearchPreview,
+  ImportPreview,
+  PhotoLogPreview,
+  TargetsPreview,
+  TrendWeightPreview,
+} from "@/components/soon-previews";
 
 export default function NutritionPage() {
   return (
@@ -7,11 +16,18 @@ export default function NutritionPage() {
       icon="nutrition"
       intro="Food logging, macro targets and trend weight are the next phase of 1stPlate. Until then, Fitness is where the work happens."
       planned={[
-        { title: "Food search on open data", detail: "USDA FoodData Central and Open Food Facts" },
-        { title: "Barcode scan, custom foods and recipes", detail: "Log what you actually eat, quickly" },
-        { title: "Daily log and macro targets", detail: "Calories, protein, carbs and fat against your goals" },
-        { title: "Weigh-ins and trend weight", detail: "With adaptive energy expenditure" },
-        { title: "Import from MyFitnessPal and MacroFactor", detail: "Bring your history with you" },
+        { title: "Daily food log", detail: "Meals, calories and macros for the day.", when: "now", preview: <FoodLogPreview /> },
+        { title: "Macro and calorie targets", detail: "Set targets and see what's left.", when: "now", preview: <TargetsPreview /> },
+        {
+          title: "Food search, barcode scan and recipes",
+          detail: "USDA and Open Food Facts, plus your own foods.",
+          when: "next",
+          preview: <FoodSearchPreview />,
+        },
+        { title: "Trend weight and expenditure", detail: "Your real trend, and what you burn.", when: "next", preview: <TrendWeightPreview /> },
+        { title: "Import from MyFitnessPal and MacroFactor", detail: "Bring your history with you.", when: "later", preview: <ImportPreview /> },
+        { title: "Nutrition coach", detail: "Ask about your eating and get suggestions.", when: "later", preview: <CoachChatPreview /> },
+        { title: "Log a meal from a photo", detail: "Snap it, check it, save it.", when: "later", pro: true, preview: <PhotoLogPreview /> },
       ]}
     />
   );
