@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { capitalize, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
 import { useProfile } from "@/lib/profile";
 import { measure, RECORD_KINDS, RECORD_LABELS, type RecordKind } from "@/lib/records";
+import { LEVEL_NAMES } from "@/lib/strength";
+import { useStrength } from "@/lib/strength-api";
 import { distanceUnit, formatDistance, formatDuration, formatWeight, type UnitSystem, weightUnit } from "@/lib/units";
 
 type History = InferResponseType<(typeof api.exercises)[":id"]["history"]["$get"], 200>;
@@ -103,6 +105,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
             trackingTypeLabels[e.trackingType]}
           {e.deleted && " · Deleted"}
         </p>
+        <LevelLine exerciseId={e.id} />
       </div>
 
       {sessions.length === 0 ? (
@@ -190,5 +193,18 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
         </details>
       )}
     </>
+  );
+}
+
+/** This lift's strength level, when it has a standard. */
+function LevelLine({ exerciseId }: { exerciseId: string }) {
+  const lift = useStrength().data?.lifts.find((l) => l.exerciseId === exerciseId);
+  if (!lift?.open) return null;
+  const tag = lift.needsReview ? (lift.verified ? " · Verified" : " · Unverified") : "";
+  return (
+    <Link href="/fitness/strength" className="mt-1 inline-block text-sm font-medium text-accent">
+      {LEVEL_NAMES[lift.open.level]}
+      {tag} →
+    </Link>
   );
 }

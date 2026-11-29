@@ -27,6 +27,8 @@ const actionLabels: Record<AuditEntry["action"], string> = {
   photo_removed: "Photo removed",
   photo_quarantined: "Photo quarantined",
   photo_restored: "Photo restored",
+  lift_approved: "Lift approved",
+  lift_rejected: "Lift rejected",
 };
 
 function actorLabel(entry: AuditEntry) {

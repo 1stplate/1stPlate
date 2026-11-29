@@ -71,6 +71,13 @@
       "when": 1795897105216,
       "tag": "0009_damp_dexter_bennett",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795910644061,
+      "tag": "0010_tiresome_gorgon",
+      "breakpoints": true
     }
   ]
 }

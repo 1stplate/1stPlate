@@ -98,6 +98,20 @@ deletes the files, unless the account is held or the photo quarantined. The
 purge deletes an account's files after its rows. The daily plan limit counts
 photos uploaded today (user's time zone) and not deleted.
 
+## Strength levels
+
+Levels are computed, not stored: each lift's best estimated one-rep max
+against `packages/db/seed/strength-standards.json`, built from
+OpenPowerlifting data by `packages/db/scripts/strength-standards.ts`. The
+lifts with a standard, and the level rules, are in `apps/web/src/lib/strength.ts`.
+
+`lift_review`: video evidence for an Elite lift. It copies the set's weight,
+reps and estimated 1RM, then holds the admin's verdict (`pending`,
+`approved`, `rejected`) and note. An Elite lift shows as verified when an
+approved review reaches the current Elite threshold. The video
+(`video_key`, `<userId>/<random>.video` in media storage) is deleted once
+reviewed, unless the account is held.
+
 ## Training
 
 ```

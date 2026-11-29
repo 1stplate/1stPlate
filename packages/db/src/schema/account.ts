@@ -32,6 +32,8 @@ export const accountAuditAction = pgEnum("account_audit_action", [
   "photo_removed",
   "photo_quarantined",
   "photo_restored",
+  "lift_approved",
+  "lift_rejected",
 ]);
 
 /**

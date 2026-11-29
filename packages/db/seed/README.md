@@ -12,3 +12,7 @@ entries to either file reaches existing installs on their next start.
   rope, skating). Each entry sets its own `trackingType`: `distance_duration`
   where distance means something, else `duration`. Loaded with
   `source = '1stplate'`. Never rename an `id`: it is the row's `source_id`.
+
+`strength-standards.json` isn't loaded into the database. It holds the
+strength level standards, derived from [OpenPowerlifting](https://www.openpowerlifting.org)
+meet results (public domain) by `scripts/strength-standards.ts`.
