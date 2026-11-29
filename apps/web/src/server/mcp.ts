@@ -443,7 +443,7 @@ export function coachServer(user: User, origin: string) {
     "get_mood",
     {
       title: "Mood",
-      description: "Daily mood check-ins (1–5 with a note) between two days.",
+      description: "Daily mood check-ins (-2 to 2, with a note) between two days.",
       inputSchema: z.object({ from: moodInput.day, to: moodInput.day }),
       annotations: READ,
     },
@@ -454,7 +454,7 @@ export function coachServer(user: User, origin: string) {
     "log_mood",
     {
       title: "Log mood",
-      description: "Record the mood check-in for a day (1 = awful, 5 = great).",
+      description: "Record the mood check-in for a day (-2 = awful, 0 = okay, 2 = great).",
       inputSchema: moodInput.checkIn.extend({ day: moodInput.day }),
       annotations: WRITE,
     },

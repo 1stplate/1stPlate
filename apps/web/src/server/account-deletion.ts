@@ -152,6 +152,28 @@ export async function purgeClosedAccounts(): Promise<PurgeResult> {
 }
 
 /**
+ * Permanently delete one account now, skipping the grace period: the admin's
+ * way to remove spam or an account its owner asked to be rid of. Refuses an
+ * account under legal hold. Logged as a purge by the admin, with the reason.
+ */
+export async function deleteAccountNow(id: string, actor: { id: string; email: string }, reason: string) {
+  const outcome = await db.transaction(async (tx) => {
+    // Waits for a running purge rather than racing it.
+    await tx.execute(sql`select pg_advisory_xact_lock(${PURGE_LOCK_KEY})`);
+    const [row] = await tx.select({ id: user.id, email: user.email }).from(user).where(eq(user.id, id)).for("update");
+    if (!row) return "not_found" as const;
+    const [held] = await tx.select({ userId: legalHold.userId }).from(legalHold).where(eq(legalHold.userId, id));
+    if (held) return "held" as const;
+    await audit({ userId: row.id, userEmail: row.email, action: "purged", actor, reason }, tx);
+    await tx.delete(verification).where(or(eq(verification.value, row.id), eq(verification.identifier, row.email)));
+    await tx.delete(user).where(eq(user.id, row.id));
+    return "deleted" as const;
+  });
+  if (outcome === "deleted") await deleteMedia([id]);
+  return outcome;
+}
+
+/**
  * Delete the stored files (progress photos) of purged accounts, once their
  * rows are gone for good. Every file lives under `<userId>/`. A failure is
  * logged, not retried: the rows are already gone, so the files are orphans

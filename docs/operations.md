@@ -99,7 +99,10 @@ A user can delete their account from the bottom of the profile page. It
 closes at once (signed out everywhere, data hidden, an email names the purge
 date) and is permanently deleted 30 days later unless they sign in and
 restore it. The admin area can put any account under a legal hold, which
-stops the purge, and can download an account's data as JSON. Every deletion,
+stops the purge, and can download an account's data as JSON. The admin can
+also delete an account permanently at once (Manage, then Delete account),
+skipping the grace period; it needs a reason and the account's email, and
+works on any account except the admin's or one under a hold. Every deletion,
 restore, purge, hold, lift and export is logged in `account_audit`, shown at
 the bottom of the admin page. The design is in
 [data-model.md](data-model.md#account-deletion).

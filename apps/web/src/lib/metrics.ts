@@ -20,7 +20,7 @@ export const METRICS = {
   /** One drink, in litres. */
   water: { label: "Water", group: "intake", unit: "L", min: 0.01, max: 5 },
   /** 1 (awful) to 5 (great); one a day. */
-  mood: { label: "Mood", group: "mind", unit: "score", min: 1, max: 5 },
+  mood: { label: "Mood", group: "mind", unit: "score", min: -2, max: 2 },
 } as const;
 
 export type Metric = keyof typeof METRICS;

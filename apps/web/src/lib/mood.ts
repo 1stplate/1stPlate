@@ -4,12 +4,17 @@ import { useProfile } from "@/lib/profile";
 import { addDays, dayKey } from "@/lib/schedule";
 
 export const MOODS = [
-  { score: 1, label: "Awful" },
-  { score: 2, label: "Low" },
-  { score: 3, label: "Okay" },
-  { score: 4, label: "Good" },
-  { score: 5, label: "Great" },
+  { score: -2, label: "Awful" },
+  { score: -1, label: "Low" },
+  { score: 0, label: "Okay" },
+  { score: 1, label: "Good" },
+  { score: 2, label: "Great" },
 ] as const;
+/** "−2", "0", "+1.4": signed, so the distance from 0 reads at a glance. */
+export const formatMood = (score: number, digits = 0) => {
+  const s = Math.abs(score).toFixed(digits);
+  return Number(s) === 0 ? s : `${score < 0 ? "−" : "+"}${s}`;
+};
 export const moodLabel = (score: number) => MOODS.find((m) => m.score === score)?.label ?? "";
 
 const moodKey = ["mood"] as const;
