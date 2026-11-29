@@ -8,13 +8,14 @@ const sections = [
   { href: "/fitness/history", label: "History" },
   { href: "/fitness/routines", label: "Routines" },
   { href: "/fitness/exercises", label: "Exercises" },
+  { href: "/fitness/strength", label: "Strength" },
 ] as const;
 
 /** The Fitness area's sections, as a segmented control. */
 export function FitnessNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Fitness" className="grid grid-cols-4 gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
+    <nav aria-label="Fitness" className="grid grid-cols-5 gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
       {sections.map((s) => {
         const active = pathname.startsWith(s.href);
         return (

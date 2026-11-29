@@ -16,16 +16,18 @@ export const TIER_NAMES: Record<Tier, string> = { free: "Free", pro: "Pro", athl
 export type Limits = {
   /** Progress photos a day, counted per calendar day in the user's time zone. Null: no limit. */
   progressPhotosPerDay: number | null;
+  /** Overall strength score and levels for your age. */
+  strengthInsights: boolean;
 };
 
 export const LIMITS: Record<Tier, Limits> = {
-  free: { progressPhotosPerDay: 2 },
-  pro: { progressPhotosPerDay: 10 },
-  athlete: { progressPhotosPerDay: null },
+  free: { progressPhotosPerDay: 2, strengthInsights: false },
+  pro: { progressPhotosPerDay: 10, strengthInsights: true },
+  athlete: { progressPhotosPerDay: null, strengthInsights: true },
 };
 
 /** What applies where plans are not enforced (desktop, self-hosted): everything, unlimited. */
-export const NO_LIMITS: Limits = { progressPhotosPerDay: null };
+export const NO_LIMITS: Limits = { progressPhotosPerDay: null, strengthInsights: true };
 
 /** Longest a licence key may run, in days. Keys can't be revoked offline, so they expire instead. */
 export const MAX_KEY_DAYS = 366;

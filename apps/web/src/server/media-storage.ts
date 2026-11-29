@@ -2,15 +2,22 @@
 // Not in Postgres: object storage on the hosted instance, a folder on desktop
 // and self-hosted copies. No "server-only": the purge, started from
 // instrumentation, deletes files too.
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { AwsClient } from "aws4fetch";
 
 export interface MediaStorage {
   readonly kind: "s3" | "folder";
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** Store a large file without holding it in memory. `bytes` must be its exact size. */
+  putStream(key: string, body: ReadableStream<Uint8Array>, bytes: number, contentType: string): Promise<void>;
   /** The file's bytes, or null when there is no such file. */
   get(key: string): Promise<Uint8Array | null>;
+  /** The file as a stream with its size, or null when there is no such file. */
+  getStream(key: string): Promise<{ body: ReadableStream<Uint8Array>; bytes: number } | null>;
   delete(key: string): Promise<void>;
   /** Delete every file whose key starts with `prefix`. */
   deletePrefix(prefix: string): Promise<void>;
@@ -62,9 +69,24 @@ function s3Storage(env: {
         "upload",
       );
     },
+    async putStream(key, body, bytes, contentType) {
+      await expect(
+        await client.fetch(url(key), {
+          method: "PUT",
+          body,
+          headers: { "Content-Type": contentType, "Content-Length": String(bytes) },
+        }),
+        "upload",
+      );
+    },
     async get(key) {
       const res = await expect(await client.fetch(url(key)), "read", [404]);
       return res.status === 404 ? null : new Uint8Array(await res.arrayBuffer());
+    },
+    async getStream(key) {
+      const res = await expect(await client.fetch(url(key)), "read", [404]);
+      if (res.status === 404 || !res.body) return null;
+      return { body: res.body, bytes: Number(res.headers.get("Content-Length")) };
     },
     async delete(key) {
       await expect(await client.fetch(url(key), { method: "DELETE" }), "delete", [404]);
@@ -99,9 +121,23 @@ function folderStorage(root: string): MediaStorage {
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, body, { mode: 0o600 });
     },
+    async putStream(key, body) {
+      const target = file(key);
+      await mkdir(path.dirname(target), { recursive: true });
+      await pipeline(Readable.fromWeb(body as import("node:stream/web").ReadableStream), createWriteStream(target, { mode: 0o600 }));
+    },
     async get(key) {
       try {
         return new Uint8Array(await readFile(file(key)));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      }
+    },
+    async getStream(key) {
+      try {
+        const { size } = await stat(file(key));
+        return { body: Readable.toWeb(createReadStream(file(key))) as ReadableStream<Uint8Array>, bytes: size };
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
         throw err;

@@ -47,6 +47,10 @@ function HostedPlan({ plan }: { plan: Plan }) {
             value: perDay(plan.limits.progressPhotosPerDay),
             note: plan.photoUploads ? undefined : "Coming soon",
           },
+          {
+            label: "Strength score and age levels",
+            value: plan.limits.strengthInsights ? "Included" : "Pro and up",
+          },
         ]}
       />
       <p className="text-sm text-muted">

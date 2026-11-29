@@ -21,6 +21,7 @@ const {
   accountAudit,
   plan,
   progressPhoto,
+  liftReview,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -54,6 +55,7 @@ export async function exportAccount(userId: string) {
     auditLog,
     [currentPlan],
     photos,
+    liftReviews,
   ] = await Promise.all([
     db
       .select({
@@ -105,6 +107,7 @@ export async function exportAccount(userId: string) {
       .where(eq(plan.userId, userId)),
     // Metadata only; the images stay in media storage under `storageKey`, preserved by a legal hold.
     db.select().from(progressPhoto).where(eq(progressPhoto.userId, userId)).orderBy(asc(progressPhoto.takenAt)),
+    db.select().from(liftReview).where(eq(liftReview.userId, userId)).orderBy(asc(liftReview.createdAt)),
   ]);
 
   const routineIds = routines.map((r) => r.id);
@@ -184,6 +187,7 @@ export async function exportAccount(userId: string) {
       })),
     })),
     progressPhotos: photos,
+    liftReviews,
     auditLog,
   };
 }

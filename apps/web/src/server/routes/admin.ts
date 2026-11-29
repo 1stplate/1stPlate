@@ -9,11 +9,12 @@ import { MAX_KEY_DAYS, TIER_NAMES, TIERS } from "@/lib/plans";
 import { db } from "../db";
 import { canIssueLicenses, issueLicense } from "../license";
 import { mediaStorage } from "../media-storage";
-import { CONTENT_TYPE, fullKey, uploadsStatus } from "../photos";
+import { CONTENT_TYPE, fullKey, isHeld, uploadsStatus } from "../photos";
 import { effectiveTier, plansEnforced } from "../plans";
+import { strengthProfile } from "../strength";
 import { type AuthEnv, requireAdmin, requireUser } from "./_auth";
 
-const { user, session, workout, legalHold, accountAudit, plan, progressPhoto } = schema;
+const { user, session, workout, legalHold, accountAudit, plan, progressPhoto, liftReview, exercise } = schema;
 
 /** Instance administration. Only the admin account (see `server/admin.ts`) gets in. */
 // Drizzle leaves columns unqualified in a single-table select, so inside the
@@ -39,6 +40,12 @@ const photoAction = z.object({
   quarantine: z.boolean().default(false),
 });
 const photoParam = z.object({ id: z.uuid() });
+
+const reviewBody = z.object({
+  approve: z.boolean(),
+  /** Shown to the lifter. Required when rejecting. */
+  note: z.string().trim().max(1000).optional(),
+});
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How a photo is named in the account log. */
@@ -292,6 +299,81 @@ export const adminRoutes = new Hono<AuthEnv>()
     });
     if (!done) return c.json({ error: "not_found" }, 404);
     return c.json({ status: "ready" }, 200);
+  })
+  // Lift videos waiting for a verdict, oldest first, with what the lifter weighs and how old they are.
+  .get("/lift-reviews", async (c) => {
+    const rows = await db
+      .select({
+        id: liftReview.id,
+        userId: liftReview.userId,
+        name: user.name,
+        email: user.email,
+        exercise: exercise.name,
+        weightKg: liftReview.weightKg,
+        reps: liftReview.reps,
+        e1rmKg: liftReview.e1rmKg,
+        videoBytes: liftReview.videoBytes,
+        createdAt: liftReview.createdAt,
+      })
+      .from(liftReview)
+      .innerJoin(user, eq(user.id, liftReview.userId))
+      .innerJoin(exercise, eq(exercise.id, liftReview.exerciseId))
+      .where(eq(liftReview.status, "pending"))
+      .orderBy(liftReview.createdAt);
+    const reviews = await Promise.all(rows.map(async (r) => ({ ...r, lifter: await strengthProfile(r.userId) })));
+    return c.json({ reviews }, 200);
+  })
+  .get("/lift-reviews/:id/video", zValidator("param", photoParam), async (c) => {
+    const [row] = await db
+      .select({ videoKey: liftReview.videoKey, videoType: liftReview.videoType })
+      .from(liftReview)
+      .where(eq(liftReview.id, c.req.valid("param").id));
+    const file = row?.videoKey ? await mediaStorage()?.getStream(row.videoKey) : null;
+    if (!row || !file) return c.json({ error: "not_found" }, 404);
+    return c.body(file.body, 200, {
+      "Content-Type": row.videoType ?? "application/octet-stream",
+      "Content-Length": String(file.bytes),
+      "Cache-Control": "no-store",
+    });
+  })
+  // Approve or reject. The video is deleted either way, unless the account is held.
+  .post("/lift-reviews/:id", zValidator("param", photoParam), zValidator("json", reviewBody), async (c) => {
+    const admin = c.get("user");
+    const { approve, note } = c.req.valid("json");
+    if (!approve && !note) return c.json({ error: "note_required" }, 400);
+    const row = await db.transaction(async (tx) => {
+      const [done] = await tx
+        .update(liftReview)
+        .set({
+          status: approve ? "approved" : "rejected",
+          note: note || null,
+          reviewedById: admin.id,
+          reviewedByEmail: admin.email,
+          reviewedAt: new Date(),
+        })
+        .where(and(eq(liftReview.id, c.req.valid("param").id), eq(liftReview.status, "pending")))
+        .returning({ userId: liftReview.userId, videoKey: liftReview.videoKey, exerciseId: liftReview.exerciseId, e1rmKg: liftReview.e1rmKg });
+      if (!done) return null;
+      const [owner] = await tx.select({ email: user.email }).from(user).where(eq(user.id, done.userId));
+      const [ex] = await tx.select({ name: exercise.name }).from(exercise).where(eq(exercise.id, done.exerciseId));
+      await audit(
+        {
+          userId: done.userId,
+          userEmail: owner.email,
+          action: approve ? "lift_approved" : "lift_rejected",
+          actor: admin,
+          reason: `${ex.name}, ${Math.round(done.e1rmKg)} kg estimated 1RM${note ? `: ${note}` : ""}`,
+        },
+        tx,
+      );
+      return done;
+    });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    if (row.videoKey && !(await isHeld(row.userId))) {
+      await mediaStorage()?.delete(row.videoKey);
+      await db.update(liftReview).set({ videoKey: null }).where(eq(liftReview.id, c.req.valid("param").id));
+    }
+    return c.json({ status: approve ? "approved" : "rejected" }, 200);
   })
   // The account audit log, newest first: the latest 200 entries, or every entry for one account.
   .get("/audit", zValidator("query", auditQuery), async (c) => {

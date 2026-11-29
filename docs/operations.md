@@ -204,6 +204,18 @@ suspected CSAM to NCMEC's CyberTipline. Every view and action is logged.
 If the purge logs that an account's files could not be deleted, remove the
 `<userId>/` prefix from the bucket by hand.
 
+## Lift reviews
+
+Elite lifts show as unverified until the lifter sends a video and the admin
+approves it. Pending videos are at the top of the admin home page. Rejecting
+needs a note, which the lifter sees. The video is deleted after the verdict.
+On a self-hosted copy the admin (the first account) reviews.
+
+To refresh the standards, download OpenPowerlifting's bulk CSV and run
+`node packages/db/scripts/strength-standards.ts <csv>`. It rewrites
+`packages/db/seed/strength-standards.json` and prints sample thresholds to
+check before committing.
+
 ## Backups
 
 Two independent copies, both free at the current size:
