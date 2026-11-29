@@ -156,11 +156,11 @@ export function remainingText(g: Goal, u: UnitSystem): string | null {
   return `${formatGoalValue(subjectOf(g), Math.abs(g.target - g.current), u)} to go`;
 }
 
-/** A weekly change: "0.9 kg a week", "0.4 points a week" (body fat moves in percentage points). */
+/** A weekly change: "0.9 kg/week", "0.4 points/week" (body fat moves in percentage points). */
 export function formatRate(s: GoalSubject, perWeek: number, u: UnitSystem): string {
   const v = Math.abs(perWeek);
-  if (s.kind === "measurement" && s.metric === "body_fat") return `${Number((v * 100).toFixed(1))} points a week`;
-  return `${formatGoalValue(s, v, u)} a week`;
+  if (s.kind === "measurement" && s.metric === "body_fat") return `${Number((v * 100).toFixed(1))} points/week`;
+  return `${formatGoalValue(s, v, u)}/week`;
 }
 
 /** A pace as a share of body weight: "0.5%". */

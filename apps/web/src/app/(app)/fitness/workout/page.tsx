@@ -67,7 +67,7 @@ function StartScreen({ timeZone }: { timeZone: string }) {
         {recent.data?.length === 0 && <p className="text-sm text-muted">Finished workouts show up here.</p>}
         {recent.data && recent.data.length > 0 && (
           <>
-            <WorkoutList workouts={recent.data} timeZone={timeZone} />
+            <WorkoutList workouts={recent.data} timeZone={timeZone} exercises={false} />
             <Link href="/fitness/history" className="text-sm font-medium hover:underline">
               All workouts →
             </Link>
