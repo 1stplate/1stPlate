@@ -30,7 +30,7 @@ The guiding order of work: each phase ends with something usable every day.
 Training first, then nutrition, then one dashboard across everything, then
 mobile, then recovery. Paid add-ons are optional and never gate the core.
 
-## Where things stand (28 November 2026)
+## Where things stand (29 November 2026)
 
 - Live at https://app.1stplate.com (see [operations.md](operations.md)).
 - Working: accounts, profile settings (units, time zone, colour finish,
@@ -80,6 +80,16 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   licence keys for desktop copies; billing comes later. Limits apply only
   on the hosted instance, starting with progress photos
   ([#67](https://github.com/1stplate/1stplate/issues/67)).
+- Progress photos: private, by day and pose, with a timeline, side-by-side
+  compare and zip download. Uploads drop location and camera data. Free
+  allows 2 a day, Pro 10, Athlete unlimited. Admins can remove or quarantine
+  a photo. Uploads aren't scanned for abuse yet; that's on the backlog
+  ([#67](https://github.com/1stplate/1stplate/issues/67)).
+- Strength levels: each barbell lift's level, Beginner to Elite, against raw
+  competitors of the same sex and bodyweight (OpenPowerlifting data). Pro
+  adds an overall score and levels for your age. Elite lifts stay unverified
+  until an admin approves a video, which is then deleted
+  ([#37](https://github.com/1stplate/1stplate/issues/37)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
   spec in [fitness-md.md](fitness-md.md)).
