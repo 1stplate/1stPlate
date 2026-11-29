@@ -9,3 +9,4 @@ export * from "./photo.ts";
 export * from "./strength.ts";
 export * from "./nutrition.ts";
 export * from "./oauth.ts";
+export * from "./webhook.ts";

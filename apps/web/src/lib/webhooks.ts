@@ -1,0 +1,32 @@
+/**
+ * Events a webhook can subscribe to. Shared by the server (which sends them)
+ * and the UI (which lists them). `data` in each event is the API's response
+ * to the change, or `{ id }` (or `{ day }`) for deletions.
+ */
+export const WEBHOOK_EVENTS = [
+  { name: "workout.started", label: "Workout started" },
+  { name: "workout.updated", label: "Workout changed", note: "Often, while logging" },
+  { name: "workout.finished", label: "Workout finished" },
+  { name: "workout.deleted", label: "Workout deleted" },
+  { name: "template.created", label: "Template created" },
+  { name: "template.updated", label: "Template changed" },
+  { name: "template.deleted", label: "Template deleted" },
+  { name: "routine.created", label: "Routine created" },
+  { name: "routine.updated", label: "Routine changed" },
+  { name: "routine.deleted", label: "Routine deleted" },
+  { name: "routine.item_checked", label: "Routine item ticked or unticked" },
+  { name: "measurement.created", label: "Measurement logged" },
+  { name: "measurement.deleted", label: "Measurement deleted" },
+  { name: "goal.created", label: "Goal created" },
+  { name: "goal.updated", label: "Goal changed" },
+  { name: "goal.deleted", label: "Goal deleted" },
+  { name: "nutrition_target.updated", label: "Nutrition targets changed" },
+  { name: "mood.logged", label: "Mood logged" },
+  { name: "mood.deleted", label: "Mood deleted" },
+  { name: "exercise.created", label: "Custom exercise created" },
+  { name: "exercise.updated", label: "Custom exercise changed" },
+  { name: "exercise.deleted", label: "Custom exercise deleted" },
+  { name: "profile.updated", label: "Profile changed" },
+] as const;
+
+export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]["name"];

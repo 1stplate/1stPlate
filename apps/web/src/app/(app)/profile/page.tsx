@@ -93,7 +93,7 @@ export default function ProfilePage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="label">Connections</h2>
-        <LinkCard href="/profile/ai-coach" icon="spark" title="AI coach" note="Let Claude or another AI app see and update your training" />
+        <LinkCard href="/profile/connections" icon="spark" title="AI coach, API and webhooks" note="Connect Claude, scripts and other apps" />
       </section>
 
       <section className="flex flex-col gap-3">

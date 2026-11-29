@@ -73,7 +73,7 @@ export function ConnectForm({
           {allowed ? "Cancel" : "Go back"}
         </Button>
       </div>
-      <p className="text-xs text-muted">You can disconnect it any time under Profile → AI coach.</p>
+      <p className="text-xs text-muted">You can disconnect it any time under Profile → Connections.</p>
     </div>
   );
 }

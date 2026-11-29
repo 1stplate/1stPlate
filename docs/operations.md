@@ -303,6 +303,9 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 - `fly postgres connect` is interactive; do not pipe SQL into it from a
   script, it hangs.
 - Sign-up is open to anyone with the URL.
+- Webhook retries run every minute, but only while the app machine is awake. It
+  stops when idle, so a retry can wait until the next visit. First attempts are
+  sent straight away.
 - The database VM has 512 MB. At 256 MB it ran out of memory and stopped
   answering (2026-11-28).
 - Admin access goes by email. With email set up, an account can't sign in

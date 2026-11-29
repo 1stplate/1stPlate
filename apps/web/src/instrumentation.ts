@@ -6,5 +6,8 @@ export async function register() {
     // Purge accounts past their deletion grace period, now and every few hours.
     const { startPurgeSchedule } = await import("./server/account-deletion");
     startPurgeSchedule();
+    // Retry webhook deliveries that failed.
+    const { startWebhookSchedule } = await import("./server/webhooks");
+    startWebhookSchedule();
   }
 }

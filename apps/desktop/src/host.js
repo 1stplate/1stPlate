@@ -84,6 +84,8 @@ export async function startHost({
       BETTER_AUTH_URL: url,
       // Progress photos live next to the database, on this computer.
       MEDIA_DIR: path.join(dataDir, "media"),
+      // One person's own computer: webhooks may call apps on it or the local network.
+      WEBHOOKS_ALLOW_PRIVATE: "1",
     },
   });
   child.on("exit", () => {

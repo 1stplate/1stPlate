@@ -1,4 +1,4 @@
-import { zValidator } from "@hono/zod-validator";
+import { validate as zValidator } from "./_validate";
 import { schema } from "@1stplate/db";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";

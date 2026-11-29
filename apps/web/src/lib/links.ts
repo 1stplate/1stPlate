@@ -14,3 +14,6 @@ export const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL ?? "https://www.1
 
 /** What's planned, on the website. */
 export const ROADMAP_URL = "https://www.1stplate.com/roadmap";
+
+/** API, webhook and MCP docs, on the website. The API description itself is at /api/v1/openapi.json. */
+export const API_DOCS_URL = "https://www.1stplate.com/developers";

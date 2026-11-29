@@ -21,6 +21,8 @@ import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
 import { strengthRoutes } from "./routes/strength";
 import { templateRoutes } from "./routes/templates";
+import { webhookEvents } from "./routes/_events";
+import { webhookRoutes } from "./routes/webhooks";
 import { workoutRoutes } from "./routes/workouts";
 
 const jsonLimit = limitBody(2 * 1024 * 1024);
@@ -47,6 +49,8 @@ export const api = new Hono()
   })
   // Per address here; per account in `requireUser`.
   .use(limitByAddress)
+  // Tells webhooks about successful writes, once the response is ready.
+  .use(webhookEvents)
   .get("/health", async (c) => {
     await db.execute(sql`select 1`);
     return c.json({ status: "ok" }, 200);
@@ -69,6 +73,7 @@ export const api = new Hono()
   .route("/strength", strengthRoutes)
   .route("/plan", planRoutes)
   .route("/connections", connectionRoutes)
+  .route("/webhooks", webhookRoutes)
   .route("/admin", adminRoutes)
   .route("/cron", cronRoutes);
 

@@ -1,0 +1,221 @@
+import "server-only";
+import { z } from "zod";
+import { WEBHOOK_EVENTS } from "@/lib/webhooks";
+import { SCHEMA } from "./routes/_validate";
+
+type Route = { method: string; path: string; handler: unknown };
+type Recorded = { target: "json" | "query" | "param" | "form" | "header" | "cookie"; schema: z.ZodType };
+type Doc = { summary: string; description?: string };
+
+const BASE = "/api/v1";
+
+/** What each endpoint does. Inputs come from the routes' own validators. */
+const DOCS: Record<string, Doc> = {
+  "GET /health": { summary: "Check the server is up" },
+  "GET /me": { summary: "The account the token belongs to" },
+  "GET /profile": { summary: "Profile: units, time zone, height, birth date, sex" },
+  "PATCH /profile": { summary: "Change profile fields" },
+
+  "GET /exercises": { summary: "The whole exercise library (built-in and your own)" },
+  "GET /exercises/{id}": { summary: "One exercise" },
+  "GET /exercises/{id}/history": { summary: "Your sets of an exercise over time, with records" },
+  "POST /exercises": { summary: "Create a custom exercise" },
+  "PATCH /exercises/{id}": { summary: "Change a custom exercise" },
+  "DELETE /exercises/{id}": { summary: "Delete a custom exercise" },
+
+  "GET /templates": { summary: "All workout templates and folders" },
+  "GET /templates/{id}": { summary: "A template with exercises and target sets" },
+  "POST /templates": { summary: "Create a template" },
+  "PUT /templates/{id}": { summary: "Replace a template", description: "Exercises and sets left out are deleted." },
+  "POST /templates/{id}/copy": { summary: "Duplicate a template" },
+  "PUT /templates/{id}/folder": { summary: "Move a template into or out of a folder" },
+  "PUT /templates/order": { summary: "Set the order of templates" },
+  "DELETE /templates/{id}": { summary: "Delete a template", description: "Also removes it from routines." },
+  "POST /templates/folders": { summary: "Create a folder" },
+  "PUT /templates/folders/{id}": { summary: "Rename a folder" },
+  "DELETE /templates/folders/{id}": { summary: "Delete a folder", description: "Its templates are kept, outside any folder." },
+
+  "GET /routines": { summary: "All routines" },
+  "GET /routines/{id}": { summary: "A routine with its tasks, templates and schedule" },
+  "GET /routines/schedule": { summary: "Scheduled routines day by day, with what was done (up to 62 days)" },
+  "POST /routines": { summary: "Create a routine" },
+  "PUT /routines/{id}": { summary: "Replace a routine", description: "Items left out are deleted." },
+  "POST /routines/{id}/copy": { summary: "Duplicate a routine" },
+  "PUT /routines/order": { summary: "Set the order of routines" },
+  "GET /routines/{id}/days/{day}": { summary: "A routine on one day, with ticked items" },
+  "PUT /routines/{id}/days/{day}/items/{itemId}": { summary: "Tick or untick a routine item for a day" },
+  "DELETE /routines/{id}": { summary: "Delete a routine" },
+
+  "GET /workouts": { summary: "Workout history, newest first", description: "Page with `before`." },
+  "GET /workouts/current": { summary: "The workout in progress, or null" },
+  "GET /workouts/{id}": { summary: "A workout with every exercise and set" },
+  "POST /workouts": { summary: "Start a workout, empty or from a template", description: "Only one can be in progress." },
+  "PUT /workouts/{id}": { summary: "Replace a workout's contents", description: "Sets with `completedAt` are done." },
+  "POST /workouts/{id}/finish": { summary: "Finish a workout" },
+  "DELETE /workouts/{id}": { summary: "Delete a workout" },
+
+  "GET /measurements": { summary: "Logged values of one metric, newest first" },
+  "POST /measurements": { summary: "Log a measurement (SI units)" },
+  "DELETE /measurements/{id}": { summary: "Delete a measurement" },
+
+  "GET /goals": { summary: "Goals with progress and projected dates" },
+  "POST /goals": { summary: "Create a goal" },
+  "PATCH /goals/{id}": { summary: "Change a goal" },
+  "DELETE /goals/{id}": { summary: "Delete a goal" },
+
+  "GET /nutrition/target": { summary: "Daily calorie, macro and water targets" },
+  "PUT /nutrition/target": { summary: "Set daily targets" },
+
+  "GET /mood": { summary: "Mood check-ins between two days" },
+  "PUT /mood/{day}": { summary: "Record a day's mood (1–5)" },
+  "DELETE /mood/{day}": { summary: "Delete a day's mood" },
+
+  "GET /photos": { summary: "Progress photos" },
+  "POST /photos": { summary: "Upload a progress photo (multipart form)" },
+  "PATCH /photos/{id}": { summary: "Change a photo's day or pose" },
+  "DELETE /photos/{id}": { summary: "Delete a photo" },
+  "GET /photos/{id}/image": { summary: "A photo's image" },
+  "GET /photos/archive": { summary: "Every photo as a zip" },
+
+  "GET /strength": { summary: "Personal records and strength levels" },
+  "POST /strength/reviews": { summary: "Upload a lift video for review (video body)" },
+  "DELETE /strength/reviews/{id}": { summary: "Delete a lift review" },
+
+  "GET /plan": { summary: "Your plan and what it includes" },
+
+  "GET /webhooks": { summary: "Your webhooks" },
+  "POST /webhooks": { summary: "Add a webhook", description: "The response holds the signing secret. It is shown only once." },
+  "PATCH /webhooks/{id}": { summary: "Change a webhook" },
+  "DELETE /webhooks/{id}": { summary: "Delete a webhook" },
+  "POST /webhooks/{id}/test": { summary: "Send a test event" },
+  "GET /webhooks/{id}/deliveries": { summary: "Recent deliveries and their results" },
+};
+
+/** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */
+const HIDDEN = /^\/(admin|cron|account|connections)(\/|$)|^\/plan\/license$/;
+
+/** Hono wraps a handler when its sub-app has its own error handler; the original is kept on it. */
+function recordedOn(handler: unknown): Recorded | undefined {
+  let h = handler as Record<string | symbol, unknown> | undefined;
+  for (let i = 0; h && i < 5; i++) {
+    if (h[SCHEMA]) return h[SCHEMA] as Recorded;
+    h = h.__COMPOSED_HANDLER as Record<string | symbol, unknown> | undefined;
+  }
+  return undefined;
+}
+
+const toOpenApiPath = (path: string) => path.replace(/:([A-Za-z]+)/g, "{$1}");
+
+const jsonSchema = (schema: z.ZodType) => {
+  const js = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
+  delete js.$schema;
+  return js;
+};
+
+/** Path or query parameters from an object schema. */
+function parameters(where: "path" | "query", schema: z.ZodType) {
+  const js = jsonSchema(schema) as { properties?: Record<string, unknown>; required?: string[] };
+  return Object.entries(js.properties ?? {}).map(([name, s]) => ({
+    name,
+    in: where,
+    required: where === "path" || (js.required ?? []).includes(name),
+    schema: s,
+  }));
+}
+
+/** The OpenAPI 3.1 description of `/api/v1`, read off the routes. */
+export function openApiSpec(routes: Route[], serverUrl: string) {
+  const ops = new Map<string, { method: string; path: string; recorded: Recorded[] }>();
+  for (const r of routes) {
+    if (r.method === "ALL" || !r.path.startsWith(BASE)) continue;
+    const path = toOpenApiPath(r.path.slice(BASE.length) || "/");
+    if (HIDDEN.test(path)) continue;
+    const key = `${r.method} ${path}`;
+    const op = ops.get(key) ?? { method: r.method, path, recorded: [] };
+    const recorded = recordedOn(r.handler);
+    if (recorded) op.recorded.push(recorded);
+    ops.set(key, op);
+  }
+
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const [key, { method, path, recorded }] of ops) {
+    const doc = DOCS[key] ?? { summary: key };
+    const tag = path.split("/")[1] || "general";
+    const params = recorded.flatMap((v) =>
+      v.target === "param" ? parameters("path", v.schema) : v.target === "query" ? parameters("query", v.schema) : [],
+    );
+    // A path parameter without a validator still has to be declared.
+    for (const name of path.match(/\{(\w+)\}/g) ?? []) {
+      const n = name.slice(1, -1);
+      if (!params.some((p) => p.in === "path" && p.name === n)) params.push({ name: n, in: "path", required: true, schema: { type: "string" } });
+    }
+    const json = recorded.find((v) => v.target === "json");
+    const open = path === "/health";
+    paths[path] ??= {};
+    paths[path][method.toLowerCase()] = {
+      operationId: `${method.toLowerCase()}${path.replace(/\{(\w+)\}/g, "By-$1").replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ?? "").toUpperCase())}`,
+      tags: [tag],
+      summary: doc.summary,
+      ...(doc.description && { description: doc.description }),
+      ...(params.length > 0 && { parameters: params }),
+      ...(json && { requestBody: { required: true, content: { "application/json": { schema: jsonSchema(json.schema) } } } }),
+      ...(open && { security: [] }),
+      responses: {
+        "200": { description: "OK. JSON." },
+        ...(method === "POST" && { "201": { description: "Created. JSON." } }),
+        "400": { description: "The request didn't pass validation." },
+        ...(!open && { "401": { description: "Missing or unknown token." } }),
+        "404": { description: "Not found, or not yours." },
+        "429": { description: "Too many requests. Wait for `Retry-After` seconds." },
+      },
+    };
+  }
+
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "1stPlate API",
+      version: "1",
+      description:
+        "Everything the 1stPlate app does goes through this API. Authenticate with a personal access token from Profile → Connections: `Authorization: Bearer 1sp_…`. Units are SI (kg, m, s, L). Days are YYYY-MM-DD in the account's time zone.",
+    },
+    servers: [{ url: new URL(BASE, serverUrl).toString() }],
+    security: [{ token: [] }],
+    components: { securitySchemes: { token: { type: "http", scheme: "bearer", description: "Personal access token (1sp_…)" } } },
+    paths: Object.fromEntries(Object.entries(paths).sort(([a], [b]) => a.localeCompare(b))),
+    webhooks: Object.fromEntries(
+      [...WEBHOOK_EVENTS, { name: "ping", label: "Test event, sent from the Test button" }].map((e) => [
+        e.name,
+        {
+          post: {
+            summary: e.label,
+            description:
+              "Signed with the webhook's secret: the `1stPlate-Signature` header is `t=<unix seconds>,v1=<hex HMAC-SHA256 of \"<t>.<raw body>\">`. Answer with any 2xx within 10 seconds; failures are retried after 1, 5, 30, 120 and 720 minutes.",
+            parameters: [
+              { name: "1stPlate-Event", in: "header", required: true, schema: { type: "string", const: e.name } },
+              { name: "1stPlate-Delivery", in: "header", required: true, schema: { type: "string", format: "uuid" } },
+              { name: "1stPlate-Signature", in: "header", required: true, schema: { type: "string" } },
+            ],
+            requestBody: {
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["id", "event", "createdAt", "data"],
+                    properties: {
+                      id: { type: "string", format: "uuid", description: "Same as 1stPlate-Delivery; the same on retries." },
+                      event: { type: "string", const: e.name },
+                      createdAt: { type: "string", format: "date-time" },
+                      data: { description: "The API's response to the change, or `{ id }` (`{ day }` for mood) for deletions." },
+                    },
+                  },
+                },
+              },
+            },
+            responses: { "200": { description: "Received." } },
+          },
+        },
+      ]),
+    ),
+  };
+}

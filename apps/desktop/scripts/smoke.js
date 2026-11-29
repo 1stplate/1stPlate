@@ -3,6 +3,8 @@
 // data is still there. CI runs this on every platform the app ships for.
 import assert from "node:assert/strict";
 import { fork } from "node:child_process";
+import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -82,6 +84,29 @@ try {
   assert.equal(JSON.parse(listed.content[0].text).templates.length, 10);
   step(`MCP: ${tools.length} tools, reads data with a token`);
 
+  // A webhook on this computer gets a signed event when an AI coach changes something.
+  const received = [];
+  const receiver = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      received.push({ body, signature: req.headers["1stplate-signature"] });
+      res.end();
+    });
+  });
+  await new Promise((r) => receiver.listen(0, "127.0.0.1", r));
+  const hook = await (
+    await call("/api/v1/webhooks", { url: `http://127.0.0.1:${receiver.address().port}/hook`, events: ["template.created"] })
+  ).json();
+  await mcp("tools/call", { name: "create_template", arguments: { name: "From the coach", exercises: [] } });
+  for (let i = 0; i < 50 && received.length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  receiver.close();
+  assert.equal(received.length, 1);
+  const [, t, v1] = received[0].signature.match(/^t=(\d+),v1=(\w+)$/);
+  assert.equal(v1, createHmac("sha256", hook.secret).update(`${t}.${received[0].body}`).digest("hex"));
+  assert.equal(JSON.parse(received[0].body).data.name, "From the coach");
+  step("webhook delivered and signed");
+
   assert.equal((await call("/sign-in")).status, 200);
   step("page render");
 
@@ -89,7 +114,7 @@ try {
   host = await start();
   step(`restart in ${host.readyMs} ms`);
   assert.equal((await (await call("/api/v1/me")).json()).email, "smoke@example.com");
-  assert.equal((await (await call("/api/v1/templates")).json()).templates.length, 10);
+  assert.equal((await (await call("/api/v1/templates")).json()).templates.length, 11);
   assert.equal((await (await call("/api/v1/routines")).json()).length, 1);
   step("session and data survived the restart");
 } finally {

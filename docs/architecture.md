@@ -28,6 +28,14 @@ packages/db     Schema, migrations, client
 Add packages when a second consumer appears (for example `packages/api-client`
 when the mobile app starts), not before.
 
+## API description
+
+`/api/v1/openapi.json` is generated from the routes: every validator records
+its schema (`routes/_validate.ts`) and `server/openapi.ts` reads them back,
+with a one-line summary per endpoint. Add a summary there for each new
+endpoint. The website's /developers page renders a copy (`pnpm api:sync` in
+the website repo).
+
 ## Rules
 
 - **Thin server rendering.** Signed-in screens are client components that
@@ -61,8 +69,6 @@ when the mobile app starts), not before.
 - **Sync protocol** for offline writes: simple last-write-wins over
   `updated_at`, or a sync engine. Decide when the mobile app starts; the web
   app can be online-only until then.
-- **API description.** Generate OpenAPI from the Hono routes. Personal
-  access tokens already exist (Profile → AI coach).
 - **Food data** (phase 3): USDA FoodData Central (public domain) and Open Food
   Facts (ODbL, share-alike). Needs a spike on search quality and on how to
   ship or fetch the dataset for self-hosters.

@@ -20,6 +20,13 @@ AI apps can also connect through OAuth: `jwks` and the `oauth_*` tables
 belong to Better Auth's JWT and MCP plugins. Disconnecting an app deletes
 its `oauth_consent` row and tokens. All of it cascades with the user.
 
+`webhook` holds a user's webhook addresses, the events each wants (`*` for
+all), its signing secret and how many deliveries in a row failed (at 20 it
+is switched off). `webhook_delivery` is one event for one webhook, retried
+with backoff and kept 30 days. Events come from successful API writes
+(`apps/web/src/server/routes/_events.ts`), so the app, scripts and AI coaches
+all trigger them.
+
 ## Account deletion
 
 Deleting an account is a soft delete with a 30-day grace period, then a
