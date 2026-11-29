@@ -89,7 +89,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   competitors of the same sex and bodyweight (OpenPowerlifting data). Pro
   adds an overall score and levels for your age. Elite lifts stay unverified
   until an admin approves a video, which is then deleted
-  ([#80](https://github.com/1stplate/1stplate/issues/80)).
+  ([#37](https://github.com/1stplate/1stplate/issues/37)).
 - Testing happens on the hosted instance, not locally.
 - **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
   spec in [fitness-md.md](fitness-md.md)).
