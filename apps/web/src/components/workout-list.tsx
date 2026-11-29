@@ -16,8 +16,16 @@ export function formatLength(ms: number) {
   return h > 0 ? `${h} h ${minutes % 60} min` : `${minutes} min`;
 }
 
-/** Finished workouts, each linking to its page in history. */
-export function WorkoutList({ workouts, timeZone }: { workouts: Summary[]; timeZone: string }) {
+/** Finished workouts, each linking to its page in history. `exercises: false` leaves the exercise names out. */
+export function WorkoutList({
+  workouts,
+  timeZone,
+  exercises = true,
+}: {
+  workouts: Summary[];
+  timeZone: string;
+  exercises?: boolean;
+}) {
   const day = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
   const year = new Intl.DateTimeFormat(undefined, { timeZone, year: "numeric" });
   const thisYear = year.format(new Date());
@@ -39,7 +47,7 @@ export function WorkoutList({ workouts, timeZone }: { workouts: Summary[]; timeZ
               <span className="block truncate text-sm text-muted">
                 {w.endedAt && `${formatLength(Date.parse(w.endedAt) - Date.parse(w.startedAt))} · `}
                 {w.setCount} {w.setCount === 1 ? "set" : "sets"}
-                {w.exercises.length > 0 && ` · ${w.exercises.join(", ")}`}
+                {exercises && w.exercises.length > 0 && ` · ${w.exercises.join(", ")}`}
               </span>
             </Link>
           </li>

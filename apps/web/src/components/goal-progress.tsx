@@ -35,8 +35,8 @@ function versusPlan(planPerWeek: number, trendPerWeek: number) {
 }
 
 /**
- * Where the goal is heading, e.g. "Projected 14 Mar 2027 · planned 0.9 kg a
- * week, trending 0.6 kg a week · behind plan · 3 weeks after your target
+ * Where the goal is heading, e.g. "Projected 14 Mar 2027 · planned 0.9
+ * kg/week, trending 0.6 kg/week · behind plan · 3 weeks after your target
  * date". Before there is a trend, the date comes from the plan alone. Null
  * when there is neither.
  */
@@ -52,17 +52,17 @@ function projectionText(goal: Goal, unit: UnitSystem, timeZone: string) {
   const day = dayIn(timeZone, new Date(p.projectedAt));
   if (daysBetween(dayIn(timeZone, new Date()), day) <= 0) return "On pace to reach it any day now";
 
-  // `rate` follows the date ("Projected 14 Mar at 0.9 kg a week"); `comparison` is its own part.
+  // `rate` follows the date ("Projected 14 Mar 2027 · 0.9 kg/week"); `comparison` is its own part.
   let rate: string | null = null;
   let comparison: string | null = null;
   if (plan && p.trendPerWeek === null) {
     // Nothing to read yet: the date is the plan's (held to a healthy pace if the date asks for more).
-    rate = `at ${formatRate(subject, p.perWeek, unit)} ${plan.source === "chosen" ? "as planned" : "if you keep a healthy pace"}`;
+    rate = formatRate(subject, p.perWeek, unit);
   } else if (plan && p.trendPerWeek !== null) {
     comparison = `${planned}, trending ${formatRate(subject, p.trendPerWeek, unit)} · ${versusPlan(plan.perWeek, p.trendPerWeek)}`;
   } else if (goal.kind === "measurement") {
     // A weekly rate reads well for body measurements; lift records move in steps, so leave it out there.
-    rate = `at ${formatRate(subject, p.perWeek, unit)}`;
+    rate = formatRate(subject, p.perWeek, unit);
   }
   const late = goal.targetDate ? daysBetween(goal.targetDate, day) : null;
   const versus =
@@ -73,7 +73,7 @@ function projectionText(goal: Goal, unit: UnitSystem, timeZone: string) {
         : late < 0
           ? `${span(-late)} ahead of your target date`
           : "right on your target date";
-  return [`Projected ${formatDay(day)}${rate ? ` ${rate}` : ""}`, comparison, versus].filter(Boolean).join(" · ");
+  return [`Projected ${formatDay(day)}`, rate, comparison, versus].filter(Boolean).join(" · ");
 }
 
 /** A target date that asks for more than is healthy, said once beside the goal. */
