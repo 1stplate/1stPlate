@@ -47,7 +47,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   to the trend as weigh-ins build
   ([#68](https://github.com/1stplate/1stplate/issues/68)).
 - Workout templates (exercises and target sets) live on the Workout screen as
-  cards, grouped in folders, with when each was last done.
+  cards, grouped in folders, with when each was last done. Drag a card to move
+  it between folders; templates outside a folder sit in My Templates.
 - Routines are checklists of tasks and workout templates, scheduled on chosen
   weekdays at one time. Scheduled routines show on the dashboard timeline as
   upcoming, due, past due, done or missed, and the Dashboard tab shows how many
@@ -55,7 +56,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   Reminders are in-app only for now.
 - Nutrition tracks water against a daily target and holds calorie and macro
   targets, set in grams or as calories and percentages. Recovery has a daily
-  mood check-in (1 to 5, with a note). Both show on the dashboard.
+  mood check-in (-2 to 2 with a note; 0 is okay). Both show on the dashboard.
 - AI coaches: Claude or another MCP app can read and update workouts,
   templates, routines, goals, measurements, targets and mood through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
@@ -83,11 +84,14 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Account deletion: from the profile page, a user can delete their account
   (password required). It closes at once, they are emailed the purge date,
   and it is permanently deleted after 30 days unless they sign in and
-  restore it. The admin can place a legal hold on any account (which stops
+  restore it. The admin can also delete an account permanently at once, and
+  can place a legal hold on any account (which stops
   the purge without telling the user), lift it, and download an account's
   data as JSON; all of it is logged in an audit table that outlives the
   account ([data-model.md](data-model.md#account-deletion),
   [operations.md](operations.md#account-deletion-and-purge)).
+- The home page is the sign-in page, beside a bold brand panel; sign-up asks
+  for the password twice.
 - Email through Resend (when `RESEND_API_KEY` is set): new accounts confirm
   their address before signing in, password reset by email, and a notice
   when a password changes ([#29](https://github.com/1stplate/1stplate/issues/29)).

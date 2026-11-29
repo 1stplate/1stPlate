@@ -3,8 +3,10 @@
 Open-source tracking for training, nutrition and wellbeing in one place, on any
 device, hosted by us or by you.
 
-Live at https://app.1stplate.com, with training, routines, records, weigh-ins
-and goals working today. See the [public roadmap](https://www.1stplate.com/roadmap),
+Live at https://app.1stplate.com, with training, routines, records, goals,
+weigh-ins, water and macro targets, mood check-ins and AI coach connections
+working today. Desktop apps for macOS, Windows and Linux are on the
+[releases page](https://github.com/1stplate/1stplate/releases/latest). See the [public roadmap](https://www.1stplate.com/roadmap),
 the [backlog](https://github.com/orgs/1stplate/projects/1) and
 [docs/roadmap.md](docs/roadmap.md).
 
@@ -50,6 +52,7 @@ requests are also welcome as [issues](https://github.com/1stplate/1stplate/issue
 | Path | What |
 |---|---|
 | `apps/web` | Next.js app: UI, auth, and the HTTP API under `/api/v1` |
+| `apps/desktop` | Desktop app: the web app plus its own Postgres, in Electron |
 | `packages/db` | Drizzle schema, migrations, database client |
 | `docs` | Vision, architecture, data model, roadmap |
 
