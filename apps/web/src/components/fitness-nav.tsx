@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 
 const sections = [
   { href: "/fitness/workout", label: "Workout" },
-  { href: "/fitness/history", label: "History" },
   { href: "/fitness/routines", label: "Routines" },
-  { href: "/fitness/exercises", label: "Exercises" },
   { href: "/fitness/strength", label: "Strength" },
+  { href: "/fitness/exercises", label: "Exercises" },
+  { href: "/fitness/history", label: "History" },
 ] as const;
 
 /** The Fitness area's sections, as a segmented control. */

@@ -83,10 +83,11 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
   });
   const weekCount = week.reduce((n, d) => n + d.count, 0);
   const weekSets = week.reduce((n, d) => n + d.sets, 0);
-  const maxSets = Math.max(1, ...week.map((d) => d.sets));
 
   return (
     <>
+      <GoalsCard unit={unit} timeZone={timeZone} />
+
       <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4 lg:grid-cols-4">
         <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-6 lg:col-span-1">
           <span className="flex items-baseline gap-2">
@@ -96,11 +97,18 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
           <span className="grid grid-cols-7 gap-1.5">
             {week.map((d) => (
               <span key={d.key} className="flex flex-col items-center gap-1.5">
+                {/* Sets that day, inside the day's square. */}
                 <span
-                  className={`h-5 w-full rounded border ${
-                    d.count > 0 ? "border-accent bg-accent" : d.isToday ? "border-muted bg-raised" : "border-line bg-raised"
+                  className={`flex h-5 w-full items-center justify-center rounded border font-mono text-[0.625rem] font-semibold ${
+                    d.count > 0
+                      ? "border-accent bg-accent text-on-accent"
+                      : d.isToday
+                        ? "border-muted bg-raised"
+                        : "border-line bg-raised"
                   }`}
-                />
+                >
+                  {d.sets > 0 && d.sets}
+                </span>
                 <span className="font-mono text-[0.625rem] text-muted">{d.label}</span>
               </span>
             ))}
@@ -114,44 +122,15 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
         <SoonTile icon="recovery" label="Sleep" href="/recovery" note="Sleep and recovery" />
       </section>
 
-      <GoalsCard unit={unit} timeZone={timeZone} />
-
-      <div className="grid gap-3 md:gap-4 lg:grid-cols-4">
-        <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5 lg:col-span-3">
-          <h2 className="text-base font-semibold">Timeline</h2>
-          <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
-          {workouts.length > TIMELINE_LENGTH && (
-            <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
-              All workouts →
-            </Link>
-          )}
-        </section>
-
-        <section aria-label="Sets this week" className="min-w-0 rounded-xl border border-line bg-surface px-5.5 py-5">
-          <div className="mb-4 flex items-baseline justify-between">
-            <h2 className="text-base font-semibold">Sets</h2>
-            <span className="font-mono text-xs text-muted">this week</span>
-          </div>
-          <div className="flex h-28 items-end gap-2.5">
-            {week.map((d) => (
-              <div key={d.key} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <span className="font-mono text-[0.625rem] text-muted">{d.sets > 0 ? d.sets : ""}</span>
-                <div
-                  className={`w-full rounded-t ${d.sets > 0 ? (d.isToday ? "bg-accent" : "bg-muted") : "bg-line"}`}
-                  style={{ height: d.sets > 0 ? `${Math.max(6, (d.sets / maxSets) * 88)}%` : "2px" }}
-                />
-              </div>
-            ))}
-          </div>
-          <div className="mt-2 flex gap-2.5 border-t border-line pt-2">
-            {week.map((d) => (
-              <span key={d.key} className={`flex-1 text-center font-mono text-[0.625rem] ${d.isToday ? "text-foreground" : "text-muted"}`}>
-                {d.label}
-              </span>
-            ))}
-          </div>
-        </section>
-      </div>
+      <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
+        <h2 className="text-base font-semibold">Timeline</h2>
+        <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
+        {workouts.length > TIMELINE_LENGTH && (
+          <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
+            All workouts →
+          </Link>
+        )}
+      </section>
 
       <Link href="/dashboard/soon" className="text-sm font-medium text-accent">
         Coming to 1stPlate →

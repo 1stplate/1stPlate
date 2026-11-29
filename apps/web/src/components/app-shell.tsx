@@ -73,10 +73,13 @@ function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
-        <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-6 ${onLogger ? "pb-[calc(var(--tabbar-h)+6rem)]" : "pb-[calc(var(--tabbar-h)+1.5rem)]"} md:px-8 md:pt-8 md:pb-12`}>
+        <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${onLogger ? "pb-[calc(var(--tabbar-h)+6rem)]" : "pb-[calc(var(--tabbar-h)+1.5rem)]"} md:px-8 md:pt-8 md:pb-12`}>
           {children}
         </div>
       </main>
+
+      {/* Installed on a phone the page runs under the status bar; keep that strip opaque. */}
+      <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background md:hidden" />
 
       <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
         <nav

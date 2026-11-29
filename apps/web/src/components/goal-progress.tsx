@@ -150,9 +150,7 @@ export function GoalProgress({
         ) : goal.current === null ? (
           goal.kind === "lift" ? "Not logged yet" : "Nothing logged yet"
         ) : (
-          [remaining, goal.start !== null && `started at ${formatGoalValue(subject, goal.start, unit)}`]
-            .filter(Boolean)
-            .join(" · ")
+          remaining
         )}
       </span>
       {projection && <span className="text-xs text-muted">{projection}</span>}

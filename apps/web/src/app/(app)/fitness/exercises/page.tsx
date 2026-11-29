@@ -3,12 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Icon } from "@/components/icons";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { categoriesOf, exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
 import { capitalize, muscles, trackingTypeLabels } from "@/lib/labels";
-
-const SHOWN = 100;
 
 type TrackingType = keyof typeof trackingTypeLabels;
 
@@ -18,6 +17,7 @@ export default function ExercisesPage() {
   const [muscle, setMuscle] = useState("");
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string>();
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
 
   const [category, setCategory] = useState("");
   const categories = useMemo(() => categoriesOf(exercises.data ?? []), [exercises.data]);
@@ -26,6 +26,7 @@ export default function ExercisesPage() {
     () => filterExercises(exercises.data ?? [], search, muscle, category),
     [exercises.data, search, muscle, category],
   );
+  const groups = useMemo(() => groupExercises(matches), [matches]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -81,35 +82,79 @@ export default function ExercisesPage() {
         <p className="text-sm text-muted">No exercises match.</p>
       )}
 
-      <ul className="divide-y divide-line">
-        {matches.slice(0, SHOWN).map((e) => (
-          <li key={e.id}>
+      {groups.map((g) => {
+        const expanded = search.trim() !== "" || groups.length === 1 || openGroups.has(g.key);
+        return (
+          <section key={g.key} className="rounded-xl border border-line bg-surface">
             <button
-              className="flex w-full items-center justify-between gap-3 py-3 text-left"
-              aria-expanded={openId === e.id}
-              onClick={() => setOpenId(openId === e.id ? undefined : e.id)}
+              className="flex min-h-12 w-full items-center gap-3 px-4 text-left"
+              aria-expanded={expanded}
+              onClick={() =>
+                setOpenGroups((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(g.key)) next.delete(g.key);
+                  else next.add(g.key);
+                  return next;
+                })
+              }
             >
-              <span>
-                <span className="font-medium">{e.name}</span>
-                <span className="block text-sm text-muted">{exerciseSubtitle(e)}</span>
-              </span>
-              {e.custom && (
-                <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium">
-                  Custom
-                </span>
-              )}
+              <span className="flex-1 font-semibold">{capitalize(g.key)}</span>
+              <span className="font-mono text-xs text-muted">{g.items.length}</span>
+              <Icon name="chevron" size={16} className={`text-muted transition-transform ${expanded ? "rotate-90" : ""}`} />
             </button>
-            {openId === e.id && <ExerciseDetail id={e.id} onDeleted={() => setOpenId(undefined)} />}
-          </li>
-        ))}
-      </ul>
-      {matches.length > SHOWN && (
-        <p className="text-sm text-muted">
-          Showing {SHOWN} of {matches.length}. Search to narrow the list.
-        </p>
-      )}
+            {expanded && (
+              <ul className="divide-y divide-line border-t border-line">
+                {g.items.map((e) => (
+                  <li key={e.id}>
+                    <button
+                      className={`flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised ${openId === e.id ? "bg-raised" : ""}`}
+                      aria-expanded={openId === e.id}
+                      onClick={() => setOpenId(openId === e.id ? undefined : e.id)}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">{e.name}</span>
+                        <span className="block text-sm text-muted">{exerciseSubtitle(e)}</span>
+                      </span>
+                      {e.custom && (
+                        <span className="rounded-full bg-raised px-2 py-0.5 text-xs font-medium">Custom</span>
+                      )}
+                      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-muted">
+                        <span className="hidden sm:inline">{openId === e.id ? "Hide" : "Details"}</span>
+                        <Icon
+                          name="chevron"
+                          size={16}
+                          className={`transition-transform ${openId === e.id ? "-rotate-90" : "rotate-90"}`}
+                        />
+                      </span>
+                    </button>
+                    {openId === e.id && <ExerciseDetail id={e.id} onDeleted={() => setOpenId(undefined)} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
+}
+
+/** Exercises by primary muscle; activities and the rest by category. Muscles first. */
+function groupExercises<T extends { primaryMuscle: string | null; category: string | null }>(items: T[]) {
+  const byKey = new Map<string, T[]>();
+  for (const e of items) {
+    const key = e.primaryMuscle ?? e.category ?? "other";
+    byKey.set(key, [...(byKey.get(key) ?? []), e]);
+  }
+  const isMuscle = (k: string) => (muscles as readonly string[]).includes(k);
+  return [...byKey]
+    .map(([key, items]) => ({ key, items }))
+    .sort(
+      (a, b) =>
+        Number(!isMuscle(a.key)) - Number(!isMuscle(b.key)) ||
+        Number(a.key === "other") - Number(b.key === "other") ||
+        a.key.localeCompare(b.key),
+    );
 }
 
 function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) {
@@ -127,18 +172,18 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
     },
   });
 
-  if (detail.isPending) return <p className="pb-3 text-sm text-muted">Loading…</p>;
+  if (detail.isPending) return <p className="bg-raised px-4 pb-3 text-sm text-muted">Loading…</p>;
   if (detail.isError) return <ErrorText>Could not load this exercise.</ErrorText>;
   const e = detail.data;
 
   return (
-    <div className="flex flex-col gap-2 pb-4 text-sm">
+    <div className="flex flex-col gap-2 bg-raised px-4 pt-1 pb-4 text-sm">
       <p className="text-muted">
         Tracks: {trackingTypeLabels[e.trackingType].toLowerCase()}
         {e.secondaryMuscles.length > 0 && ` · Also works: ${e.secondaryMuscles.join(", ")}`}
       </p>
       {e.instructions && <p className="whitespace-pre-line leading-6">{e.instructions}</p>}
-      <Link href={`/fitness/exercises/${e.id}`} className="font-medium hover:underline">
+      <Link href={`/fitness/exercises/${e.id}`} className="font-medium text-accent hover:underline">
         History and records →
       </Link>
       {e.custom && (

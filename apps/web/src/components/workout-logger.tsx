@@ -435,7 +435,7 @@ export function WorkoutLogger({
       <DurationSuggestions />
       {editingPast && (
         // Opaque backing so content scrolling under the sticky bar stays hidden.
-        <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
+        <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
           <div
             role="status"
             className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3"
