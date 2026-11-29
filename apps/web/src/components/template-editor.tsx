@@ -267,7 +267,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
           </Field>
           <Field label="Folder">
             <Select value={draft.folderId} onChange={(e) => update((d) => ({ ...d, folderId: e.target.value }))}>
-              <option value="">No folder</option>
+              <option value="">My Templates</option>
               {folders.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}

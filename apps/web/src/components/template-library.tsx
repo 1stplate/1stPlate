@@ -11,6 +11,11 @@ import { useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
 
 type Folder = Library["folders"][number];
 
+/** Drag data type for a template card; the value is the template id. */
+const DRAG_TYPE = "application/x-1stplate-template";
+/** Name of the default section for templates outside any folder. */
+const DEFAULT_SECTION = "My Templates";
+
 const menuItem = "block w-full px-3 py-2 text-left text-sm hover:bg-raised disabled:opacity-50";
 const iconButton = "flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-foreground";
 
@@ -30,6 +35,18 @@ export function TemplateLibrary() {
       setAddingFolder(false);
       void refresh();
     },
+  });
+
+  const move = useMutation({
+    mutationFn: async ({ id, folderId }: { id: string; folderId: string | null }) =>
+      ok(api.templates[":id"].folder.$put({ param: { id }, json: { folderId } })),
+    onMutate: async ({ id, folderId }) => {
+      await queryClient.cancelQueries({ queryKey: templatesKey, exact: true });
+      queryClient.setQueryData<Library>(templatesKey, (old) =>
+        old && { ...old, templates: old.templates.map((t) => (t.id === id ? { ...t, folderId } : t)) },
+      );
+    },
+    onSettled: () => void refresh(),
   });
 
   const folders = library.data?.folders ?? [];
@@ -87,6 +104,7 @@ export function TemplateLibrary() {
       <ErrorText>
         {(library.isError && "Could not load templates.") ||
           (addFolder.isError && "Could not add the folder.") ||
+          (move.isError && "Could not move the template. Try again.") ||
           (start.isError &&
             (start.error instanceof WorkoutInProgress
               ? "A workout is already in progress."
@@ -99,61 +117,92 @@ export function TemplateLibrary() {
         </p>
       )}
 
-      {folders.map((f) => (
-        <FolderSection
-          key={f.id}
-          folder={f}
-          folders={folders}
-          templates={templates.filter((t) => t.folderId === f.id)}
-          starting={start.isPending}
-          onStart={(t) => start.mutate({ templateId: t.id })}
-        />
-      ))}
-      {loose.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {folders.length > 0 && <h3 className="font-semibold">Not in a folder ({loose.length})</h3>}
-          <Grid templates={loose} folders={folders} starting={start.isPending} onStart={(t) => start.mutate({ templateId: t.id })} />
-        </div>
+      {library.isSuccess && (templates.length > 0 || folders.length > 0) && (
+        <>
+          <FolderSection
+            folder={null}
+            folders={folders}
+            templates={loose}
+            starting={start.isPending}
+            onStart={(t) => start.mutate({ templateId: t.id })}
+            onMove={(id, folderId) => move.mutate({ id, folderId })}
+          />
+          {folders.map((f) => (
+            <FolderSection
+              key={f.id}
+              folder={f}
+              folders={folders}
+              templates={templates.filter((t) => t.folderId === f.id)}
+              starting={start.isPending}
+              onStart={(t) => start.mutate({ templateId: t.id })}
+              onMove={(id, folderId) => move.mutate({ id, folderId })}
+            />
+          ))}
+        </>
       )}
     </section>
   );
 }
 
+/** A collapsible group of templates that cards can be dropped on. `folder: null` is the default "My Templates" group. */
 function FolderSection({
   folder,
   folders,
   templates,
   starting,
   onStart,
+  onMove,
 }: {
-  folder: Folder;
+  folder: Folder | null;
   folders: Folder[];
   templates: TemplateSummary[];
   starting: boolean;
   onStart: (t: TemplateSummary) => void;
+  onMove: (templateId: string, folderId: string | null) => void;
 }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(true);
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(folder.name);
+  const [name, setName] = useState(folder?.name ?? "");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const folderId = folder?.id ?? null;
+  const title = folder?.name ?? DEFAULT_SECTION;
   const refresh = () => queryClient.invalidateQueries({ queryKey: templatesKey, exact: true });
 
   const rename = useMutation({
-    mutationFn: async () => ok(api.templates.folders[":id"].$put({ param: { id: folder.id }, json: { name: name.trim() } })),
+    mutationFn: async () => ok(api.templates.folders[":id"].$put({ param: { id: folderId! }, json: { name: name.trim() } })),
     onSuccess: () => {
       setRenaming(false);
       void refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: async () => ok(api.templates.folders[":id"].$delete({ param: { id: folder.id } })),
+    mutationFn: async () => ok(api.templates.folders[":id"].$delete({ param: { id: folderId! } })),
     onSuccess: () => void refresh(),
   });
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className={`-m-2 flex flex-col gap-3 rounded-xl p-2 transition-colors ${dropping ? "bg-accent-soft ring-2 ring-accent" : ""}`}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(e) => {
+        setDropping(false);
+        const id = e.dataTransfer.getData(DRAG_TYPE);
+        if (!id) return;
+        e.preventDefault();
+        if (!templates.some((t) => t.id === id)) onMove(id, folderId);
+      }}
+    >
       <div className="relative flex items-center gap-2">
         {renaming ? (
           <form
@@ -181,11 +230,11 @@ function FolderSection({
             <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
             <Icon name="folder" size={17} className="shrink-0 text-muted" />
             <span className="truncate font-semibold">
-              {folder.name} ({templates.length})
+              {title} ({templates.length})
             </span>
           </button>
         )}
-        {!renaming && (
+        {folder && !renaming && (
           <Menu open={menu} onOpenChange={setMenu} label={`${folder.name} options`}>
             <button type="button" className={menuItem} onClick={() => (setMenu(false), setRenaming(true))}>
               Rename
@@ -198,7 +247,7 @@ function FolderSection({
       </div>
       {confirmingDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line p-3 text-sm">
-          <span className="flex-1">Delete “{folder.name}”? Its templates stay, out of any folder.</span>
+          <span className="flex-1">Delete “{title}”? Its templates move to {DEFAULT_SECTION}.</span>
           <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
             Yes, delete
           </Button>
@@ -212,12 +261,12 @@ function FolderSection({
         (templates.length === 0 ? (
           <p className="text-sm text-muted">
             Empty.{" "}
-            <Link href={`${TEMPLATES_PATH}/new?folder=${folder.id}`} className="font-medium text-accent">
+            <Link href={`${TEMPLATES_PATH}/new${folderId ? `?folder=${folderId}` : ""}`} className="font-medium text-accent">
               Add a template →
             </Link>
           </p>
         ) : (
-          <Grid templates={templates} folders={folders} starting={starting} onStart={onStart} />
+          <Grid templates={templates} folders={folders} starting={starting} onStart={onStart} onMove={onMove} />
         ))}
     </div>
   );
@@ -228,17 +277,19 @@ function Grid({
   folders,
   starting,
   onStart,
+  onMove,
 }: {
   templates: TemplateSummary[];
   folders: Folder[];
   starting: boolean;
   onStart: (t: TemplateSummary) => void;
+  onMove: (templateId: string, folderId: string | null) => void;
 }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
       {templates.map((t) => (
         <li key={t.id}>
-          <TemplateCard template={t} folders={folders} starting={starting} onStart={() => onStart(t)} />
+          <TemplateCard template={t} folders={folders} starting={starting} onStart={() => onStart(t)} onMove={(f) => onMove(t.id, f)} />
         </li>
       ))}
     </ul>
@@ -250,23 +301,22 @@ function TemplateCard({
   folders,
   starting,
   onStart,
+  onMove,
 }: {
   template: TemplateSummary;
   folders: Folder[];
   starting: boolean;
   onStart: () => void;
+  onMove: (folderId: string | null) => void;
 }) {
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: templatesKey, exact: true });
 
   const copy = useMutation({
     mutationFn: async () => ok(api.templates[":id"].copy.$post({ param: { id: t.id } })),
-    onSuccess: () => void refresh(),
-  });
-  const moveTo = useMutation({
-    mutationFn: async (folderId: string | null) => ok(api.templates[":id"].folder.$put({ param: { id: t.id }, json: { folderId } })),
     onSuccess: () => void refresh(),
   });
   const remove = useMutation({
@@ -278,9 +328,18 @@ function TemplateCard({
   });
 
   return (
-    <div className="flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4">
+    <div
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, t.id);
+        e.dataTransfer.effectAllowed = "move";
+        setDragging(true);
+      }}
+      onDragEnd={() => setDragging(false)}
+      className={`flex h-full cursor-grab flex-col gap-2 rounded-xl border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-50" : ""}`}
+    >
       <div className="relative flex items-start gap-2">
-        <Link href={`${TEMPLATES_PATH}/${t.id}`} className="min-w-0 flex-1 font-semibold hover:underline">
+        <Link href={`${TEMPLATES_PATH}/${t.id}`} draggable={false} className="min-w-0 flex-1 font-semibold hover:underline">
           {t.name}
         </Link>
         <Menu open={menu} onOpenChange={setMenu} label={`${t.name} options`}>
@@ -293,14 +352,14 @@ function TemplateCard({
           {folders.length > 0 && (
             <>
               <span className="label block px-3 pt-2 pb-1">Move to</span>
-              {[{ id: null, name: "No folder" }, ...folders]
+              {[{ id: null, name: DEFAULT_SECTION }, ...folders]
                 .filter((f) => f.id !== (t.folderId ?? null))
                 .map((f) => (
                   <button
                     key={f.id ?? "none"}
                     type="button"
                     className={menuItem}
-                    onClick={() => (setMenu(false), moveTo.mutate(f.id))}
+                    onClick={() => (setMenu(false), onMove(f.id))}
                   >
                     {f.name}
                   </button>
@@ -342,7 +401,7 @@ function TemplateCard({
           </Button>
         </div>
       )}
-      <ErrorText>{(copy.isError || moveTo.isError || remove.isError) && "Could not save that. Try again."}</ErrorText>
+      <ErrorText>{(copy.isError || remove.isError) && "Could not save that. Try again."}</ErrorText>
     </div>
   );
 }
