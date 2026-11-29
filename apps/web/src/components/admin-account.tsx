@@ -7,7 +7,7 @@ import { api, ok } from "@/lib/api";
 import { AdminPhotos } from "./admin-photos";
 import { AdminPlan } from "./admin-plan";
 import type { AdminPlans, AdminUser } from "./admin-users";
-import { Button, DetailList, ErrorText, Field, Textarea } from "./ui";
+import { Button, DetailList, ErrorText, Field, Input, Textarea } from "./ui";
 
 type AuditEntry = InferResponseType<typeof api.admin.audit.$get, 200>["entries"][number];
 
@@ -32,6 +32,7 @@ const actionLabels: Record<AuditEntry["action"], string> = {
 };
 
 function actorLabel(entry: AuditEntry) {
+  if (entry.action === "purged" && entry.actorEmail) return `${entry.actorEmail} (deleted now)`;
   if (!entry.actorEmail) return entry.action === "purged" ? "Purge job" : "Automatic";
   return entry.actorId === entry.userId ? "The user" : entry.actorEmail;
 }
@@ -39,7 +40,8 @@ function actorLabel(entry: AuditEntry) {
 /** Status, plan, legal hold, export and history for one account. Opened from its row. */
 export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPlans }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<"hold" | "lift">();
+  const [form, setForm] = useState<"hold" | "lift" | "delete">();
+  const [confirmEmail, setConfirmEmail] = useState("");
   const [reason, setReason] = useState("");
 
   const refresh = () => {
@@ -59,6 +61,15 @@ export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPla
       setReason("");
       refresh();
     },
+  });
+  const remove = useMutation({
+    mutationFn: async () =>
+      (
+        await ok(
+          api.admin.users[":id"].delete.$post({ param: { id: user.id }, json: { reason: reason.trim(), email: confirmEmail.trim() } }),
+        )
+      ).json(),
+    onSuccess: refresh,
   });
   const download = useMutation({
     mutationFn: async () => {
@@ -81,9 +92,11 @@ export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPla
         ? "Closed; grace period over, awaiting purge or kept by a legal hold"
         : `Closed by the user on ${dateFormat.format(new Date(user.deletionRequestedAt))}`;
 
-  function open(which: "hold" | "lift") {
+  function open(which: "hold" | "lift" | "delete") {
     hold.reset();
+    remove.reset();
     setReason("");
+    setConfirmEmail("");
     setForm(which);
   }
 
@@ -107,7 +120,43 @@ export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPla
         ]}
       />
 
-      {form ? (
+      {form === "delete" ? (
+        <form
+          className="flex flex-col gap-3 rounded-xl border border-danger p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            remove.mutate();
+          }}
+        >
+          <p className="text-sm">
+            This permanently deletes {user.email} and all of its data now, with no grace period. It can&apos;t be undone.
+            The user is not emailed.
+          </p>
+          <Field label="Reason">
+            <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={3} />
+          </Field>
+          <Field label="Type the account's email to confirm">
+            <Input value={confirmEmail} onChange={(e) => setConfirmEmail(e.target.value)} autoComplete="off" required />
+          </Field>
+          <ErrorText>
+            {remove.isError && "Could not delete. The admin account, and accounts under legal hold, can't be deleted."}
+          </ErrorText>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              variant="danger"
+              disabled={
+                remove.isPending || reason.trim().length < 3 || confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()
+              }
+            >
+              {remove.isPending ? "Deleting…" : "Delete permanently"}
+            </Button>
+            <Button type="button" variant="secondary" disabled={remove.isPending} onClick={() => setForm(undefined)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : form ? (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -141,6 +190,11 @@ export function AdminAccount({ user, plans }: { user: AdminUser; plans: AdminPla
           <Button variant="secondary" onClick={() => download.mutate()} disabled={download.isPending}>
             {download.isPending ? "Preparing…" : "Download data (JSON)"}
           </Button>
+          {!user.hold && (
+            <Button variant="danger" onClick={() => open("delete")}>
+              Delete account
+            </Button>
+          )}
         </div>
       )}
       <ErrorText>{download.isError && "Could not export this account. Try again."}</ErrorText>

@@ -3,7 +3,8 @@ import { validate as zValidator } from "./_validate";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { accountState, audit, purgeDate, runPurge } from "../account-deletion";
+import { accountState, audit, deleteAccountNow, purgeDate, runPurge } from "../account-deletion";
+import { isAdmin } from "../admin";
 import { exportAccount } from "../account-export";
 import { MAX_KEY_DAYS, TIER_NAMES, TIERS } from "@/lib/plans";
 import { db } from "../db";
@@ -22,6 +23,8 @@ const { user, session, workout, legalHold, accountAudit, plan, progressPhoto, li
 const userId = sql.raw(`"user"."id"`);
 
 const reasonBody = z.object({ reason: z.string().trim().min(3).max(2000) });
+/** `email` must match the account's, typed by the admin to confirm. */
+const deleteUserBody = z.object({ reason: z.string().trim().min(3).max(2000), email: z.string().trim().max(320) });
 const auditQuery = z.object({ userId: z.string().max(200).optional() });
 const planBody = z.object({
   tier: z.enum(TIERS),
@@ -194,6 +197,20 @@ export const adminRoutes = new Hono<AuthEnv>()
     });
     if (!lifted) return c.json({ error: "not_held" }, 404);
     return c.json({ held: false }, 200);
+  })
+  // Permanently delete an account now, without the 30-day grace period.
+  .post("/users/:id/delete", zValidator("json", deleteUserBody), async (c) => {
+    const admin = c.get("user");
+    const { reason, email } = c.req.valid("json");
+    const [target] = await db.select({ id: user.id, email: user.email }).from(user).where(eq(user.id, c.req.param("id")));
+    if (!target) return c.json({ error: "not_found" }, 404);
+    if (email.toLowerCase() !== target.email.toLowerCase()) return c.json({ error: "email_mismatch" }, 400);
+    // Deleting the admin account would hand the instance to someone else (see server/admin.ts).
+    if (await isAdmin(target)) return c.json({ error: "admin_account" }, 403);
+    const outcome = await deleteAccountNow(target.id, admin, reason);
+    if (outcome === "not_found") return c.json({ error: "not_found" }, 404);
+    if (outcome === "held") return c.json({ error: "held" }, 409);
+    return c.json({ deleted: true }, 200);
   })
   // Everything stored for one account, as a JSON download. Each export is logged.
   .get("/users/:id/export", async (c) => {

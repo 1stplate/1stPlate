@@ -67,7 +67,7 @@ const DOCS: Record<string, Doc> = {
   "PUT /nutrition/target": { summary: "Set daily targets" },
 
   "GET /mood": { summary: "Mood check-ins between two days" },
-  "PUT /mood/{day}": { summary: "Record a day's mood (1–5)" },
+  "PUT /mood/{day}": { summary: "Record a day's mood (-2 to 2)" },
   "DELETE /mood/{day}": { summary: "Delete a day's mood" },
 
   "GET /photos": { summary: "Progress photos" },

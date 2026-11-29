@@ -185,7 +185,7 @@ Initial metric names and canonical units:
 | `hrv_sdnn` | `ms` | point |
 | `sleep_duration` | `s` | interval |
 | `water` | `L` (one drink) | point |
-| `mood` | `score` (1 to 5); one a day, `source_id` `day:<date>` | point |
+| `mood` | `score` (-2 to 2, 0 is okay); one a day, `source_id` `day:<date>` | point |
 | `stress` | `score` (1 to 5) | point |
 | `neck_circumference`, `shoulder_circumference`, `chest_circumference`, `waist_circumference`, `hip_circumference`, `bicep_circumference`, `forearm_circumference`, `thigh_circumference`, `calf_circumference` | `m` | point |
 

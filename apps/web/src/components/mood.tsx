@@ -5,9 +5,9 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Textarea } from "@/components/ui";
 import { addDays } from "@/lib/schedule";
-import { MOODS, moodLabel, useCheckIn, useMoods, useToday } from "@/lib/mood";
+import { formatMood, MOODS, moodLabel, useCheckIn, useMoods, useToday } from "@/lib/mood";
 
-/** Five buttons, 1 (awful) to 5 (great). */
+/** Five buttons, -2 (awful) to 2 (great). */
 export function MoodPicker({
   value,
   disabled,
@@ -35,7 +35,7 @@ export function MoodPicker({
               selected ? "border-accent bg-accent-soft text-accent" : "border-line hover:bg-raised"
             }`}
           >
-            <span className="font-mono text-base font-semibold">{m.score}</span>
+            <span className="font-mono text-base font-semibold">{formatMood(m.score)}</span>
             <span className={`${compact ? "text-[0.625rem]" : "text-xs"} text-muted`}>{m.label}</span>
           </button>
         );
@@ -94,7 +94,7 @@ export function MoodCard() {
   );
 }
 
-/** One bar per day, taller for a better mood; empty days stay blank. */
+/** One bar per day from a 0 line: up for a good day, down for a bad one; empty days stay blank. */
 function MoodHistory({ days, today }: { days: { day: string; score: number; note: string | null }[]; today: string }) {
   const byDay = new Map(days.map((d) => [d.day, d]));
   const keys = Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, i - HISTORY_DAYS + 1));
@@ -105,30 +105,38 @@ function MoodHistory({ days, today }: { days: { day: string; score: number; note
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <div className="flex h-20 items-end gap-0.5" role="img" aria-label={`${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
+      <div className="relative flex h-24 gap-0.5" role="img" aria-label={`${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
+        <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
         {keys.map((k) => {
           const d = byDay.get(k);
+          const tall = d ? Math.max(4, (Math.abs(d.score) / 2) * 50) : 0;
           return (
             <span
               key={k}
-              title={d ? `${label.format(new Date(`${k}T00:00:00Z`))}: ${moodLabel(d.score)}` : undefined}
-              className={`flex-1 rounded-sm ${d ? "bg-accent" : "bg-raised"}`}
-              style={{ height: d ? `${(d.score / 5) * 100}%` : "6%" }}
-            />
+              title={d ? `${label.format(new Date(`${k}T00:00:00Z`))}: ${formatMood(d.score)} ${moodLabel(d.score)}` : undefined}
+              className="relative flex-1"
+            >
+              {d && (
+                <span
+                  className={`absolute inset-x-0 rounded-sm ${d.score < 0 ? "bg-muted" : "bg-accent"}`}
+                  style={d.score < 0 ? { top: "50%", height: `${tall}%` } : { bottom: "50%", height: `${tall}%` }}
+                />
+              )}
+            </span>
           );
         })}
       </div>
       <p className="font-mono text-xs text-muted">
         {average === null
           ? "No check-ins yet"
-          : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${average.toFixed(1)} (${moodLabel(Math.round(average)).toLowerCase()})`}
+          : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${formatMood(average, 1)} (${moodLabel(Math.round(average)).toLowerCase()})`}
       </p>
       {withNotes.length > 0 && (
         <ul className="divide-y divide-line border-t border-line">
           {withNotes.slice(0, 7).map((d) => (
             <li key={d.day} className="flex flex-col gap-0.5 py-2 text-sm">
               <span className="text-xs text-muted">
-                {label.format(new Date(`${d.day}T00:00:00Z`))} · {moodLabel(d.score)}
+                {label.format(new Date(`${d.day}T00:00:00Z`))} · {formatMood(d.score)} {moodLabel(d.score)}
               </span>
               <span>{d.note}</span>
             </li>

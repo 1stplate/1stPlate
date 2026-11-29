@@ -30,7 +30,7 @@ const rangeQuery = z
   .refine((q) => q.from <= q.to && q.to <= addDays(q.from, 366), { message: "bad range" });
 const dayParam = z.object({ day });
 const checkInBody = z.object({
-  score: z.number().int().min(1).max(5),
+  score: z.number().int().min(-2).max(2),
   note: z.string().trim().max(500).nullable().optional(),
 });
 
