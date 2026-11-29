@@ -462,9 +462,20 @@ export function WorkoutLogger({
             className="border-transparent! bg-transparent! px-0 text-2xl font-semibold tracking-tight focus:border-transparent!"
           />
           {!finished && (
-            <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
-              Finish
-            </Button>
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={discard.isPending}
+                // Nothing logged yet: nothing to lose, so no need to ask.
+                onClick={() => (done === 0 ? discard.mutate() : setEnding("discard"))}
+              >
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
+                Finish
+              </Button>
+            </>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">

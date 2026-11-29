@@ -49,7 +49,7 @@ export default function PhotosPage() {
           </Button>
         )}
         {canAdd && mode === "timeline" && (
-          <PrimaryAction label="Add photos" short="Add" onClick={() => setMode("add")} />
+          <PrimaryAction label="Add photos" onClick={() => setMode("add")} />
         )}
       </PageHeader>
 

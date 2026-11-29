@@ -23,8 +23,9 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   offers Restore, which clears the column.
 - 30 days after `deletion_requested_at` the account is **gone**. The purge
   deletes the `user` row, and every user-owned table goes with it:
-  `session`, `account`, `profile`, `measurement`, `goal`, `routine` (then
-  `routine_exercise`, `routine_set`), `workout` (then `workout_exercise`,
+  `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
+  `template` (then `template_exercise`, `template_set`), `routine` (then
+  `routine_item`, `routine_check`), `workout` (then `workout_exercise`,
   `workout_set`) and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
@@ -116,9 +117,13 @@ reviewed, unless the account is held.
 
 ```
 exercise                      library; owner_id null = built-in, else custom
-routine                       reusable template
-└─ routine_exercise           ordered; optional superset group and rest time
-   └─ routine_set             targets: reps range, weight, RPE, duration, distance
+template_folder               optional grouping of templates
+template                      a saved workout
+└─ template_exercise          ordered; optional superset group and rest time
+   └─ template_set            targets: reps range, weight, RPE, duration, distance
+routine                       a checklist, optionally scheduled on weekdays at one time
+├─ routine_item               ordered; a task, or a template
+└─ routine_check              an item ticked off on a calendar day
 workout                       a performed session; ended_at null = in progress
 └─ workout_exercise           ordered
    └─ workout_set             actuals: weight, reps, duration, distance, RPE
@@ -136,8 +141,11 @@ whose `category` is `outdoor`, `water sports`, `winter sports`, `sports`,
 `martial arts`, `mind and body`, `dance` or `cardio`, tracked by time or by
 distance and time.
 
-Starting a workout from a routine copies the routine's exercises and sets into
-`workout_*` rows, so editing a routine later never rewrites history.
+Starting a workout from a template copies its exercises and sets into
+`workout_*` rows, so editing a template later never rewrites history.
+`workout.template_id` records which template it came from (for "last done").
+Started from a routine's template item, it also carries `routine_id` and
+`routine_day`, and finishing it ticks that item off for the day.
 
 ## Measurements
 
@@ -158,7 +166,8 @@ Initial metric names and canonical units:
 | `resting_heart_rate` | `bpm` | point |
 | `hrv_sdnn` | `ms` | point |
 | `sleep_duration` | `s` | interval |
-| `mood` | `score` (1 to 5) | point |
+| `water` | `L` (one drink) | point |
+| `mood` | `score` (1 to 5); one a day, `source_id` `day:<date>` | point |
 | `stress` | `score` (1 to 5) | point |
 | `neck_circumference`, `shoulder_circumference`, `chest_circumference`, `waist_circumference`, `hip_circumference`, `bicep_circumference`, `forearm_circumference`, `thigh_circumference`, `calf_circumference` | `m` | point |
 
@@ -207,10 +216,18 @@ up) is projected at that healthy maximum instead, and the UI warns. Later,
 nutrition can set the pace from a calorie target. The maths is in
 `apps/web/src/lib/pace.ts`.
 
+## Nutrition targets
+
+`nutrition_target` holds one row per user: a daily water target in litres
+and calorie and macro targets. Only what the user entered is stored: grams
+(as kg) in `grams` mode, or calories and each macro's share of them in
+`split` mode. The other side is derived at 4 kcal per gram of protein or
+carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
+
 ## Planned
 
 - **Nutrition:** `food` (with source provenance), `serving`, `recipe`,
-  `food_log_entry`, `nutrition_target`. Trend weight and energy expenditure
+  `food_log_entry`. Trend weight and energy expenditure
   are derived from `food_log_entry` and `body_mass` measurements.
 - **Biomarkers (Recovery):** lab results (lipids, glucose, HbA1c, ferritin,
   vitamin D...) as measurements with a `lab:` metric prefix, plus reference

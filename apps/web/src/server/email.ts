@@ -174,7 +174,7 @@ export function sendAccountDeletionEmail(to: string, name: string, purgeDate: st
       heading: "Your account is closed",
       lines: [
         `Hi ${displayName(name)}, your 1stPlate account was closed at your request and you've been signed out everywhere.`,
-        `Everything in it (workouts, routines, measurements, goals and settings) will be permanently deleted on ${purgeDate}.`,
+        `Everything in it (workouts, templates, routines, measurements, goals and settings) will be permanently deleted on ${purgeDate}.`,
         "Changed your mind? Sign in before then and choose Restore to get it all back.",
       ],
       action: { label: "Sign in", url: signInUrl },

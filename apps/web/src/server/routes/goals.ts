@@ -3,7 +3,7 @@ import { zValidator } from "@hono/zod-validator";
 import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { inRange, METRIC_NAMES, type Metric } from "@/lib/metrics";
+import { GOAL_METRICS, inRange, type Metric } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, planFor } from "@/lib/pace";
 import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
@@ -38,7 +38,7 @@ const createBody = z.discriminatedUnion("kind", [
   z.object({
     id: z.uuid().optional(),
     kind: z.literal("measurement"),
-    metric: z.enum(METRIC_NAMES),
+    metric: z.enum(GOAL_METRICS),
     target: z.number(),
     targetDate: targetDate.nullable().optional(),
     pace,

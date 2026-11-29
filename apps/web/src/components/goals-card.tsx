@@ -27,6 +27,13 @@ export function GoalsCard({ unit, timeZone }: { unit: UnitSystem; timeZone: stri
             {reached} of {all.length} reached
           </span>
         )}
+        <Link
+          href="/profile/goals?add"
+          className="-my-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent hover:bg-raised"
+        >
+          <Icon name="plus" size={14} strokeWidth={2} />
+          Add
+        </Link>
       </div>
       <ErrorText>{goals.isError && "Could not load goals."}</ErrorText>
       {goals.isPending && <p className="text-sm text-muted">Loading…</p>}

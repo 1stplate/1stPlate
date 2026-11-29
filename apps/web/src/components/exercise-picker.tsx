@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
 import type { trackingTypeLabels } from "@/lib/labels";
@@ -22,6 +22,7 @@ export function ExercisePicker({
 }) {
   const exercises = useExercises();
   const [search, setSearch] = useState("");
+  const searchBox = useRef<HTMLInputElement>(null);
   const [added, setAdded] = useState(0);
   // The library is long; show it only once someone searches or asks to browse.
   const [browsing, setBrowsing] = useState(false);
@@ -40,6 +41,7 @@ export function ExercisePicker({
         </Button>
       </div>
       <Input
+        ref={searchBox}
         type="search"
         placeholder="Search exercises"
         aria-label="Search exercises"
@@ -68,6 +70,11 @@ export function ExercisePicker({
                   onClick={() => {
                     onPick(x);
                     setAdded((n) => n + 1);
+                    // Ready for the next search without deleting the last one.
+                    if (search) {
+                      setSearch("");
+                      searchBox.current?.focus();
+                    }
                   }}
                 >
                   <span>

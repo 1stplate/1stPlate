@@ -9,13 +9,16 @@ const {
   account,
   profile,
   measurement,
+  nutritionTarget,
   goal,
   exercise,
   routine,
   routineCheck,
-  routineExercise,
-  routineSet,
-  routineTask,
+  routineItem,
+  template,
+  templateExercise,
+  templateFolder,
+  templateSet,
   workout,
   workoutExercise,
   workoutSet,
@@ -48,10 +51,13 @@ export async function exportAccount(userId: string) {
     accounts,
     sessions,
     [prefs],
+    [targets],
     measurements,
     goals,
     customExercises,
     routines,
+    folders,
+    templates,
     workouts,
     [hold],
     auditLog,
@@ -87,10 +93,13 @@ export async function exportAccount(userId: string) {
       .where(eq(session.userId, userId))
       .orderBy(desc(session.createdAt)),
     db.select().from(profile).where(eq(profile.userId, userId)),
+    db.select().from(nutritionTarget).where(eq(nutritionTarget.userId, userId)),
     db.select().from(measurement).where(eq(measurement.userId, userId)).orderBy(asc(measurement.recordedAt)),
     db.select().from(goal).where(eq(goal.userId, userId)).orderBy(asc(goal.startedAt)),
     db.select().from(exercise).where(eq(exercise.ownerId, userId)).orderBy(asc(exercise.createdAt)),
     db.select().from(routine).where(eq(routine.userId, userId)).orderBy(asc(routine.position)),
+    db.select().from(templateFolder).where(eq(templateFolder.userId, userId)).orderBy(asc(templateFolder.position)),
+    db.select().from(template).where(eq(template.userId, userId)).orderBy(asc(template.position)),
     db.select().from(workout).where(eq(workout.userId, userId)).orderBy(asc(workout.startedAt)),
     db.select().from(legalHold).where(eq(legalHold.userId, userId)),
     db.select().from(accountAudit).where(eq(accountAudit.userId, userId)).orderBy(asc(accountAudit.createdAt)),
@@ -113,31 +122,32 @@ export async function exportAccount(userId: string) {
   ]);
 
   const routineIds = routines.map((r) => r.id);
-  const routineExercises = routineIds.length
+  const routineItems = routineIds.length
     ? await db
         .select()
-        .from(routineExercise)
-        .where(inArray(routineExercise.routineId, routineIds))
-        .orderBy(asc(routineExercise.position))
-    : [];
-  const routineTasks = routineIds.length
-    ? await db
-        .select()
-        .from(routineTask)
-        .where(inArray(routineTask.routineId, routineIds))
-        .orderBy(asc(routineTask.position))
+        .from(routineItem)
+        .where(inArray(routineItem.routineId, routineIds))
+        .orderBy(asc(routineItem.position))
     : [];
   const routineChecks = await db
     .select()
     .from(routineCheck)
     .where(eq(routineCheck.userId, userId))
     .orderBy(asc(routineCheck.day));
-  const routineSets = routineExercises.length
+  const templateIds = templates.map((t) => t.id);
+  const templateExercises = templateIds.length
     ? await db
         .select()
-        .from(routineSet)
-        .where(inArray(routineSet.routineExerciseId, routineExercises.map((e) => e.id)))
-        .orderBy(asc(routineSet.position))
+        .from(templateExercise)
+        .where(inArray(templateExercise.templateId, templateIds))
+        .orderBy(asc(templateExercise.position))
+    : [];
+  const templateSets = templateExercises.length
+    ? await db
+        .select()
+        .from(templateSet)
+        .where(inArray(templateSet.templateExerciseId, templateExercises.map((e) => e.id)))
+        .orderBy(asc(templateSet.position))
     : [];
 
   const workoutIds = workouts.map((w) => w.id);
@@ -157,7 +167,7 @@ export async function exportAccount(userId: string) {
     : [];
 
   // Names of every exercise referenced, built-in or custom, so the file reads on its own.
-  const exerciseIds = [...new Set([...routineExercises, ...workoutExercises].map((e) => e.exerciseId))];
+  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises].map((e) => e.exerciseId))];
   const names = new Map(
     (exerciseIds.length
       ? await db.select({ id: exercise.id, name: exercise.name }).from(exercise).where(inArray(exercise.id, exerciseIds))
@@ -165,9 +175,9 @@ export async function exportAccount(userId: string) {
     ).map((e) => [e.id, e.name]),
   );
 
-  const setsOfRoutineExercise = groupBy(routineSets, (s) => s.routineExerciseId);
-  const exercisesOfRoutine = groupBy(routineExercises, (e) => e.routineId);
-  const tasksOfRoutine = groupBy(routineTasks, (t) => t.routineId);
+  const setsOfTemplateExercise = groupBy(templateSets, (s) => s.templateExerciseId);
+  const exercisesOfTemplate = groupBy(templateExercises, (e) => e.templateId);
+  const itemsOfRoutine = groupBy(routineItems, (i) => i.routineId);
   const checksOfRoutine = groupBy(routineChecks, (k) => k.routineId);
   const setsOfWorkoutExercise = groupBy(workoutSets, (s) => s.workoutExerciseId);
   const exercisesOfWorkout = groupBy(workoutExercises, (e) => e.workoutId);
@@ -176,26 +186,27 @@ export async function exportAccount(userId: string) {
     format: "1stplate-account-export",
     version: 1,
     exportedAt: new Date().toISOString(),
-    units: "SI: kilograms, metres, seconds; body fat as a ratio 0 to 1; timestamps in UTC",
+    units: "SI: kilograms, metres, seconds, litres; body fat and macro shares as a ratio 0 to 1; timestamps in UTC",
     user: owner,
     legalHold: hold ?? null,
     plan: currentPlan ?? null,
     authAccounts: accounts,
     sessions,
     profile: prefs ?? null,
+    nutritionTarget: targets ?? null,
     measurements,
     goals,
     customExercises,
-    routines: routines.map((r) => ({
-      ...r,
-      exercises: exercisesOfRoutine(r.id).map((e) => ({
+    templateFolders: folders,
+    templates: templates.map((t) => ({
+      ...t,
+      exercises: exercisesOfTemplate(t.id).map((e) => ({
         ...e,
         exerciseName: names.get(e.exerciseId) ?? null,
-        sets: setsOfRoutineExercise(e.id),
+        sets: setsOfTemplateExercise(e.id),
       })),
-      tasks: tasksOfRoutine(r.id),
-      checks: checksOfRoutine(r.id),
     })),
+    routines: routines.map((r) => ({ ...r, items: itemsOfRoutine(r.id), checks: checksOfRoutine(r.id) })),
     workouts: workouts.map((w) => ({
       ...w,
       exercises: exercisesOfWorkout(w.id).map((e) => ({

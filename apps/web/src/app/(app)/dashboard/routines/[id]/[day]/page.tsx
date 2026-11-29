@@ -15,7 +15,7 @@ import { useCurrentWorkout, useNow, useStartWorkout, WorkoutInProgress } from "@
 
 type Checked = { day: string; checked: string[] };
 
-/** A routine's checklist for one day: tick items off, or run its exercises as a workout. */
+/** A routine's checklist for one day: tick items off, or start its workout templates. */
 export default function RoutineDayPage({ params }: PageProps<"/dashboard/routines/[id]/[day]">) {
   const { id, day } = use(params);
   const valid = DAY_KEY.test(day) && !Number.isNaN(Date.parse(day));
@@ -91,7 +91,6 @@ export default function RoutineDayPage({ params }: PageProps<"/dashboard/routine
         today,
       )
     : null;
-  const openExercises = r.items.some((i) => i.kind === "exercise" && !done.has(i.id));
   const dayLabel =
     day === today
       ? "Today"
@@ -117,19 +116,16 @@ export default function RoutineDayPage({ params }: PageProps<"/dashboard/routine
       <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
         {r.items.map((item) => {
           const checked = done.has(item.id);
-          const name = item.kind === "task" ? item.name : item.exercise.name;
-          const note =
-            item.kind === "task"
-              ? item.notes
-              : `${item.sets.length} ${item.sets.length === 1 ? "set" : "sets"}${item.notes ? ` · ${item.notes}` : ""}`;
+          const name = item.kind === "task" ? item.name : item.template.name;
+          const note = item.kind === "task" ? item.notes : item.template.exercises.join(", ") || "No exercises";
           return (
-            <li key={item.id}>
+            <li key={item.id} className="flex items-center">
               <button
                 type="button"
                 role="checkbox"
                 aria-checked={checked}
                 onClick={() => tick.mutate({ itemId: item.id, checked: !checked })}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised"
+                className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-raised"
               >
                 <span
                   className={`flex size-6 shrink-0 items-center justify-center rounded-md border ${
@@ -142,38 +138,31 @@ export default function RoutineDayPage({ params }: PageProps<"/dashboard/routine
                   <span className={`font-medium ${checked ? "text-muted line-through" : ""}`}>{name}</span>
                   {note && <span className="block text-sm text-muted">{note}</span>}
                 </span>
-                {item.kind === "exercise" && <Icon name="fitness" size={16} className="shrink-0 text-muted" />}
               </button>
+              {item.kind === "template" && !checked && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={start.isPending || Boolean(current.data)}
+                  title={current.data ? "Finish the workout in progress first" : "Finishing it ticks this off"}
+                  onClick={() => start.mutate({ templateId: item.templateId, routineId: r.id, routineDay: day })}
+                  className="mr-3 shrink-0 px-3 py-1.5"
+                >
+                  Start
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
       <ErrorText>{tick.isError && "Could not save that. Try again."}</ErrorText>
 
-      {openExercises && (
-        <div className="flex flex-col gap-2">
-          <div>
-            <Button
-              type="button"
-              disabled={start.isPending || Boolean(current.data)}
-              onClick={() => start.mutate({ routineId: r.id, routineDay: day })}
-            >
-              Start workout
-            </Button>
-          </div>
-          <p className="text-sm text-muted">
-            {current.data
-              ? "Finish the workout in progress first."
-              : "Runs this routine’s exercises in the logger. Finishing ticks them off here."}
-          </p>
-          <ErrorText>
-            {start.isError &&
-              (start.error instanceof WorkoutInProgress
-                ? "A workout is already in progress."
-                : "Could not start the workout. Try again.")}
-          </ErrorText>
-        </div>
-      )}
+      <ErrorText>
+        {start.isError &&
+          (start.error instanceof WorkoutInProgress
+            ? "A workout is already in progress."
+            : "Could not start the workout. Try again.")}
+      </ErrorText>
 
       <Link href={`/dashboard/routines/${r.id}`} className="text-sm font-medium text-accent">
         Edit routine →

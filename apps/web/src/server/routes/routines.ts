@@ -6,47 +6,24 @@ import { z } from "zod";
 import { addDays, CLOCK_TIME, DAY_KEY, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
+import { ApiError, excluded, timeZoneOf, type Tx } from "./_shared";
+import { exerciseNamesOf } from "./templates";
 
-const { exercise, profile, routine, routineCheck, routineExercise, routineSet, routineTask } = schema;
+const { routine, routineCheck, routineItem, template } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
-const amount = (max: number) => z.number().min(0).max(max).nullable().default(null);
-
-const setBody = z
-  .object({
-    /** Clients may supply ids for every row so routines can be built offline. */
-    id: z.uuid().optional(),
-    setType: z.enum(routineSet.setType.enumValues).default("working"),
-    targetRepsMin: count(1000),
-    targetRepsMax: count(1000),
-    targetWeightKg: amount(9999),
-    targetRpe: z.number().min(1).max(10).nullable().default(null),
-    targetDurationS: count(86_400),
-    targetDistanceM: amount(1_000_000),
-  })
-  .refine(
-    (s) => s.targetRepsMin === null || s.targetRepsMax === null || s.targetRepsMin <= s.targetRepsMax,
-    { message: "targetRepsMin must not exceed targetRepsMax", path: ["targetRepsMax"] },
-  );
-
-const exerciseBody = z.object({
-  kind: z.literal("exercise"),
-  id: z.uuid().optional(),
-  exerciseId: z.uuid(),
-  /** Consecutive exercises sharing a value are performed as a superset. */
-  supersetGroup: count(1000),
-  restSeconds: count(3600),
-  notes: text(1000).nullable().default(null),
-  sets: z.array(setBody).max(50).default([]),
-});
 
 const taskBody = z.object({
   kind: z.literal("task"),
   id: z.uuid().optional(),
   name: text(200),
   notes: text(1000).nullable().default(null),
+});
+
+const templateItemBody = z.object({
+  kind: z.literal("template"),
+  id: z.uuid().optional(),
+  templateId: z.uuid(),
 });
 
 const scheduleBody = z.object({
@@ -59,12 +36,8 @@ const scheduleBody = z.object({
 const contentBody = z.object({
   name: text(120),
   notes: text(2000).nullable().default(null),
-  /** Exercises and tasks in order. Rows left out are deleted; array order sets position. */
-  items: z
-    .array(z.discriminatedUnion("kind", [exerciseBody, taskBody]))
-    .max(100)
-    .default([])
-    .refine((items) => items.filter((i) => i.kind === "exercise").length <= 50, "at most 50 exercises"),
+  /** Tasks and templates in order. Rows left out are deleted; array order sets position. */
+  items: z.array(z.discriminatedUnion("kind", [taskBody, templateItemBody])).max(100).default([]),
   /** Null: not scheduled. */
   schedule: scheduleBody.nullable().default(null),
 });
@@ -87,151 +60,66 @@ const scheduleColumns = (s: z.infer<typeof scheduleBody> | null) => ({
 const scheduleOf = (r: { scheduleDays: number[]; scheduleTime: string | null }) =>
   r.scheduleDays.length > 0 && r.scheduleTime ? { days: r.scheduleDays, time: r.scheduleTime } : null;
 
-async function timeZoneOf(userId: string) {
-  const [row] = await db.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
-  return row?.timezone ?? "UTC";
-}
-
 const ownedBy = (userId: string, id: string) =>
   and(eq(routine.id, id), eq(routine.userId, userId), isNull(routine.deletedAt));
 
 /**
- * Replace a routine's tasks, exercises and sets with `items`. Rows keep their ids:
- * known ids are updated (and revived if soft-deleted), new ids are inserted,
- * and live rows that are missing are soft-deleted, so a sync client sees
- * every change as a row with a newer `updatedAt`.
+ * Replace a routine's items. Rows keep their ids: known ids are updated (and
+ * revived if soft-deleted), new ids are inserted, and live rows that are
+ * missing are soft-deleted, so a sync client sees every change.
  */
-async function writeContent(
-  tx: Tx,
-  userId: string,
-  routineId: string,
-  items: z.infer<typeof contentBody>["items"],
-) {
+async function writeContent(tx: Tx, userId: string, routineId: string, items: z.infer<typeof contentBody>["items"]) {
   const placed = items.map((item, position) => ({ ...item, id: item.id ?? crypto.randomUUID(), position }));
-  const rows = placed.filter((i) => i.kind === "exercise");
-  const tasks = placed.filter((i) => i.kind === "task");
-  const sets = rows.flatMap((e) =>
-    e.sets.map((s, position) => ({
-      ...s,
-      id: s.id ?? crypto.randomUUID(),
-      routineExerciseId: e.id,
-      position,
-    })),
-  );
-  const exerciseIds = rows.map((r) => r.id);
-  const taskIds = tasks.map((t) => t.id);
-  const setIds = sets.map((s) => s.id);
-  const itemIds = [...exerciseIds, ...taskIds];
-  if (new Set(itemIds).size !== itemIds.length || new Set(setIds).size !== setIds.length) {
-    throw new ApiError(400, "duplicate_id");
+  const ids = placed.map((i) => i.id);
+  if (new Set(ids).size !== ids.length) throw new ApiError(400, "duplicate_id");
+
+  const templateIds = [...new Set(placed.flatMap((i) => (i.kind === "template" ? [i.templateId] : [])))];
+  if (templateIds.length > 0) {
+    const found = await tx
+      .select({ id: template.id })
+      .from(template)
+      .where(and(inArray(template.id, templateIds), eq(template.userId, userId), isNull(template.deletedAt)));
+    if (found.length !== templateIds.length) throw new ApiError(400, "unknown_template");
   }
 
-  await checkExercises(tx, userId, rows.map((r) => r.exerciseId));
-
   const now = new Date();
-  const revive = { updatedAt: now, deletedAt: null };
-  const inThisRoutine = tx
-    .select({ id: routineExercise.id })
-    .from(routineExercise)
-    .where(eq(routineExercise.routineId, routineId));
-
-  if (rows.length > 0) {
+  if (placed.length > 0) {
     // The conflict guard only lets an upsert touch rows already in this
     // routine; an id that belongs to anything else returns no row.
     const written = await tx
-      .insert(routineExercise)
+      .insert(routineItem)
       .values(
-        rows.map((r) => ({
-          id: r.id,
+        placed.map((i) => ({
+          id: i.id,
           routineId,
-          position: r.position,
-          exerciseId: r.exerciseId,
-          supersetGroup: r.supersetGroup,
-          restSeconds: r.restSeconds,
-          notes: r.notes,
+          position: i.position,
+          kind: i.kind,
+          name: i.kind === "task" ? i.name : null,
+          notes: i.kind === "task" ? i.notes : null,
+          templateId: i.kind === "template" ? i.templateId : null,
         })),
       )
       .onConflictDoUpdate({
-        target: routineExercise.id,
-        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "notes"]), ...revive },
-        setWhere: eq(routineExercise.routineId, routineId),
+        target: routineItem.id,
+        set: { ...excluded(["position", "kind", "name", "notes", "templateId"]), updatedAt: now, deletedAt: null },
+        setWhere: eq(routineItem.routineId, routineId),
       })
-      .returning({ id: routineExercise.id });
-    if (written.length !== rows.length) throw new ApiError(409, "id_conflict");
+      .returning({ id: routineItem.id });
+    if (written.length !== placed.length) throw new ApiError(409, "id_conflict");
   }
-
-  if (sets.length > 0) {
-    const written = await tx
-      .insert(routineSet)
-      .values(sets)
-      .onConflictDoUpdate({
-        target: routineSet.id,
-        set: {
-          ...excluded([
-            "routineExerciseId",
-            "position",
-            "setType",
-            "targetRepsMin",
-            "targetRepsMax",
-            "targetWeightKg",
-            "targetRpe",
-            "targetDurationS",
-            "targetDistanceM",
-          ]),
-          ...revive,
-        },
-        setWhere: inArray(routineSet.routineExerciseId, inThisRoutine),
-      })
-      .returning({ id: routineSet.id });
-    if (written.length !== sets.length) throw new ApiError(409, "id_conflict");
-  }
-
-  if (tasks.length > 0) {
-    const written = await tx
-      .insert(routineTask)
-      .values(tasks.map((t) => ({ id: t.id, routineId, position: t.position, name: t.name, notes: t.notes })))
-      .onConflictDoUpdate({
-        target: routineTask.id,
-        set: { ...excluded(["position", "name", "notes"]), ...revive },
-        setWhere: eq(routineTask.routineId, routineId),
-      })
-      .returning({ id: routineTask.id });
-    if (written.length !== tasks.length) throw new ApiError(409, "id_conflict");
-  }
-
   await tx
-    .update(routineTask)
+    .update(routineItem)
     .set({ deletedAt: now })
     .where(
       and(
-        eq(routineTask.routineId, routineId),
-        isNull(routineTask.deletedAt),
-        taskIds.length > 0 ? notInArray(routineTask.id, taskIds) : undefined,
-      ),
-    );
-  await tx
-    .update(routineSet)
-    .set({ deletedAt: now })
-    .where(
-      and(
-        isNull(routineSet.deletedAt),
-        inArray(routineSet.routineExerciseId, inThisRoutine),
-        setIds.length > 0 ? notInArray(routineSet.id, setIds) : undefined,
-      ),
-    );
-  await tx
-    .update(routineExercise)
-    .set({ deletedAt: now })
-    .where(
-      and(
-        eq(routineExercise.routineId, routineId),
-        isNull(routineExercise.deletedAt),
-        exerciseIds.length > 0 ? notInArray(routineExercise.id, exerciseIds) : undefined,
+        eq(routineItem.routineId, routineId),
+        isNull(routineItem.deletedAt),
+        ids.length > 0 ? notInArray(routineItem.id, ids) : undefined,
       ),
     );
 }
 
-/** A routine with its tasks, exercises and sets, in order. Undefined if not found. */
+/** A routine with its items in order; template items carry the template's name and exercises. */
 async function readRoutine(tx: Tx | typeof db, userId: string, id: string) {
   const [row] = await tx
     .select({
@@ -247,87 +135,41 @@ async function readRoutine(tx: Tx | typeof db, userId: string, id: string) {
   if (!row) return undefined;
   const { scheduleDays, scheduleTime, ...head } = row;
 
-  const tasks = await tx
-    .select({ id: routineTask.id, position: routineTask.position, name: routineTask.name, notes: routineTask.notes })
-    .from(routineTask)
-    .where(and(eq(routineTask.routineId, id), isNull(routineTask.deletedAt)));
-
-  const exercises = await tx
+  const rows = await tx
     .select({
-      id: routineExercise.id,
-      position: routineExercise.position,
-      exerciseId: routineExercise.exerciseId,
-      supersetGroup: routineExercise.supersetGroup,
-      restSeconds: routineExercise.restSeconds,
-      notes: routineExercise.notes,
-      exercise: {
-        name: exercise.name,
-        trackingType: exercise.trackingType,
-        primaryMuscle: exercise.primaryMuscle,
-        equipment: exercise.equipment,
-      },
+      id: routineItem.id,
+      kind: routineItem.kind,
+      name: routineItem.name,
+      notes: routineItem.notes,
+      templateId: routineItem.templateId,
+      templateName: template.name,
     })
-    .from(routineExercise)
-    .innerJoin(exercise, eq(exercise.id, routineExercise.exerciseId))
-    .where(and(eq(routineExercise.routineId, id), isNull(routineExercise.deletedAt)))
-    .orderBy(asc(routineExercise.position));
+    .from(routineItem)
+    .leftJoin(template, eq(template.id, routineItem.templateId))
+    .where(and(eq(routineItem.routineId, id), isNull(routineItem.deletedAt)))
+    .orderBy(asc(routineItem.position));
+  const names = await exerciseNamesOf(rows.flatMap((r) => (r.templateId ? [r.templateId] : [])));
 
-  const sets =
-    exercises.length === 0
-      ? []
-      : await tx
-          .select({
-            routineExerciseId: routineSet.routineExerciseId,
-            set: {
-              id: routineSet.id,
-              setType: routineSet.setType,
-              targetRepsMin: routineSet.targetRepsMin,
-              targetRepsMax: routineSet.targetRepsMax,
-              targetWeightKg: routineSet.targetWeightKg,
-              targetRpe: routineSet.targetRpe,
-              targetDurationS: routineSet.targetDurationS,
-              targetDistanceM: routineSet.targetDistanceM,
-            },
-          })
-          .from(routineSet)
-          .where(
-            and(
-              inArray(routineSet.routineExerciseId, exercises.map((e) => e.id)),
-              isNull(routineSet.deletedAt),
-            ),
-          )
-          .orderBy(asc(routineSet.position));
-
-  const items = [
-    ...exercises.map(({ position, ...e }) => ({
-      position,
-      item: {
-        kind: "exercise" as const,
-        ...e,
-        sets: sets.filter((s) => s.routineExerciseId === e.id).map((s) => s.set),
-      },
-    })),
-    ...tasks.map(({ position, ...t }) => ({ position, item: { kind: "task" as const, ...t } })),
-  ]
-    .sort((a, b) => a.position - b.position)
-    .map((i) => i.item);
-
+  const items = rows.map((r) =>
+    r.kind === "task"
+      ? { kind: "task" as const, id: r.id, name: r.name!, notes: r.notes }
+      : {
+          kind: "template" as const,
+          id: r.id,
+          templateId: r.templateId!,
+          template: { name: r.templateName ?? "Template", exercises: names.get(r.templateId!) ?? [] },
+        },
+  );
   return { ...head, schedule: scheduleOf({ scheduleDays, scheduleTime }), items };
 }
 
-/** Ids of a routine's live tasks and exercises. */
+/** Ids of the live items of each routine. */
 async function itemIdsOf(routineIds: string[]) {
   if (routineIds.length === 0) return [];
-  return [
-    ...(await db
-      .select({ routineId: routineTask.routineId, id: routineTask.id })
-      .from(routineTask)
-      .where(and(inArray(routineTask.routineId, routineIds), isNull(routineTask.deletedAt)))),
-    ...(await db
-      .select({ routineId: routineExercise.routineId, id: routineExercise.id })
-      .from(routineExercise)
-      .where(and(inArray(routineExercise.routineId, routineIds), isNull(routineExercise.deletedAt)))),
-  ];
+  return db
+    .select({ routineId: routineItem.routineId, id: routineItem.id })
+    .from(routineItem)
+    .where(and(inArray(routineItem.routineId, routineIds), isNull(routineItem.deletedAt)));
 }
 
 /** Item ids of `routineId` ticked off on `day`. */
@@ -353,7 +195,7 @@ export const routineRoutes = new Hono<AuthEnv>()
     if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
     throw err;
   })
-  // Summaries in the user's order, each with its schedule and item names.
+  // Summaries in the user's order, each with its schedule and items.
   .get("/", async (c) => {
     const userId = c.get("user").id;
     const rows = await db
@@ -371,33 +213,21 @@ export const routineRoutes = new Hono<AuthEnv>()
       ...r,
       schedule: scheduleOf({ scheduleDays, scheduleTime }),
     }));
-    const exercises =
+    const items =
       routines.length === 0
         ? []
         : await db
-            .select({ routineId: routineExercise.routineId, name: exercise.name })
-            .from(routineExercise)
-            .innerJoin(exercise, eq(exercise.id, routineExercise.exerciseId))
-            .where(
-              and(
-                inArray(routineExercise.routineId, routines.map((r) => r.id)),
-                isNull(routineExercise.deletedAt),
-              ),
-            )
-            .orderBy(asc(routineExercise.position));
-    const tasks =
-      routines.length === 0
-        ? []
-        : await db
-            .select({ routineId: routineTask.routineId, name: routineTask.name })
-            .from(routineTask)
-            .where(and(inArray(routineTask.routineId, routines.map((r) => r.id)), isNull(routineTask.deletedAt)))
-            .orderBy(asc(routineTask.position));
+            .select({ routineId: routineItem.routineId, kind: routineItem.kind, name: routineItem.name, templateName: template.name })
+            .from(routineItem)
+            .leftJoin(template, eq(template.id, routineItem.templateId))
+            .where(and(inArray(routineItem.routineId, routines.map((r) => r.id)), isNull(routineItem.deletedAt)))
+            .orderBy(asc(routineItem.position));
     return c.json(
       routines.map((r) => ({
         ...r,
-        exercises: exercises.filter((e) => e.routineId === r.id).map((e) => e.name),
-        tasks: tasks.filter((t) => t.routineId === r.id).map((t) => t.name),
+        items: items
+          .filter((i) => i.routineId === r.id)
+          .map((i) => ({ kind: i.kind, name: (i.kind === "task" ? i.name : i.templateName) ?? "" })),
       })),
       200,
     );
@@ -509,14 +339,7 @@ export const routineRoutes = new Hono<AuthEnv>()
     const items = source.items.map((i) =>
       i.kind === "task"
         ? { kind: i.kind, name: i.name, notes: i.notes }
-        : {
-            kind: i.kind,
-            exerciseId: i.exerciseId,
-            supersetGroup: i.supersetGroup,
-            restSeconds: i.restSeconds,
-            notes: i.notes,
-            sets: i.sets.map((s) => ({ ...s, id: undefined })),
-          },
+        : { kind: i.kind, templateId: i.templateId },
     );
     const row = await db.transaction(async (tx) => {
       const [last] = await tx
@@ -577,7 +400,7 @@ export const routineRoutes = new Hono<AuthEnv>()
     }
     return c.json(await checkedOn(userId, id, day), 200);
   })
-  // Replace a routine's name, notes, schedule, tasks, exercises and sets in one go.
+  // Replace a routine's name, notes, schedule and items in one go.
   .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");

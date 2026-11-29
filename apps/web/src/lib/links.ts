@@ -11,3 +11,6 @@ export const DISCORD_URL = "https://discord.gg/YAR8kU7K9c";
  * Read at build time.
  */
 export const PRIVACY_URL = process.env.NEXT_PUBLIC_PRIVACY_URL ?? "https://www.1stplate.com/privacy";
+
+/** What's planned, on the website. */
+export const ROADMAP_URL = "https://www.1stplate.com/roadmap";

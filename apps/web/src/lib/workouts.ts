@@ -19,12 +19,12 @@ export function useCurrentWorkout() {
 /** Thrown when a workout is already in progress. */
 export class WorkoutInProgress extends Error {}
 
-/** Start a workout (empty, or from a routine) and open the logger. */
+/** Start a workout (empty, or from a template) and open the logger. */
 export function useStartWorkout() {
   const router = useRouter();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (from?: { routineId: string; routineDay?: string }) => {
+    mutationFn: async (from?: { templateId: string; routineId?: string; routineDay?: string }) => {
       const res = await api.workouts.$post({ json: { id: crypto.randomUUID(), ...from } });
       // Thrown inside the route's transaction, so the typed client does not list it.
       if ((res.status as number) === 409) {

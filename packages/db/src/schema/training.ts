@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -55,6 +56,79 @@ export const exercise = pgTable(
  * items are exercises (`routine_exercise`) and tasks (`routine_task`), which
  * share one `position` order. With days and a time it is scheduled.
  */
+/** A named group of templates, such as a coach's programme. */
+export const templateFolder = pgTable(
+  "template_folder",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    position: integer().notNull().default(0),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/** A saved workout: exercises and target sets to start a workout from. */
+export const template = pgTable(
+  "template",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** Null: not in a folder. */
+    folderId: uuid().references(() => templateFolder.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    notes: text(),
+    position: integer().notNull().default(0),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.userId)],
+);
+
+export const templateExercise = pgTable(
+  "template_exercise",
+  {
+    id: id(),
+    templateId: uuid()
+      .notNull()
+      .references(() => template.id, { onDelete: "cascade" }),
+    exerciseId: uuid()
+      .notNull()
+      .references(() => exercise.id),
+    position: integer().notNull(),
+    /** Exercises sharing a value within a template are performed as a superset. */
+    supersetGroup: integer(),
+    restSeconds: integer(),
+    notes: text(),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.templateId)],
+);
+
+export const templateSet = pgTable(
+  "template_set",
+  {
+    id: id(),
+    templateExerciseId: uuid()
+      .notNull()
+      .references(() => templateExercise.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+    setType: setType().notNull().default("working"),
+    targetRepsMin: integer(),
+    targetRepsMax: integer(),
+    targetWeightKg: numeric({ precision: 7, scale: 3, mode: "number" }),
+    targetRpe: numeric({ precision: 3, scale: 1, mode: "number" }),
+    targetDurationS: integer(),
+    targetDistanceM: numeric({ precision: 9, scale: 2, mode: "number" }),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.templateExerciseId)],
+);
+
 export const routine = pgTable(
   "routine",
   {
@@ -74,25 +148,38 @@ export const routine = pgTable(
   (t) => [index().on(t.userId)],
 );
 
-/** A checklist item in a routine, such as "Brush teeth". */
-export const routineTask = pgTable(
-  "routine_task",
+export const routineItemKind = pgEnum("routine_item_kind", ["task", "template"]);
+
+/** One entry in a routine's checklist: a task such as "Brush teeth", or a workout template. */
+export const routineItem = pgTable(
+  "routine_item",
   {
     id: id(),
     routineId: uuid()
       .notNull()
       .references(() => routine.id, { onDelete: "cascade" }),
-    /** Shares one order with the routine's exercises. */
     position: integer().notNull(),
-    name: text().notNull(),
+    kind: routineItemKind().notNull(),
+    /** Tasks only. */
+    name: text(),
     notes: text(),
+    /** Templates only. */
+    templateId: uuid().references(() => template.id, { onDelete: "cascade" }),
     ...syncColumns,
   },
-  (t) => [index().on(t.routineId)],
+  (t) => [
+    index().on(t.routineId),
+    index().on(t.templateId),
+    check(
+      "routine_item_shape",
+      sql`(${t.kind} = 'task' and ${t.name} is not null and ${t.templateId} is null)
+        or (${t.kind} = 'template' and ${t.templateId} is not null)`,
+    ),
+  ],
 );
 
 /**
- * An item of a routine (task or exercise) ticked off for one day. Unticking
+ * An item of a routine (task or template) ticked off for one day. Unticking
  * soft-deletes the row; ticking again revives it.
  */
 export const routineCheck = pgTable(
@@ -105,7 +192,7 @@ export const routineCheck = pgTable(
     routineId: uuid()
       .notNull()
       .references(() => routine.id, { onDelete: "cascade" }),
-    /** A `routine_task` or `routine_exercise` id. */
+    /** A `routine_item` id. */
     itemId: uuid().notNull(),
     /** The calendar day in the user's time zone. */
     day: date({ mode: "string" }).notNull(),
@@ -114,46 +201,6 @@ export const routineCheck = pgTable(
     ...syncColumns,
   },
   (t) => [uniqueIndex().on(t.routineId, t.itemId, t.day), index().on(t.userId, t.day)],
-);
-
-export const routineExercise = pgTable(
-  "routine_exercise",
-  {
-    id: id(),
-    routineId: uuid()
-      .notNull()
-      .references(() => routine.id, { onDelete: "cascade" }),
-    exerciseId: uuid()
-      .notNull()
-      .references(() => exercise.id),
-    position: integer().notNull(),
-    /** Exercises sharing a value within a routine are performed as a superset. */
-    supersetGroup: integer(),
-    restSeconds: integer(),
-    notes: text(),
-    ...syncColumns,
-  },
-  (t) => [index().on(t.routineId)],
-);
-
-export const routineSet = pgTable(
-  "routine_set",
-  {
-    id: id(),
-    routineExerciseId: uuid()
-      .notNull()
-      .references(() => routineExercise.id, { onDelete: "cascade" }),
-    position: integer().notNull(),
-    setType: setType().notNull().default("working"),
-    targetRepsMin: integer(),
-    targetRepsMax: integer(),
-    targetWeightKg: numeric({ precision: 7, scale: 3, mode: "number" }),
-    targetRpe: numeric({ precision: 3, scale: 1, mode: "number" }),
-    targetDurationS: integer(),
-    targetDistanceM: numeric({ precision: 9, scale: 2, mode: "number" }),
-    ...syncColumns,
-  },
-  (t) => [index().on(t.routineExerciseId)],
 );
 
 /** A performed session. `endedAt` null = in progress; a user has at most one. */
@@ -165,6 +212,8 @@ export const workout = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     routineId: uuid().references(() => routine.id, { onDelete: "set null" }),
+    /** The template it was started from; its exercises and sets were copied in. */
+    templateId: uuid().references(() => template.id, { onDelete: "set null" }),
     /** The scheduled day of the routine this was started for; finishing ticks its exercises. */
     routineDay: date({ mode: "string" }),
     name: text().notNull(),
@@ -193,7 +242,7 @@ export const workoutExercise = pgTable(
       .references(() => exercise.id),
     position: integer().notNull(),
     supersetGroup: integer(),
-    /** Copied from the routine; drives the rest timer. */
+    /** Copied from the template; drives the rest timer. */
     restSeconds: integer(),
     notes: text(),
     ...syncColumns,

@@ -17,11 +17,20 @@ export const METRICS = {
   forearm_circumference: { label: "Forearm", group: "size", unit: "m", min: 0.1, max: 1 },
   thigh_circumference: { label: "Thigh", group: "size", unit: "m", min: 0.2, max: 1.5 },
   calf_circumference: { label: "Calf", group: "size", unit: "m", min: 0.1, max: 1 },
+  /** One drink, in litres. */
+  water: { label: "Water", group: "intake", unit: "L", min: 0.01, max: 5 },
+  /** 1 (awful) to 5 (great); one a day. */
+  mood: { label: "Mood", group: "mind", unit: "score", min: 1, max: 5 },
 } as const;
 
 export type Metric = keyof typeof METRICS;
 export const METRIC_NAMES = Object.keys(METRICS) as [Metric, ...Metric[]];
 export const SIZE_METRICS = METRIC_NAMES.filter((m) => METRICS[m].group === "size");
+/** Goals can be set on body and size metrics only. */
+export const GOAL_METRICS = METRIC_NAMES.filter((m) => METRICS[m].group === "body" || METRICS[m].group === "size") as [
+  Metric,
+  ...Metric[],
+];
 
 export const inRange = (metric: Metric, value: number) =>
   value >= METRICS[metric].min && value <= METRICS[metric].max;

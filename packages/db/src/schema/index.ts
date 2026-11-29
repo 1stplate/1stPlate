@@ -7,3 +7,4 @@ export * from "./account.ts";
 export * from "./plan.ts";
 export * from "./photo.ts";
 export * from "./strength.ts";
+export * from "./nutrition.ts";

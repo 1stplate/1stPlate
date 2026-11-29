@@ -84,3 +84,23 @@ export const parseHeight = (p: { cm: string; ft: string; inch: string }, u: Unit
   if (!Number.isFinite(ft) || !Number.isFinite(inch) || ft < 0 || inch < 0) return undefined;
   return Number(((ft * 12 + inch) * M_PER_IN).toFixed(3));
 };
+
+const L_PER_FL_OZ = 0.029_573_53;
+
+export const waterUnit = (u: UnitSystem) => (u === "imperial" ? "oz" : "L");
+/** Litres in the user's unit: "1.25" L or "42" fl oz. */
+export const formatWater = (l: number, u: UnitSystem) => (u === "imperial" ? trim(l / L_PER_FL_OZ, 0) : trim(l, 2));
+/** Litres from water typed in the user's unit. */
+export const toLitres = (value: number, u: UnitSystem) =>
+  Number((u === "imperial" ? value * L_PER_FL_OZ : value).toFixed(3));
+/** One glass and one bottle, in litres. */
+export const waterServings = (u: UnitSystem) =>
+  u === "imperial"
+    ? [
+        { label: "8 oz", litres: toLitres(8, u) },
+        { label: "16 oz", litres: toLitres(16, u) },
+      ]
+    : [
+        { label: "250 ml", litres: 0.25 },
+        { label: "500 ml", litres: 0.5 },
+      ];

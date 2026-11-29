@@ -4,20 +4,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const sections = [
-  { href: "/fitness/workout", label: "Workout" },
-  { href: "/fitness/routines", label: "Routines" },
+  // Templates live on the Workout screen, so their pages count as Workout.
+  { href: "/fitness/workout", label: "Workout", also: "/fitness/templates" },
   { href: "/fitness/strength", label: "Strength" },
   { href: "/fitness/exercises", label: "Exercises" },
   { href: "/fitness/history", label: "History" },
-] as const;
+] as { href: string; label: string; also?: string }[];
 
 /** The Fitness area's sections, as a segmented control. */
 export function FitnessNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Fitness" className="grid grid-cols-5 gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
+    <nav aria-label="Fitness" className="grid grid-cols-4 gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
       {sections.map((s) => {
-        const active = pathname.startsWith(s.href);
+        const active = pathname.startsWith(s.href) || (s.also !== undefined && pathname.startsWith(s.also));
         return (
           <Link
             key={s.href}
@@ -32,16 +32,5 @@ export function FitnessNav() {
         );
       })}
     </nav>
-  );
-}
-
-/** Link to what's planned for Fitness, left off that page itself. */
-export function FitnessSoonLink() {
-  const pathname = usePathname();
-  if (pathname.startsWith("/fitness/soon")) return null;
-  return (
-    <Link href="/fitness/soon" className="text-sm font-medium text-accent">
-      Coming to Fitness →
-    </Link>
   );
 }

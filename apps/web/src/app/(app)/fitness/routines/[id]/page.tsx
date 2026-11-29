@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
-export default async function RoutinePage({ params }: PageProps<"/fitness/routines/[id]">) {
+/** A workout routine kept its id when it became a template. */
+export default async function OldRoutinePage({ params }: PageProps<"/fitness/routines/[id]">) {
   const { id } = await params;
-  redirect(`/dashboard/routines/${encodeURIComponent(id)}`);
+  redirect(`/fitness/templates/${encodeURIComponent(id)}`);
 }

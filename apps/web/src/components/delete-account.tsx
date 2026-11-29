@@ -99,7 +99,7 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
         </p>
         <p>
           <span className="font-semibold">After {days} days, everything is permanently deleted:</span> workouts,
-          routines, custom exercises, measurements, goals and settings. That can&apos;t be undone.
+          templates, routines, custom exercises, measurements, goals and settings. That can&apos;t be undone.
         </p>
         <p className="text-muted">
           Changed your mind? Sign in before then and choose Restore. We&apos;ll email you the date.

@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import type { db } from "../db";
+import { db } from "../db";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -38,4 +38,11 @@ export async function checkExercises(tx: Tx, userId: string, ids: string[]) {
       ),
     );
   if (found.length !== referenced.length) throw new ApiError(400, "unknown_exercise");
+}
+
+/** The user's time zone, which decides the calendar day a record belongs to. */
+export async function timeZoneOf(userId: string) {
+  const { profile } = schema;
+  const [row] = await db.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
+  return row?.timezone ?? "UTC";
 }

@@ -12,11 +12,14 @@ import { exerciseRoutes } from "./routes/exercises";
 import { goalRoutes } from "./routes/goals";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
+import { moodRoutes } from "./routes/mood";
+import { nutritionRoutes } from "./routes/nutrition";
 import { planRoutes } from "./routes/plan";
 import { photoRoutes } from "./routes/photos";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
 import { strengthRoutes } from "./routes/strength";
+import { templateRoutes } from "./routes/templates";
 import { workoutRoutes } from "./routes/workouts";
 
 const jsonLimit = limitBody(2 * 1024 * 1024);
@@ -54,10 +57,13 @@ export const api = new Hono()
   .route("/account", accountRoutes)
   .route("/profile", profileRoutes)
   .route("/exercises", exerciseRoutes)
+  .route("/templates", templateRoutes)
   .route("/routines", routineRoutes)
   .route("/workouts", workoutRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
+  .route("/nutrition", nutritionRoutes)
+  .route("/mood", moodRoutes)
   .route("/photos", photoRoutes)
   .route("/strength", strengthRoutes)
   .route("/plan", planRoutes)

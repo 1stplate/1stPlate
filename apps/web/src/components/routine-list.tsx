@@ -11,8 +11,8 @@ import { formatSchedule } from "@/lib/schedule";
 const arrow =
   "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
 
-/** The user's routines in their order, to open and reorder. `workoutsOnly` keeps those with exercises. */
-export function RoutineList({ workoutsOnly = false }: { workoutsOnly?: boolean }) {
+/** The user's routines in their order, to open and reorder. */
+export function RoutineList() {
   const queryClient = useQueryClient();
   const routines = useRoutines();
 
@@ -22,16 +22,12 @@ export function RoutineList({ workoutsOnly = false }: { workoutsOnly?: boolean }
     onSettled: () => queryClient.invalidateQueries({ queryKey: routinesKey, exact: true }),
   });
 
-  const all = routines.data ?? [];
-  const shown = workoutsOnly ? all.filter((r) => r.exercises.length > 0) : all;
+  const shown = routines.data ?? [];
 
   function move(r: RoutineSummary, by: -1 | 1) {
-    // Swap with the neighbour shown on screen, which may not be the next one overall.
-    const neighbour = shown[shown.indexOf(r) + by];
-    const next = [...all];
+    const next = [...shown];
     const a = next.indexOf(r);
-    const b = next.indexOf(neighbour);
-    [next[a], next[b]] = [next[b], next[a]];
+    [next[a], next[a + by]] = [next[a + by], next[a]];
     reorder.mutate(next);
   }
 
@@ -42,16 +38,15 @@ export function RoutineList({ workoutsOnly = false }: { workoutsOnly?: boolean }
       <ErrorText>{reorder.isError && "Could not save the new order."}</ErrorText>
       {routines.isSuccess && shown.length === 0 && (
         <p className="text-sm text-muted">
-          {workoutsOnly
-            ? "No workout routines yet. A routine with exercises, like “Push day”, starts a workout in one tap."
-            : "No routines yet. A routine is something you repeat, like a morning checklist or “Push day”. Schedule it to see it on your timeline."}
+          No routines yet. A routine is a checklist you repeat, like a morning routine, and can include workout
+          templates. Schedule it to see it on your timeline.
         </p>
       )}
 
       <ul className="divide-y divide-line">
         {shown.map((r, i) => {
           const schedule = formatSchedule(r.schedule);
-          const names = [...r.tasks, ...r.exercises];
+          const names = r.items.map((i) => i.name);
           return (
             <li key={r.id} className="flex items-center gap-2">
               <Link href={`${ROUTINES_PATH}/${r.id}`} className="min-w-0 flex-1 py-3">

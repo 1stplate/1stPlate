@@ -1,34 +1,26 @@
-import { ComingSoon } from "@/components/coming-soon";
-import {
-  CoachChatPreview,
-  FoodLogPreview,
-  FoodSearchPreview,
-  ImportPreview,
-  PhotoLogPreview,
-  TargetsPreview,
-  TrendWeightPreview,
-} from "@/components/soon-previews";
+"use client";
+
+import { TargetsSection } from "@/components/targets-section";
+import { ErrorText, PageHeader } from "@/components/ui";
+import { WaterCard } from "@/components/water-card";
+import { useProfile } from "@/lib/profile";
+import { useNutritionTarget } from "@/lib/water";
 
 export default function NutritionPage() {
+  const profile = useProfile();
+  const target = useNutritionTarget();
+
   return (
-    <ComingSoon
-      title="Nutrition"
-      icon="nutrition"
-      intro="Food logging, macro targets and trend weight are the next phase of 1stPlate. Until then, Fitness is where the work happens."
-      planned={[
-        { title: "Daily food log", detail: "Meals, calories and macros for the day.", when: "now", preview: <FoodLogPreview /> },
-        { title: "Macro and calorie targets", detail: "Set targets and see what's left.", when: "now", preview: <TargetsPreview /> },
-        {
-          title: "Food search, barcode scan and recipes",
-          detail: "USDA and Open Food Facts, plus your own foods.",
-          when: "next",
-          preview: <FoodSearchPreview />,
-        },
-        { title: "Trend weight and expenditure", detail: "Your real trend, and what you burn.", when: "next", preview: <TrendWeightPreview /> },
-        { title: "Import from MyFitnessPal and MacroFactor", detail: "Bring your history with you.", when: "later", preview: <ImportPreview /> },
-        { title: "Nutrition coach", detail: "Ask about your eating and get suggestions.", when: "later", preview: <CoachChatPreview /> },
-        { title: "Log a meal from a photo", detail: "Snap it, check it, save it.", when: "later", pro: true, preview: <PhotoLogPreview /> },
-      ]}
-    />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+      <PageHeader title="Nutrition" />
+      <ErrorText>{(profile.isError || target.isError) && "Could not load nutrition. Reload to try again."}</ErrorText>
+      {(profile.isPending || target.isPending) && <p className="text-sm text-muted">Loading…</p>}
+      {profile.data && target.data && (
+        <>
+          <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
+          <TargetsSection target={target.data} unit={profile.data.unitSystem} />
+        </>
+      )}
+    </div>
   );
 }

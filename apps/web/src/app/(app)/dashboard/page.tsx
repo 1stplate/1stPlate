@@ -4,10 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { BodyTile } from "@/components/body-tile";
 import { GoalsCard } from "@/components/goals-card";
+import { MoodTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { PrimaryAction } from "@/components/primary-action";
 import { RoutineStatus } from "@/components/routine-status";
 import { ErrorText, PageHeader } from "@/components/ui";
+import { WaterTile } from "@/components/water-card";
 import { formatLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
@@ -45,7 +47,6 @@ export default function DashboardPage() {
           href="/fitness/workout"
           icon={current.data ? "chevron" : "plus"}
           label={current.data ? "Resume workout" : "Start workout"}
-          short="Start"
           mobile={!current.data}
         />
       </PageHeader>
@@ -109,8 +110,8 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
           </span>
         </Tile>
         <BodyTile unit={unit} className="col-span-6 lg:col-span-1" />
-        <SoonTile icon="nutrition" label="Nutrition" href="/nutrition" note="Calories and macros" />
-        <SoonTile icon="recovery" label="Sleep" href="/recovery" note="Sleep and recovery" />
+        <WaterTile unit={unit} className="col-span-6 sm:col-span-3 lg:col-span-1" />
+        <MoodTile className="col-span-6 sm:col-span-3 lg:col-span-1" />
       </section>
 
       <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
@@ -127,10 +128,6 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
           </Link>
         )}
       </section>
-
-      <Link href="/dashboard/soon" className="text-sm font-medium text-accent">
-        Coming to 1stPlate →
-      </Link>
     </>
   );
 }
@@ -156,17 +153,6 @@ function Tile({
       </span>
       {children}
     </Link>
-  );
-}
-
-function SoonTile({ icon, label, href, note }: { icon: IconName; label: string; href: string; note: string }) {
-  return (
-    <Tile icon={icon} label={label} href={href} className="col-span-3 lg:col-span-1">
-      <span className="flex flex-1 flex-col justify-end gap-1">
-        <span className="text-sm font-medium">{note}</span>
-        <span className="label text-[0.625rem]!">Coming soon</span>
-      </span>
-    </Tile>
   );
 }
 

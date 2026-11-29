@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { GoalPace } from "@/components/goal-pace";
 import { GoalProgress } from "@/components/goal-progress";
@@ -33,9 +34,18 @@ const GROUPS = [
 ];
 
 export default function GoalsPage() {
+  return (
+    <Suspense>
+      <Goals />
+    </Suspense>
+  );
+}
+
+function Goals() {
   const profile = useProfile();
   const goals = useGoals();
-  const [adding, setAdding] = useState(false);
+  // "?add" opens the form straight away, e.g. from Add goal on Profile.
+  const [adding, setAdding] = useState(useSearchParams().has("add"));
   const unit = profile.data?.unitSystem;
   const timeZone = profile.data?.timezone;
 

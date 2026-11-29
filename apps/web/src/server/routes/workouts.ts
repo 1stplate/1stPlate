@@ -9,7 +9,7 @@ import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
-const { exercise, routine, routineCheck, routineExercise, routineSet, workout, workoutExercise, workoutSet } = schema;
+const { exercise, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -50,15 +50,17 @@ const contentBody = z.object({
 const startBody = z
   .object({
   id: z.uuid().optional(),
-  /** Copy this routine's exercises and target sets into the new workout. */
+  /** Copy this template's exercises and target sets into the new workout. */
+  templateId: z.uuid().optional(),
+  /** The routine and scheduled day this is for; finishing ticks off the template in that routine that day. */
   routineId: z.uuid().optional(),
-  /** The routine's scheduled day this is for; finishing ticks off the routine's exercises that day. */
   routineDay: z.string().regex(DAY_KEY).optional(),
-  /** Defaults to the routine's name, or "Workout". */
+  /** Defaults to the template's name, or "Workout". */
   name: text(120).optional(),
   startedAt: instant.optional(),
   })
-  .refine((b) => !b.routineDay || b.routineId, { message: "routineDay needs routineId", path: ["routineDay"] });
+  .refine((b) => Boolean(b.routineId) === Boolean(b.routineDay), { message: "routineId and routineDay go together", path: ["routineDay"] })
+  .refine((b) => !b.routineId || b.templateId, { message: "routineId needs templateId", path: ["templateId"] });
 
 const finishBody = z.object({ endedAt: instant.optional() });
 const listQuery = z.object({
@@ -75,7 +77,7 @@ const inProgress = (userId: string) =>
 
 /**
  * Replace a workout's exercises and sets with `exercises`, keeping row ids the
- * same way routines do: known ids are updated (and revived if soft-deleted),
+ * same way templates do: known ids are updated (and revived if soft-deleted),
  * new ids are inserted, live rows that are missing are soft-deleted.
  */
 async function writeContent(
@@ -180,23 +182,19 @@ async function writeContent(
     );
 }
 
-/** Tick off the routine's exercises that the finished workout `workoutId` still holds. */
-async function tickRoutineExercises(tx: Tx, userId: string, workoutId: string, routineId: string, day: string) {
-  const done = tx
-    .select({ exerciseId: workoutExercise.exerciseId })
-    .from(workoutExercise)
-    .where(and(eq(workoutExercise.workoutId, workoutId), isNull(workoutExercise.deletedAt)));
+/** Tick off the routine's items for `templateId` on `day`, after finishing a workout from it. */
+async function tickRoutineTemplate(tx: Tx, userId: string, routineId: string, templateId: string, day: string) {
   const items = await tx
-    .select({ id: routineExercise.id })
-    .from(routineExercise)
-    .innerJoin(routine, eq(routine.id, routineExercise.routineId))
+    .select({ id: routineItem.id })
+    .from(routineItem)
+    .innerJoin(routine, eq(routine.id, routineItem.routineId))
     .where(
       and(
-        eq(routineExercise.routineId, routineId),
+        eq(routineItem.routineId, routineId),
+        eq(routineItem.templateId, templateId),
         eq(routine.userId, userId),
         isNull(routine.deletedAt),
-        isNull(routineExercise.deletedAt),
-        inArray(routineExercise.exerciseId, done),
+        isNull(routineItem.deletedAt),
       ),
     );
   if (items.length === 0) return;
@@ -210,45 +208,40 @@ async function tickRoutineExercises(tx: Tx, userId: string, workoutId: string, r
     });
 }
 
-/** A routine's exercises and target sets as workout content, targets filled in as values. */
-async function fromRoutine(tx: Tx, userId: string, routineId: string) {
+/** A template's exercises and target sets as workout content, targets filled in as values. */
+async function fromTemplate(tx: Tx, userId: string, templateId: string) {
   const [head] = await tx
-    .select({ name: routine.name })
-    .from(routine)
-    .where(and(eq(routine.id, routineId), eq(routine.userId, userId), isNull(routine.deletedAt)));
-  if (!head) throw new ApiError(404, "routine_not_found");
+    .select({ name: template.name })
+    .from(template)
+    .where(and(eq(template.id, templateId), eq(template.userId, userId), isNull(template.deletedAt)));
+  if (!head) throw new ApiError(404, "template_not_found");
 
   const exercises = await tx
     .select({
-      id: routineExercise.id,
-      exerciseId: routineExercise.exerciseId,
-      supersetGroup: routineExercise.supersetGroup,
-      restSeconds: routineExercise.restSeconds,
-      notes: routineExercise.notes,
+      id: templateExercise.id,
+      exerciseId: templateExercise.exerciseId,
+      supersetGroup: templateExercise.supersetGroup,
+      restSeconds: templateExercise.restSeconds,
+      notes: templateExercise.notes,
     })
-    .from(routineExercise)
-    .where(and(eq(routineExercise.routineId, routineId), isNull(routineExercise.deletedAt)))
-    .orderBy(asc(routineExercise.position));
+    .from(templateExercise)
+    .where(and(eq(templateExercise.templateId, templateId), isNull(templateExercise.deletedAt)))
+    .orderBy(asc(templateExercise.position));
   const sets =
     exercises.length === 0
       ? []
       : await tx
           .select()
-          .from(routineSet)
-          .where(
-            and(
-              inArray(routineSet.routineExerciseId, exercises.map((e) => e.id)),
-              isNull(routineSet.deletedAt),
-            ),
-          )
-          .orderBy(asc(routineSet.position));
+          .from(templateSet)
+          .where(and(inArray(templateSet.templateExerciseId, exercises.map((e) => e.id)), isNull(templateSet.deletedAt)))
+          .orderBy(asc(templateSet.position));
 
   return {
     name: head.name,
     exercises: exercises.map(({ id, ...e }) => ({
       ...e,
       sets: sets
-        .filter((s) => s.routineExerciseId === id)
+        .filter((s) => s.templateExerciseId === id)
         .map((s) => ({
           setType: s.setType,
           weightKg: s.targetWeightKg,
@@ -338,6 +331,7 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
     .select({
       id: workout.id,
       routineId: workout.routineId,
+      templateId: workout.templateId,
       name: workout.name,
       notes: workout.notes,
       startedAt: workout.startedAt,
@@ -482,15 +476,22 @@ export const workoutRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(row, 200);
   })
-  // Start a workout, empty or from a routine. Only one can be in progress.
+  // Start a workout, empty or from a template. Only one can be in progress.
   .post("/", zValidator("json", startBody), async (c) => {
     const userId = c.get("user").id;
-    const { routineId, name, ...head } = c.req.valid("json");
+    const { templateId, routineId, name, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       const [current] = await tx.select({ id: workout.id }).from(workout).where(inProgress(userId));
       if (current) throw new ApiError(409, "workout_in_progress");
-      const content = routineId
-        ? await fromRoutine(tx, userId, routineId)
+      if (routineId) {
+        const [owned] = await tx
+          .select({ id: routine.id })
+          .from(routine)
+          .where(and(eq(routine.id, routineId), eq(routine.userId, userId), isNull(routine.deletedAt)));
+        if (!owned) throw new ApiError(404, "routine_not_found");
+      }
+      const content = templateId
+        ? await fromTemplate(tx, userId, templateId)
         : { name: "Workout", exercises: [] };
       const [created] = await tx
         .insert(workout)
@@ -498,6 +499,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
           ...head,
           userId,
           routineId: routineId ?? null,
+          templateId: templateId ?? null,
           name: name ?? content.name,
           startedAt: head.startedAt ?? new Date(),
         })
@@ -546,6 +548,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
           endedAt: workout.endedAt,
           routineId: workout.routineId,
           routineDay: workout.routineDay,
+          templateId: workout.templateId,
         })
         .from(workout)
         .where(ownedBy(userId, id))
@@ -581,8 +584,8 @@ export const workoutRoutes = new Hono<AuthEnv>()
             ),
           );
         await tx.update(workout).set({ endedAt: end }).where(eq(workout.id, id));
-        if (head.routineId && head.routineDay) {
-          await tickRoutineExercises(tx, userId, id, head.routineId, head.routineDay);
+        if (head.routineId && head.routineDay && head.templateId) {
+          await tickRoutineTemplate(tx, userId, head.routineId, head.templateId, head.routineDay);
         }
       }
       return readWorkout(tx, userId, id);

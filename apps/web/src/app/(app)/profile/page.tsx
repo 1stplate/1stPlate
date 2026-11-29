@@ -6,12 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DeleteAccountSection } from "@/components/delete-account";
-import { Icon } from "@/components/icons";
+import { GoalsCard } from "@/components/goals-card";
+import { Icon, type IconName } from "@/components/icons";
 import { PlanSection } from "@/components/plan-section";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import { DISCORD_URL } from "@/lib/links";
+import { DISCORD_URL, ROADMAP_URL } from "@/lib/links";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { useProfile } from "@/lib/profile";
 import { applyTheme, type Theme, THEMES } from "@/lib/theme";
@@ -50,47 +51,33 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
-      <PageHeader title="Profile" eyebrow={me.data?.email} />
+      <PageHeader title="Profile" />
+
+      {me.data && (
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+            <Icon name="profile" size={18} />
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold">{me.data.name}</span>
+            <span className="truncate text-sm text-muted">{me.data.email}</span>
+          </span>
+        </div>
+      )}
 
       {profile.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{profile.isError && "Could not load your settings."}</ErrorText>
 
       {profile.data && (
         <>
+          <section className="flex flex-col gap-3">
+            <h2 className="label">Progress</h2>
+            <LinkCard href="/profile/photos" icon="camera" title="Progress photos" note="Private, side by side over time" />
+          </section>
+
+          <GoalsCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
+
           <BodySection profile={profile.data} />
-
-          <Link
-            href="/profile/goals"
-            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
-          >
-            <span className="flex items-center gap-3">
-              <Icon name="target" size={18} className="text-accent" />
-              <span className="flex flex-col">
-                <span className="text-sm font-semibold">Goals</span>
-                <span className="text-xs text-muted">Weight, body fat, measurements and lifts</span>
-              </span>
-            </span>
-            <Icon name="chevron" size={16} className="text-muted" />
-          </Link>
-
-          <Link
-            href="/profile/photos"
-            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
-          >
-            <span className="flex items-center gap-3">
-              <Icon name="camera" size={18} className="text-accent" />
-              <span className="flex flex-col">
-                <span className="text-sm font-semibold">Progress photos</span>
-                <span className="text-xs text-muted">Private, side by side over time</span>
-              </span>
-            </span>
-            <Icon name="chevron" size={16} className="text-muted" />
-          </Link>
-
-          <Link href="/profile/soon" className="text-sm font-medium text-accent">
-            Coming to Profile →
-          </Link>
-
           <PreferencesSection profile={profile.data} />
 
           <FinishPicker
@@ -106,35 +93,57 @@ export default function ProfilePage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="label">Community</h2>
-        <a
-          href={DISCORD_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised"
-        >
-          <span className="flex items-center gap-3">
-            <Icon name="chat" size={18} className="text-accent" />
-            <span className="flex flex-col">
-              <span className="text-sm font-semibold">Join the Discord</span>
-              <span className="text-xs text-muted">Get help, suggest features and talk training</span>
-            </span>
-          </span>
-          <Icon name="chevron" size={16} className="text-muted" />
-        </a>
+        <LinkCard href={DISCORD_URL} external icon="chat" title="Join the Discord" note="Get help, suggest features and talk training" />
+        <LinkCard href={ROADMAP_URL} external icon="map" title="Roadmap" note="What's coming to 1stPlate" />
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="label">Account</h2>
-        {me.data && <p className="text-sm text-muted">{me.data.name}</p>}
+      <div className="flex flex-col gap-8 border-t border-line pt-8">
         <div>
           <Button variant="secondary" onClick={signOut}>
             Sign out
           </Button>
         </div>
-      </section>
-
-      <DeleteAccountSection />
+        <DeleteAccountSection />
+      </div>
     </div>
+  );
+}
+
+/** A row that opens another page. */
+function LinkCard({
+  href,
+  icon,
+  title,
+  note,
+  external = false,
+}: {
+  href: string;
+  icon: IconName;
+  title: string;
+  note: string;
+  external?: boolean;
+}) {
+  const body = (
+    <>
+      <span className="flex items-center gap-3">
+        <Icon name={icon} size={18} className="text-accent" />
+        <span className="flex flex-col">
+          <span className="text-sm font-semibold">{title}</span>
+          <span className="text-xs text-muted">{note}</span>
+        </span>
+      </span>
+      <Icon name="chevron" size={16} className="text-muted" />
+    </>
+  );
+  const className = "flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised";
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {body}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
   );
 }
 
@@ -166,7 +175,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <SectionHeading title="Preferences" onEdit={editing ? undefined : edit} />
+      <SectionHeading title="Units and time zone" onEdit={editing ? undefined : edit} />
       {editing ? (
         <form
           className="flex flex-col gap-4"

@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { inRange, METRIC_NAMES, METRICS } from "@/lib/metrics";
@@ -12,7 +12,12 @@ const { measurement } = schema;
 const listQuery = z.object({
   metric: z.enum(METRIC_NAMES),
   limit: z.coerce.number().int().min(1).max(500).default(30),
+  /** Optional window: from (inclusive) to (exclusive). */
+  from: z.iso.datetime({ offset: true }).optional(),
+  to: z.iso.datetime({ offset: true }).optional(),
 });
+
+const idParam = z.object({ id: z.uuid() });
 
 const createBody = z
   .object({
@@ -22,6 +27,8 @@ const createBody = z
     value: z.number(),
     recordedAt: z.iso.datetime({ offset: true }).optional(),
   })
+  // Mood is one a day, so it goes through /mood.
+  .refine((b) => b.metric !== "mood", { message: "use /mood", path: ["metric"] })
   .refine((b) => inRange(b.metric, b.value), {
     message: "value out of range",
     path: ["value"],
@@ -40,7 +47,7 @@ export const measurementRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   // Newest first.
   .get("/", zValidator("query", listQuery), async (c) => {
-    const { metric, limit } = c.req.valid("query");
+    const { metric, limit, from, to } = c.req.valid("query");
     const rows = await db
       .select(columns)
       .from(measurement)
@@ -49,6 +56,8 @@ export const measurementRoutes = new Hono<AuthEnv>()
           eq(measurement.userId, c.get("user").id),
           eq(measurement.metric, metric),
           isNull(measurement.deletedAt),
+          from ? gte(measurement.recordedAt, new Date(from)) : undefined,
+          to ? lt(measurement.recordedAt, new Date(to)) : undefined,
         ),
       )
       .orderBy(desc(measurement.recordedAt))
@@ -70,4 +79,20 @@ export const measurementRoutes = new Hono<AuthEnv>()
       })
       .returning(columns);
     return c.json(row, 201);
+  })
+  // Soft delete, e.g. to undo a drink logged by mistake.
+  .delete("/:id", zValidator("param", idParam), async (c) => {
+    const [row] = await db
+      .update(measurement)
+      .set({ deletedAt: new Date() })
+      .where(
+        and(
+          eq(measurement.id, c.req.valid("param").id),
+          eq(measurement.userId, c.get("user").id),
+          isNull(measurement.deletedAt),
+        ),
+      )
+      .returning({ id: measurement.id });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.body(null, 204);
   });

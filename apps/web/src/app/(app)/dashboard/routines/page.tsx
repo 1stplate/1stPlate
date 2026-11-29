@@ -12,7 +12,7 @@ export default function RoutinesPage() {
       </Link>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Routines</h1>
-        <PrimaryAction href="/dashboard/routines/new" label="New routine" short="New" />
+        <PrimaryAction href="/dashboard/routines/new" label="New routine" />
       </div>
       <RoutineList />
     </div>

@@ -6,21 +6,21 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
-import { MOBILE_ACTION_SLOT, tabAction } from "@/components/primary-action";
+import { ROADMAP_URL } from "@/lib/links";
 import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
 import { useDueCount } from "@/lib/routines";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
 import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
-type Area = { href: string; match: string; label: string; icon: IconName; soon?: boolean };
+type Area = { href: string; match: string; label: string; icon: IconName };
 
 /** The five areas of the app. Fitness opens on the workout screen. */
 const areas: Area[] = [
   { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/fitness/workout", match: "/fitness", label: "Fitness", icon: "fitness" },
-  { href: "/nutrition", match: "/nutrition", label: "Nutrition", icon: "nutrition", soon: true },
-  { href: "/recovery", match: "/recovery", label: "Recovery", icon: "recovery", soon: true },
+  { href: "/nutrition", match: "/nutrition", label: "Nutrition", icon: "nutrition" },
+  { href: "/recovery", match: "/recovery", label: "Recovery", icon: "recovery" },
   { href: "/profile", match: "/profile", label: "Profile", icon: "profile" },
 ];
 
@@ -36,8 +36,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const onLogger = pathname.startsWith("/fitness/workout");
-  // Not the ticking clock: the shell shouldn't re-render every second.
-  const inProgress = Boolean(useCurrentWorkout().data);
   const theme = useProfile().data?.theme;
   // Routines due now or past due, shown on the Dashboard tab.
   const due = useDueCount();
@@ -67,18 +65,26 @@ function Shell({ children }: { children: ReactNode }) {
               >
                 <Icon name={area.icon} size={18} className={active ? "text-accent" : undefined} />
                 <span className="flex-1">{area.label}</span>
-                {area.soon && <span className="label text-[0.625rem]!">Soon</span>}
                 {badge(area) > 0 && <DueBadge count={badge(area)} />}
               </Link>
             );
           })}
         </nav>
+        <a
+          href={ROADMAP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="-mt-4 flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-muted hover:text-foreground"
+        >
+          <Icon name="map" size={18} />
+          Roadmap
+        </a>
         <div className="flex-1" />
         {!onLogger && <ResumeCard />}
       </aside>
 
       <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
-        <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] ${onLogger ? "pb-[calc(var(--tabbar-h)+6rem)]" : "pb-[calc(var(--tabbar-h)+1.5rem)]"} md:px-8 md:pt-8 md:pb-12`}>
+        <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(var(--tabbar-h)+6rem)] md:px-8 md:pt-8 md:pb-12`}>
           {children}
         </div>
       </main>
@@ -86,6 +92,7 @@ function Shell({ children }: { children: ReactNode }) {
       {/* Installed on a phone the page runs under the status bar; keep that strip opaque. */}
       <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background md:hidden" />
 
+      {!onLogger && <ResumeButton />}
       <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
         <nav
           aria-label="Main"
@@ -110,9 +117,6 @@ function Shell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
-          {/* A workout in progress takes the slot; otherwise the page's main action, if it has one. */}
-          {!onLogger && <ResumeTab />}
-          <div id={MOBILE_ACTION_SLOT} className={!onLogger && inProgress ? "hidden" : "flex empty:hidden"} />
         </nav>
       </div>
     </>
@@ -145,13 +149,19 @@ function ResumeCard() {
 }
 
 /** Mobile: the same, as the last slot of the tab bar, with the time so far. */
-function ResumeTab() {
+/** Phones: a floating way back to the workout in progress, bottom left, clear of the page's own button. */
+function ResumeButton() {
   const clock = useWorkoutClock();
   if (!clock) return null;
   return (
-    <Link href="/fitness/workout" aria-label={`Resume ${clock.name}`} className={tabAction}>
-      <span className="font-mono text-sm leading-none tabular-nums">{clock.elapsed}</span>
+    <Link
+      href="/fitness/workout"
+      aria-label={`Resume ${clock.name}`}
+      className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
+    >
+      <Icon name="fitness" size={20} />
       Resume
+      <span className="font-mono tabular-nums opacity-80">{clock.elapsed}</span>
     </Link>
   );
 }
