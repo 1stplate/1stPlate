@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { themeBootScript } from "@/lib/theme";
-import { viewportGapScript } from "@/lib/viewport";
 import "./globals.css";
 
 const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
@@ -11,7 +10,8 @@ export const metadata: Metadata = {
   title: "1stPlate",
   description: "Open-source training, nutrition and wellbeing tracking you can self-host.",
   applicationName: "1stPlate",
-  appleWebApp: { title: "1stPlate", statusBarStyle: "black-translucent" },
+  // Not "black-translucent": on iOS 26 that cuts the home-screen app short of the screen bottom (WebKit 301108).
+  appleWebApp: { title: "1stPlate", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -33,7 +33,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
-        <script dangerouslySetInnerHTML={{ __html: viewportGapScript }} />
       </head>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
