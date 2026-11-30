@@ -876,7 +876,7 @@ function RestBar({
   }, [over, onStop]);
 
   return (
-    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-20 border-t border-line bg-background md:left-(--sidebar-w)">
+    <div className="fixed inset-x-0 bottom-(--dock) z-20 border-t border-line bg-background md:left-(--sidebar-w)">
       <div
         className="h-1 bg-accent transition-[width] duration-200"
         style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}

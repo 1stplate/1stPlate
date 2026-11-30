@@ -93,7 +93,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background md:hidden" />
 
       {!onLogger && <ResumeButton />}
-      <div className="fixed inset-x-0 bottom-0 z-30 md:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(0px-var(--bottom-gap))] z-30 md:hidden">
         <nav
           aria-label="Main"
           className="flex items-center gap-1 border-t border-line bg-surface px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
@@ -157,7 +157,7 @@ function ResumeButton() {
     <Link
       href="/fitness/workout"
       aria-label={`Resume ${clock.name}`}
-      className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
+      className="fixed bottom-[calc(var(--dock)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
     >
       <Icon name="fitness" size={20} />
       Resume
