@@ -93,19 +93,11 @@
   /* Layout: a sidebar on wide screens, a bottom tab bar on narrow ones. */
   --sidebar-w: 0px;
   --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
-  /*
-   * Home-screen apps on iOS can report a viewport shorter than the screen, so
-   * bottom-pinned bars float above the edge. --bottom-gap is that shortfall
-   * (set in layout.tsx); --dock is where things above the tab bar sit.
-   */
-  --bottom-gap: 0px;
-  --dock: calc(var(--tabbar-h) - var(--bottom-gap));
 }
 @media (min-width: 48rem) {
   :root {
     --sidebar-w: 15rem;
     --tabbar-h: 0px;
-    --dock: 0px;
   }
 }
 
