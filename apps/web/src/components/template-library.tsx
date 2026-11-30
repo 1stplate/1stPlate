@@ -119,14 +119,6 @@ export function TemplateLibrary() {
 
       {library.isSuccess && (templates.length > 0 || folders.length > 0) && (
         <>
-          <FolderSection
-            folder={null}
-            folders={folders}
-            templates={loose}
-            starting={start.isPending}
-            onStart={(t) => start.mutate({ templateId: t.id })}
-            onMove={(id, folderId) => move.mutate({ id, folderId })}
-          />
           {folders.map((f) => (
             <FolderSection
               key={f.id}
@@ -138,6 +130,14 @@ export function TemplateLibrary() {
               onMove={(id, folderId) => move.mutate({ id, folderId })}
             />
           ))}
+          <FolderSection
+            folder={null}
+            folders={folders}
+            templates={loose}
+            starting={start.isPending}
+            onStart={(t) => start.mutate({ templateId: t.id })}
+            onMove={(id, folderId) => move.mutate({ id, folderId })}
+          />
         </>
       )}
     </section>
