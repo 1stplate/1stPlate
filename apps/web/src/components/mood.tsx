@@ -94,35 +94,41 @@ export function MoodCard() {
   );
 }
 
-/** One bar per day from a 0 line: up for a good day, down for a bad one; empty days stay blank. */
+/** One bar per day from a 0 line: up for a good day, down for a bad one; empty days stay blank. Tap a day to see its note. */
 function MoodHistory({ days, today }: { days: { day: string; score: number; note: string | null }[]; today: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
   const byDay = new Map(days.map((d) => [d.day, d]));
   const keys = Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, i - HISTORY_DAYS + 1));
   const label = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const scored = days.filter((d) => d.day >= keys[0]);
   const average = scored.length ? scored.reduce((n, d) => n + d.score, 0) / scored.length : null;
-  const withNotes = [...scored].reverse().filter((d) => d.note);
+  const selected = picked ? byDay.get(picked) : undefined;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <div className="relative flex h-24 gap-0.5" role="img" aria-label={`${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
+      <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
         <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
         {keys.map((k) => {
           const d = byDay.get(k);
           const tall = d ? Math.max(4, (Math.abs(d.score) / 2) * 50) : 0;
+          if (!d) return <span key={k} className="flex-1" />;
+          const on = picked === k;
           return (
-            <span
+            <button
               key={k}
-              title={d ? `${label.format(new Date(`${k}T00:00:00Z`))}: ${formatMood(d.score)} ${moodLabel(d.score)}` : undefined}
-              className="relative flex-1"
+              type="button"
+              aria-pressed={on}
+              aria-label={`${label.format(new Date(`${k}T00:00:00Z`))}: ${formatMood(d.score)} ${moodLabel(d.score)}${d.note ? ", has a note" : ""}`}
+              onClick={() => setPicked(on ? null : k)}
+              className={`relative flex-1 rounded-sm ${on ? "bg-raised" : "hover:bg-raised"}`}
             >
-              {d && (
-                <span
-                  className={`absolute inset-x-0 rounded-sm ${d.score < 0 ? "bg-muted" : "bg-accent"}`}
-                  style={d.score < 0 ? { top: "50%", height: `${tall}%` } : { bottom: "50%", height: `${tall}%` }}
-                />
-              )}
-            </span>
+              <span
+                className={`absolute inset-x-0 rounded-sm ${d.score < 0 ? "bg-muted" : "bg-accent"} ${picked && !on ? "opacity-40" : ""}`}
+                style={d.score < 0 ? { top: "50%", height: `${tall}%` } : { bottom: "50%", height: `${tall}%` }}
+              />
+              {/* A dot marks days with a note. */}
+              {d.note && <span className="absolute bottom-0 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/50" />}
+            </button>
           );
         })}
       </div>
@@ -131,17 +137,15 @@ function MoodHistory({ days, today }: { days: { day: string; score: number; note
           ? "No check-ins yet"
           : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${formatMood(average, 1)} (${moodLabel(Math.round(average)).toLowerCase()})`}
       </p>
-      {withNotes.length > 0 && (
-        <ul className="divide-y divide-line border-t border-line">
-          {withNotes.slice(0, 7).map((d) => (
-            <li key={d.day} className="flex flex-col gap-0.5 py-2 text-sm">
-              <span className="text-xs text-muted">
-                {label.format(new Date(`${d.day}T00:00:00Z`))} · {formatMood(d.score)} {moodLabel(d.score)}
-              </span>
-              <span>{d.note}</span>
-            </li>
-          ))}
-        </ul>
+      {selected ? (
+        <div className="flex flex-col gap-0.5 border-t border-line pt-2 text-sm">
+          <span className="text-xs text-muted">
+            {label.format(new Date(`${selected.day}T00:00:00Z`))} · {formatMood(selected.score)} {moodLabel(selected.score)}
+          </span>
+          <span className={selected.note ? "whitespace-pre-line" : "text-muted"}>{selected.note ?? "No note"}</span>
+        </div>
+      ) : (
+        scored.length > 0 && <p className="text-xs text-muted">Tap a day to see its note.</p>
       )}
     </div>
   );
