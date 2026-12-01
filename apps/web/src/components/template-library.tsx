@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { useRememberedOpen } from "@/lib/collapsed";
 import { agoLabel, TEMPLATES_PATH, type TemplateLibrary as Library, type TemplateSummary, templatesKey, useTemplates } from "@/lib/templates";
 import { useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
 
@@ -18,9 +19,6 @@ const DEFAULT_SECTION = "My Templates";
 
 const menuItem = "block w-full px-3 py-2 text-left text-sm hover:bg-raised disabled:opacity-50";
 const iconButton = "flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-foreground";
-
-/** Where each folder's collapsed state is kept, so it survives a reload. */
-const collapsedKey = (folderId: string | null) => `1stplate.folder-collapsed.${folderId ?? "none"}`;
 
 /**
  * Templates grouped in folders, as cards to start, edit, copy, move and
@@ -167,23 +165,8 @@ function FolderSection({
   onMove: (templateId: string, folderId: string | null) => void;
 }) {
   const queryClient = useQueryClient();
-  const [open, setOpenState] = useState(() => {
-    try {
-      return localStorage.getItem(collapsedKey(folder?.id ?? null)) !== "1";
-    } catch {
-      return true;
-    }
-  });
-  const setOpen = (change: (open: boolean) => boolean) => {
-    const next = change(open);
-    setOpenState(next);
-    try {
-      if (next) localStorage.removeItem(collapsedKey(folder?.id ?? null));
-      else localStorage.setItem(collapsedKey(folder?.id ?? null), "1");
-    } catch {
-      // Storage is a convenience; the folder still opens and closes without it.
-    }
-  };
+  const [open, toggleOpen] = useRememberedOpen(`1stplate.folder-collapsed.${folder?.id ?? "none"}`);
+
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(folder?.name ?? "");
@@ -246,7 +229,7 @@ function FolderSection({
           <button
             type="button"
             aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
+            onClick={toggleOpen}
             className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
           >
             <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
