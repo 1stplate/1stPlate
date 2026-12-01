@@ -150,6 +150,17 @@ export function coachServer(user: User, origin: string) {
   );
 
   tool(
+    "set_exercise_note",
+    {
+      title: "Set sticky note",
+      description: "Set the person's sticky note on an exercise, shown every time they do it. Null clears it.",
+      inputSchema: z.object({ id: z.uuid(), ...exerciseInput.note.shape }),
+      annotations: WRITE,
+    },
+    async ({ id, note }) => text(await call("PUT", `/exercises/${id}/note`, { note })),
+  );
+
+  tool(
     "delete_exercise",
     { title: "Delete exercise", description: "Delete one of the person's custom exercises.", inputSchema: idArg, annotations: DELETE },
     async ({ id }) => text(await call("DELETE", `/exercises/${id}`)),

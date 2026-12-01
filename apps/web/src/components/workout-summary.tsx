@@ -124,6 +124,7 @@ export function WorkoutSummary({
                 </h2>
                 {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
               </div>
+              {e.notes && <p className="text-sm whitespace-pre-line text-muted">{e.notes}</p>}
               <ol className="flex flex-col">
                 {e.sets.map((s) => {
                   const mark = setTypeMarks[s.setType] ?? String(++working);

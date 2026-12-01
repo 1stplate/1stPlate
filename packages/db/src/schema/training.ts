@@ -51,6 +51,23 @@ export const exercise = pgTable(
   (t) => [index().on(t.ownerId), uniqueIndex().on(t.source, t.sourceId)],
 );
 
+/** A user's sticky note on an exercise, shown every time they do it. */
+export const exerciseNote = pgTable(
+  "exercise_note",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    exerciseId: uuid()
+      .notNull()
+      .references(() => exercise.id, { onDelete: "cascade" }),
+    note: text().notNull(),
+    ...syncColumns,
+  },
+  (t) => [uniqueIndex().on(t.userId, t.exerciseId)],
+);
+
 /**
  * Something the user repeats: a workout, a morning checklist, or a mix. Its
  * items are exercises (`routine_exercise`) and tasks (`routine_task`), which

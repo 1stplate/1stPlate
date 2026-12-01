@@ -9,7 +9,7 @@ import { type AuthEnv, requireUser } from "./_auth";
 
 import { measure, RECORD_KINDS, type RecordKind } from "@/lib/records";
 
-const { exercise, workout, workoutExercise, workoutSet } = schema;
+const { exercise, exerciseNote, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -34,6 +34,8 @@ const createBody = z.object({
 });
 
 const patchBody = z.object(fields).partial();
+/** Null or blank clears the note. */
+const noteBody = z.object({ note: z.string().trim().max(1000).nullable() });
 const idParam = z.object({ id: z.uuid() });
 
 const summary = {
@@ -78,8 +80,12 @@ export const exerciseRoutes = new Hono<AuthEnv>()
       .from(exercise)
       .where(and(eq(exercise.id, c.req.valid("param").id), visibleTo(userId)));
     if (!row) return c.json({ error: "not_found" }, 404);
+    const [sticky] = await db
+      .select({ note: exerciseNote.note })
+      .from(exerciseNote)
+      .where(and(eq(exerciseNote.userId, userId), eq(exerciseNote.exerciseId, row.id), isNull(exerciseNote.deletedAt)));
     const { ownerId, ...rest } = row;
-    return c.json({ ...rest, custom: ownerId !== null }, 200);
+    return c.json({ ...rest, custom: ownerId !== null, stickyNote: sticky?.note ?? null }, 200);
   })
   // Every finished session of this exercise (newest first) with its completed
   // sets, plus all-time records. Works for deleted custom exercises too, so
@@ -147,6 +153,22 @@ export const exerciseRoutes = new Hono<AuthEnv>()
 
     return c.json({ exercise: { ...rest, custom: ownerId !== null, deleted: deletedAt !== null }, sessions, records }, 200);
   })
+  // The user's sticky note on any visible exercise, shown every time they do it.
+  .put("/:id/note", zValidator("param", idParam), zValidator("json", noteBody), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const note = c.req.valid("json").note || null;
+    const [row] = await db.select({ id: exercise.id }).from(exercise).where(and(eq(exercise.id, id), visibleTo(userId)));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    await db
+      .insert(exerciseNote)
+      .values({ userId, exerciseId: id, note: note ?? "", deletedAt: note ? null : new Date() })
+      .onConflictDoUpdate({
+        target: [exerciseNote.userId, exerciseNote.exerciseId],
+        set: { note: note ?? "", deletedAt: note ? null : new Date(), updatedAt: new Date() },
+      });
+    return c.json({ note }, 200);
+  })
   .post("/", zValidator("json", createBody), async (c) => {
     const userId = c.get("user").id;
     const [row] = await db
@@ -179,4 +201,4 @@ export const exerciseRoutes = new Hono<AuthEnv>()
   });
 
 /** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
-export const exerciseInput = { create: createBody, patch: patchBody };
+export const exerciseInput = { create: createBody, patch: patchBody, note: noteBody };
