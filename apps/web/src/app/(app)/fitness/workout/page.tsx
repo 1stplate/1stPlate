@@ -2,12 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 import { PrimaryAction } from "@/components/primary-action";
 import { TemplateLibrary } from "@/components/template-library";
 import { WorkoutLogger } from "@/components/workout-logger";
 import { ErrorText } from "@/components/ui";
 import { WorkoutList } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
+import { useRememberedOpen } from "@/lib/collapsed";
 import { useProfile } from "@/lib/profile";
 import { useCurrentWorkout, useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
 
@@ -35,6 +37,7 @@ export default function WorkoutPage() {
 
 function StartScreen({ timeZone }: { timeZone: string }) {
   const start = useStartWorkout();
+  const [open, toggleOpen] = useRememberedOpen("1stplate.recent-workouts-collapsed");
   const recent = useQuery({
     queryKey: ["workouts", "recent"],
     queryFn: async () => (await ok(api.workouts.$get({ query: { limit: "5" } }))).json(),
@@ -62,16 +65,30 @@ function StartScreen({ timeZone }: { timeZone: string }) {
       <TemplateLibrary />
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">Recent workouts</h2>
-        {recent.isPending && <p className="text-sm text-muted">Loading…</p>}
-        <ErrorText>{recent.isError && "Could not load recent workouts."}</ErrorText>
-        {recent.data?.length === 0 && <p className="text-sm text-muted">Finished workouts show up here.</p>}
-        {recent.data && recent.data.length > 0 && (
+        <h2>
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={toggleOpen}
+            className="flex items-center gap-2 py-1 text-left font-medium"
+          >
+            <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+            Recent workouts
+          </button>
+        </h2>
+        {open && (
           <>
-            <WorkoutList workouts={recent.data} timeZone={timeZone} exercises={false} />
-            <Link href="/fitness/history" className="text-sm font-medium hover:underline">
-              All workouts →
-            </Link>
+            {recent.isPending && <p className="text-sm text-muted">Loading…</p>}
+            <ErrorText>{recent.isError && "Could not load recent workouts."}</ErrorText>
+            {recent.data?.length === 0 && <p className="text-sm text-muted">Finished workouts show up here.</p>}
+            {recent.data && recent.data.length > 0 && (
+              <>
+                <WorkoutList workouts={recent.data} timeZone={timeZone} exercises={false} />
+                <Link href="/fitness/history" className="text-sm font-medium hover:underline">
+                  All workouts →
+                </Link>
+              </>
+            )}
           </>
         )}
       </section>
