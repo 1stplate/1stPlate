@@ -1,9 +1,10 @@
-export type Theme = "steel" | "graphite" | "patina";
+export type Theme = "steel" | "graphite" | "patina" | "notebook";
 
 export const THEMES: { id: Theme; name: string; blurb: string }[] = [
   { id: "steel", name: "Raw Steel", blurb: "Neutral greys, safety-orange accent" },
   { id: "graphite", name: "Graphite", blurb: "Cool gunmetal, steel-blue accent" },
   { id: "patina", name: "Patina", blurb: "Warm cast iron, verdigris accent" },
+  { id: "notebook", name: "Notebook", blurb: "Pencil on ruled paper, blue-ink accent" },
 ];
 
 /** Where the last-used finish is cached so the next page load paints in it straight away. */

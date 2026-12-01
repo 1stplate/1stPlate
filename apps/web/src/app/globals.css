@@ -88,6 +88,51 @@
   }
 }
 
+/* Type per finish; only Notebook changes it. */
+:root {
+  --t-font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --t-font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+/*
+ * Notebook: pencil on ruled paper, blue ink, highlighter for "done". The only
+ * finish that also changes type and shape (see the Notebook section below).
+ */
+[data-theme="notebook"] {
+  --t-bg: #f7f4ea;
+  --t-surface: #fbf9f2;
+  --t-raised: #ffffff;
+  --t-line: #b9b5aa;
+  --t-text: #2b2b2e;
+  --t-muted: #5c5c63;
+  --t-accent: #1f4fa8;
+  --t-on-accent: #f7f4ea;
+  --t-accent-soft: rgb(255 224 70 / 0.45);
+  --t-danger: #b3261e;
+  --t-danger-soft: rgb(179 38 30 / 0.08);
+  --t-rule: rgb(70 110 170 / 0.14);
+  --t-margin: rgb(196 72 60 / 0.3);
+  --t-font-sans: var(--font-hand), "Comic Sans MS", cursive;
+  --t-font-mono: var(--font-hand), "Comic Sans MS", cursive;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="notebook"] {
+    --t-bg: #1c1e22;
+    --t-surface: #23262b;
+    --t-raised: #2b2e34;
+    --t-line: #55575c;
+    --t-text: #e9e5da;
+    --t-muted: #a7a398;
+    --t-accent: #8fb4ff;
+    --t-on-accent: #16181c;
+    --t-accent-soft: rgb(143 180 255 / 0.16);
+    --t-danger: #ff8a7a;
+    --t-danger-soft: rgb(255 138 122 / 0.12);
+    --t-rule: rgb(255 255 255 / 0.06);
+    --t-margin: rgb(255 138 122 / 0.25);
+  }
+}
+
 :root {
   color-scheme: light dark;
   /* Layout: a sidebar on wide screens, a bottom tab bar on narrow ones. */
@@ -113,14 +158,39 @@
   --color-accent-soft: var(--t-accent-soft);
   --color-danger: var(--t-danger);
   --color-danger-soft: var(--t-danger-soft);
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-sans: var(--t-font-sans);
+  --font-mono: var(--t-font-mono);
 }
 
 body {
   background: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+}
+
+/*
+ * Notebook shape and type. Unlayered, so these win over Tailwind utilities.
+ * Ruled lines and a margin line on the page; boxes get uneven, hand-drawn
+ * corners (pills and dots stay round); headings are handwritten.
+ */
+[data-theme="notebook"] body {
+  background-image:
+    linear-gradient(90deg, transparent 1.5rem, var(--t-margin) 1.5rem, var(--t-margin) calc(1.5rem + 2px), transparent calc(1.5rem + 2px)),
+    repeating-linear-gradient(180deg, transparent 0 calc(1.75rem - 1px), var(--t-rule) calc(1.75rem - 1px) 1.75rem);
+}
+@media (min-width: 48rem) {
+  [data-theme="notebook"] body {
+    background-position: var(--sidebar-w) 0, 0 0;
+  }
+}
+[data-theme="notebook"] :is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl) {
+  border-radius: 255px 12px 225px 12px / 12px 225px 12px 255px;
+}
+[data-theme="notebook"] :is(h1, h2, h3) {
+  font-family: var(--font-hand-display), var(--font-hand), cursive;
+  font-weight: 700;
+  /* Caveat runs small; match Geist's x-height so layouts keep their size. */
+  font-size-adjust: 0.5;
 }
 
 /* Small all-caps labels in mono: section eyebrows, tags, stat captions. */

@@ -75,7 +75,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
   and Profile. The look is
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the
-  device; the finish (Raw Steel by default, Graphite, Patina) is a profile
+  device; the finish (Raw Steel by default, Graphite, Patina, Notebook) is a profile
   setting.
 - Admin area for the instance owner: a list of every account with sign-up
   date, last activity and workout count. On the hosted instance it is served

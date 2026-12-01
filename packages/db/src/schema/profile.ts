@@ -3,7 +3,7 @@ import { user } from "./auth.ts";
 
 export const unitSystem = pgEnum("unit_system", ["metric", "imperial"]);
 /** Colour finish for the UI. Light or dark follows the device; this picks the palette. */
-export const theme = pgEnum("theme", ["steel", "graphite", "patina"]);
+export const theme = pgEnum("theme", ["steel", "graphite", "patina", "notebook"]);
 /** Used only for energy-expenditure estimates. */
 export const sex = pgEnum("sex", ["female", "male"]);
 

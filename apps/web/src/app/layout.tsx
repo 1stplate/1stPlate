@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Caveat, Geist, Geist_Mono, Patrick_Hand } from "next/font/google";
 import { themeBootScript } from "@/lib/theme";
 import "./globals.css";
 
 const geistSans = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+// Notebook finish only. Not preloaded, so other finishes never download them.
+const hand = Patrick_Hand({ subsets: ["latin"], weight: "400", variable: "--font-hand", preload: false });
+const handDisplay = Caveat({ subsets: ["latin"], weight: ["500", "700"], variable: "--font-hand-display", preload: false });
 
 export const metadata: Metadata = {
   title: "1stPlate",
@@ -28,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // The boot script sets data-theme before React hydrates; the DOM wins.
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${hand.variable} ${handDisplay.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
