@@ -148,6 +148,13 @@
       "when": 1796094591185,
       "tag": "0020_moaning_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796095112588,
+      "tag": "0021_exercise-equipment-names",
+      "breakpoints": true
     }
   ]
 }

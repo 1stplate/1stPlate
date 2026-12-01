@@ -4,7 +4,9 @@ entries to either file reaches existing installs on their next start.
 
 - `exercises.json` is derived from [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
   (public domain, Unlicense), trimmed to the fields 1stPlate uses. Loaded with
-  `source = 'free-exercise-db'`.
+  `source = 'free-exercise-db'`. Names put the equipment last, in brackets:
+  `Bench Press (Dumbbell)`. Renaming a built-in row needs a migration too,
+  since boot never overwrites existing rows.
 - `activities.json` is 1stPlate's own list of whole-session activities:
   outdoor, water and winter sports, team and racket sports, classes. It covers
   every workout type in Apple Fitness that `exercises.json` doesn't already
