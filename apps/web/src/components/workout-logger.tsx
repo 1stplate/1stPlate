@@ -4,11 +4,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
+import { RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
 import {
   distanceUnit,
@@ -38,7 +38,7 @@ type DraftSet = {
   reps: string;
   duration: string;
   distance: string;
-  /** No input for this yet; carried through so saving does not drop it. */
+  /** Rate of perceived exertion, 1-10. */
   rpe: number | null;
   completedAt: string | null;
 };
@@ -60,6 +60,8 @@ type Draft = { name: string; notes: string | null; exercises: DraftExercise[] };
 const DEFAULT_REST = 90;
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 const SET_TYPE_ORDER: SetType[] = ["working", "warmup", "drop", "failure"];
+/** Steps offered under a weight or reps field while it is being edited. */
+const STEPS: Record<"kg" | "lb" | "reps", number[]> = { kg: [-5, -2.5, 2.5, 5], lb: [-10, -5, 5, 10], reps: [-1, 1] };
 
 const FIELDS: Record<TrackingType, Field[]> = {
   weight_reps: ["weight", "reps"],
@@ -270,11 +272,14 @@ export function WorkoutLogger({
   unit,
   timeZone,
   onDoneEditing,
+  aside,
 }: {
   workout: WorkoutDetail;
   unit: UnitSystem;
   timeZone: string;
   onDoneEditing?: () => void;
+  /** Shown under the minimized workout, such as the template library. */
+  aside?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -285,6 +290,7 @@ export function WorkoutLogger({
   const [picking, setPicking] = useState(workout.exercises.length === 0);
   const [invalid, setInvalid] = useState<Set<string>>(new Set());
   const [ending, setEnding] = useState<"finish" | "discard" | null>(null);
+  const [minimized, setMinimized] = useState(false);
   const timer = useRestTimer(workout.id);
 
   const send = useCallback(
@@ -430,8 +436,94 @@ export function WorkoutLogger({
   const done = allSets.filter((s) => s.completedAt).length;
   const undone = allSets.length - done;
 
+  function move(index: number, by: -1 | 1) {
+    update((d) => {
+      const exercises = [...d.exercises];
+      const [item] = exercises.splice(index, 1);
+      // A moved exercise leaves its superset.
+      exercises.splice(index + by, 0, { ...item, supersetGroup: null });
+      return { ...d, exercises };
+    });
+  }
+
+  const restBar = timer.rest && !finished && (
+    <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />
+  );
+
+  const endPanel = ending && (
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
+      {ending === "finish" ? (
+        <>
+          <p className="text-sm">
+            {done === 0
+              ? "No sets are ticked yet, so nothing would be saved. Discard the workout instead?"
+              : undone > 0
+                ? `Finish the workout? ${undone} ${undone === 1 ? "set that is" : "sets that are"} not ticked will be dropped.`
+                : "Finish the workout?"}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {done > 0 && (
+              <Button type="button" disabled={finish.isPending} onClick={() => finish.mutate()}>
+                {finish.isPending ? "Finishing…" : "Finish workout"}
+              </Button>
+            )}
+            {done === 0 && (
+              <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
+                Discard workout
+              </Button>
+            )}
+            <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
+              Keep going
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="text-sm">
+            {finished ? "Delete this workout from your history?" : "Discard this workout?"} Everything logged in it
+            will be deleted.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
+              {discard.isPending ? "Deleting…" : finished ? "Yes, delete" : "Yes, discard"}
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
+              Keep going
+            </Button>
+          </div>
+        </>
+      )}
+      <ErrorText>
+        {(finish.isError && "Could not finish the workout. Check your connection and try again.") ||
+          (discard.isError && "Could not delete the workout. Try again.")}
+      </ErrorText>
+    </div>
+  );
+
+  if (minimized) {
+    return (
+      <div className="flex flex-col gap-6">
+        {restBar}
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3 text-left"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-semibold">{draft.name || "Workout"}</span>
+            <span className="text-sm text-muted">
+              <Elapsed since={workout.startedAt} /> · {done} of {allSets.length} sets done
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-accent">Resume</span>
+        </button>
+        {aside}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-4 pb-24">
+    <div className="flex flex-col gap-4 pb-6">
       <DurationSuggestions />
       {editingPast && (
         // Opaque backing so content scrolling under the sticky bar stays hidden.
@@ -452,6 +544,7 @@ export function WorkoutLogger({
           </div>
         </div>
       )}
+      {restBar}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-3">
           <Input
@@ -461,21 +554,10 @@ export function WorkoutLogger({
             onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
             className="border-transparent! bg-transparent! px-0 text-2xl font-semibold tracking-tight focus:border-transparent!"
           />
-          {!finished && (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={discard.isPending}
-                // Nothing logged yet: nothing to lose, so no need to ask.
-                onClick={() => (done === 0 ? discard.mutate() : setEnding("discard"))}
-              >
-                Cancel
-              </Button>
-              <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
-                Finish
-              </Button>
-            </>
+          {!finished && aside && (
+            <Button type="button" variant="secondary" onClick={() => setMinimized(true)} title="Show templates">
+              Minimize
+            </Button>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
@@ -506,56 +588,6 @@ export function WorkoutLogger({
         </div>
       </div>
 
-      {ending && (
-        <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
-          {ending === "finish" ? (
-            <>
-              <p className="text-sm">
-                {done === 0
-                  ? "No sets are ticked yet, so nothing would be saved. Discard the workout instead?"
-                  : undone > 0
-                    ? `Finish the workout? ${undone} ${undone === 1 ? "set that is" : "sets that are"} not ticked will be dropped.`
-                    : "Finish the workout?"}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {done > 0 && (
-                  <Button type="button" disabled={finish.isPending} onClick={() => finish.mutate()}>
-                    {finish.isPending ? "Finishing…" : "Finish workout"}
-                  </Button>
-                )}
-                {done === 0 && (
-                  <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
-                    Discard workout
-                  </Button>
-                )}
-                <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
-                  Keep going
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="text-sm">
-                {finished ? "Delete this workout from your history?" : "Discard this workout?"} Everything
-                logged in it will be deleted.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="danger" disabled={discard.isPending} onClick={() => discard.mutate()}>
-                  {discard.isPending ? "Deleting…" : finished ? "Yes, delete" : "Yes, discard"}
-                </Button>
-                <Button type="button" variant="secondary" onClick={() => setEnding(null)}>
-                  Keep going
-                </Button>
-              </div>
-            </>
-          )}
-          <ErrorText>
-            {(finish.isError && "Could not finish the workout. Check your connection and try again.") ||
-              (discard.isError && "Could not delete the workout. Try again.")}
-          </ErrorText>
-        </div>
-      )}
-
       <ol className="flex flex-col gap-3">
         {draft.exercises.map((e, i) => (
           <li key={e.id}>
@@ -568,11 +600,14 @@ export function WorkoutLogger({
                 (draft.exercises[i - 1]?.supersetGroup === e.supersetGroup ||
                   draft.exercises[i + 1]?.supersetGroup === e.supersetGroup)
               }
+              first={i === 0}
+              last={i === draft.exercises.length - 1}
               invalid={invalid}
               records={records}
               finished={finished}
               onChange={(change) => updateExercise(e.id, change)}
               onToggle={(s) => toggleDone(i, s)}
+              onMove={(by) => move(i, by)}
               onRemove={() => update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }))}
             />
           </li>
@@ -603,16 +638,26 @@ export function WorkoutLogger({
         />
       ) : (
         <div className="flex flex-wrap gap-2">
+          {!finished && (
+            <Button type="button" onClick={() => setEnding("finish")} disabled={finish.isPending}>
+              Finish workout
+            </Button>
+          )}
           <Button type="button" variant="secondary" onClick={() => setPicking(true)}>
             Add exercises
           </Button>
-          <Button type="button" variant="danger" onClick={() => setEnding("discard")}>
+          <Button
+            type="button"
+            variant="danger"
+            disabled={discard.isPending}
+            // Nothing logged yet: nothing to lose, so no need to ask.
+            onClick={() => (!finished && done === 0 ? discard.mutate() : setEnding("discard"))}
+          >
             {finished ? "Delete workout" : "Discard workout"}
           </Button>
         </div>
       )}
-
-      {timer.rest && !finished && <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />}
+      {endPanel}
     </div>
   );
 }
@@ -635,31 +680,60 @@ const small =
 
 type PreviousSet = Previous[string]["sets"][number];
 
+/** `text` moved by `by`, never below zero, with float noise rounded away. */
+function stepped(text: string, fallback: string | undefined, by: number) {
+  const n = Number(text.trim() || fallback || 0);
+  const base = Number.isFinite(n) ? n : 0;
+  return String(Math.max(0, Math.round((base + by) * 100) / 100));
+}
+
 function ExerciseCard({
   exercise: e,
   unit,
   previous,
   inSuperset,
+  first,
+  last,
   invalid,
   records,
   finished,
   onChange,
   onToggle,
+  onMove,
   onRemove,
 }: {
   exercise: DraftExercise;
   unit: UnitSystem;
   previous: PreviousSet[];
   inSuperset: boolean;
+  first: boolean;
+  last: boolean;
   invalid: Set<string>;
   records: Map<string, RecordKind[]>;
   finished: boolean;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onToggle: (s: DraftSet) => void;
+  onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const [options, setOptions] = useState<string | null>(null);
+  const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
+
   const setSet = (id: string, patch: Partial<DraftSet>) =>
     onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+
+  /** Change one field, and the same field on every later set of the same type that is not done yet. */
+  const setValue = (id: string, field: Field, value: string) =>
+    onChange((x) => {
+      const at = x.sets.findIndex((s) => s.id === id);
+      const type = x.sets[at]?.setType;
+      return {
+        ...x,
+        sets: x.sets.map((s, n) =>
+          n === at || (n > at && !s.completedAt && s.setType === type) ? { ...s, [field]: value } : s,
+        ),
+      };
+    });
 
   const labels: Record<Field, string> = {
     weight: weightUnit(unit),
@@ -668,6 +742,7 @@ function ExerciseCard({
     distance: distanceUnit(unit),
   };
   const fields = FIELDS[e.trackingType];
+  const columns = fields.length + 4;
 
   const describe = (p: PreviousSet) => {
     const t = fieldText(p, unit);
@@ -688,6 +763,11 @@ function ExerciseCard({
       ? [...REST_OPTIONS, e.restSeconds].sort((a, b) => a - b)
       : REST_OPTIONS;
 
+  const chip = (on: boolean) =>
+    `min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${on ? "border-accent bg-accent text-on-accent" : "border-line hover:bg-raised"}`;
+  // Keeps the field focused while a step button is pressed.
+  const keepFocus = (ev: ReactPointerEvent) => ev.preventDefault();
+
   let working = 0;
 
   return (
@@ -707,9 +787,17 @@ function ExerciseCard({
           </h3>
           {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
         </div>
-        <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
-          Remove
-        </button>
+        <div className="flex shrink-0">
+          <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
+            ↑
+          </button>
+          <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${e.name} down`}>
+            ↓
+          </button>
+          <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
+            Remove
+          </button>
+        </div>
       </div>
 
       <table className="w-full text-sm">
@@ -729,24 +817,29 @@ function ExerciseCard({
         <tbody>
           {e.sets.map((s, n) => {
             const mark = setTypeMarks[s.setType] ?? String(++working);
+            const style = setTypeStyles[s.setType];
             const before = previous[n];
             const placeholder = before ? fieldText(before, unit) : undefined;
             const doneRow = !!s.completedAt;
-            return (
-              <tr key={s.id} className={doneRow ? "bg-accent-soft" : ""}>
-                <td className="py-1 pl-1">
+            const steps =
+              active?.id === s.id && (active.field === "weight" || active.field === "reps")
+                ? active.field === "reps"
+                  ? STEPS.reps
+                  : STEPS[weightUnit(unit)]
+                : null;
+            return [
+              <tr key={s.id} className={doneRow ? "bg-accent-soft" : style.row}>
+                <td className={`py-1 pl-1 ${style.stripe}`}>
                   <button
                     type="button"
-                    className="w-7 rounded-md py-1 font-medium tabular-nums hover:bg-raised"
-                    title={`${setTypeLabels[s.setType]}. Tap to change.`}
-                    aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type`}
-                    onClick={() =>
-                      setSet(s.id, {
-                        setType: SET_TYPE_ORDER[(SET_TYPE_ORDER.indexOf(s.setType) + 1) % SET_TYPE_ORDER.length],
-                      })
-                    }
+                    className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
+                    title={`${setTypeLabels[s.setType]}${s.rpe ? `, RPE ${s.rpe}` : ""}. Tap for type and effort.`}
+                    aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type and effort`}
+                    aria-expanded={options === s.id}
+                    onClick={() => setOptions((o) => (o === s.id ? null : s.id))}
                   >
                     {mark}
+                    {s.rpe !== null && <span className="text-[10px] font-normal text-muted">@{s.rpe}</span>}
                   </button>
                 </td>
                 <td className="py-1 pr-2 text-muted">
@@ -772,8 +865,16 @@ function ExerciseCard({
                         title={f === "duration" ? "Type 90, 1:30 or 1m 30s, or pick a time" : undefined}
                         placeholder={placeholder?.[f] || "–"}
                         value={s[f]}
+                        enterKeyHint="done"
                         className={`px-2 py-1 text-sm tabular-nums ${bad ? "border-danger!" : ""}`}
-                        onChange={(ev) => setSet(s.id, { [f]: ev.target.value })}
+                        onFocus={(ev) => {
+                          selectAll(ev);
+                          setActive({ id: s.id, field: f });
+                        }}
+                        onBlur={(ev) => {
+                          if (!(ev.relatedTarget as HTMLElement | null)?.closest("[data-steps]")) setActive(null);
+                        }}
+                        onChange={(ev) => setValue(s.id, f, ev.target.value)}
                       />
                     </td>
                   );
@@ -803,8 +904,73 @@ function ExerciseCard({
                     ×
                   </button>
                 </td>
-              </tr>
-            );
+              </tr>,
+              steps && active && (
+                <tr key={`${s.id}-steps`}>
+                  <td colSpan={columns} className="pb-2">
+                    <div data-steps className="flex flex-wrap items-center justify-end gap-1.5">
+                      {steps.map((by) => (
+                        <button
+                          key={by}
+                          type="button"
+                          className={chip(false)}
+                          onPointerDown={keepFocus}
+                          onClick={() => setValue(s.id, active.field, stepped(s[active.field], placeholder?.[active.field], by))}
+                        >
+                          {by > 0 ? "+" : "−"}
+                          {Math.abs(by)}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        className={chip(false)}
+                        onPointerDown={keepFocus}
+                        onClick={() => setValue(s.id, active.field, "")}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ),
+              options === s.id && (
+                <tr key={`${s.id}-options`}>
+                  <td colSpan={columns} className="pb-2">
+                    <div className="flex flex-col gap-2 rounded-lg border border-line p-2">
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set type">
+                        {SET_TYPE_ORDER.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            aria-pressed={s.setType === t}
+                            className={s.setType === t ? chip(true) : `${chip(false)} ${setTypeStyles[t].mark}`}
+                            onClick={() => setSet(s.id, { setType: t })}
+                          >
+                            {setTypeLabels[t]}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Effort (RPE)">
+                        <span className="text-xs text-muted" title="Rate of perceived exertion: 10 is all-out">
+                          RPE
+                        </span>
+                        {RPE_OPTIONS.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            aria-pressed={s.rpe === r}
+                            className={chip(s.rpe === r)}
+                            onClick={() => setSet(s.id, { rpe: s.rpe === r ? null : r })}
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ),
+            ];
           })}
         </tbody>
       </table>
@@ -823,8 +989,8 @@ function ExerciseCard({
           onClick={() =>
             onChange((x) => {
               const prev = x.sets.at(-1);
-              // A new set copies the last one's values, not whether it was done.
-              const next = prev ? { ...prev, id: crypto.randomUUID(), completedAt: null } : emptySet();
+              // A new set copies the last one's values, not whether it was done or how hard it felt.
+              const next = prev ? { ...prev, id: crypto.randomUUID(), completedAt: null, rpe: null } : emptySet();
               return { ...x, sets: [...x.sets, next] };
             })
           }
@@ -869,34 +1035,50 @@ function RestBar({
   const over = left === 0;
 
   useEffect(() => {
-    if (!over) return;
-    navigator.vibrate?.([200, 100, 200]);
-    const t = setTimeout(onStop, 4000);
-    return () => clearTimeout(t);
-  }, [over, onStop]);
+    if (over) navigator.vibrate?.([200, 100, 200, 100, 400]);
+  }, [over]);
+
+  if (over) {
+    return (
+      <button
+        type="button"
+        role="alertdialog"
+        aria-label="Rest over. Tap to close."
+        onClick={onStop}
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-accent text-on-accent"
+      >
+        <span className="text-5xl font-semibold tracking-tight">Rest over</span>
+        <span className="text-lg">Time for your next set</span>
+        <span className="mt-6 text-sm opacity-80">Tap anywhere to close</span>
+      </button>
+    );
+  }
 
   return (
-    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-20 border-t border-line bg-background md:left-(--sidebar-w)">
-      <div
-        className="h-1 bg-accent transition-[width] duration-200"
-        style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}
-      />
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 py-3">
-        <span className="text-sm text-muted">{over ? "Rest over" : "Rest"}</span>
-        <span className="text-2xl font-semibold tabular-nums" role="timer" aria-live="off">
-          {formatDuration(left)}
-        </span>
-        <span className="ml-auto flex gap-2">
-          <Button type="button" variant="secondary" onClick={() => onAdjust(-15)} disabled={over}>
-            −15s
-          </Button>
-          <Button type="button" variant="secondary" onClick={() => onAdjust(15)}>
-            +15s
-          </Button>
-          <Button type="button" onClick={onStop}>
-            {over ? "Close" : "Skip"}
-          </Button>
-        </span>
+    // Opaque backing so content scrolling under the sticky bar stays hidden.
+    <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
+      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+        <div
+          className="h-1 bg-accent transition-[width] duration-200"
+          style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}
+        />
+        <div className="flex items-center gap-2 px-4 py-2">
+          <span className="text-sm text-muted">Rest</span>
+          <span className="text-2xl font-semibold tabular-nums" role="timer" aria-live="off">
+            {formatDuration(left)}
+          </span>
+          <span className="ml-auto flex gap-2">
+            <Button type="button" variant="secondary" onClick={() => onAdjust(-15)}>
+              −15s
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => onAdjust(15)}>
+              +15s
+            </Button>
+            <Button type="button" onClick={onStop}>
+              Skip
+            </Button>
+          </span>
+        </div>
       </div>
     </div>
   );

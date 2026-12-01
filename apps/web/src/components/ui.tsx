@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, FocusEvent, ReactNode } from "react";
 import { DURATION_SUGGESTIONS, formatDuration } from "@/lib/units";
 
 const control =
@@ -7,6 +7,15 @@ const control =
 
 export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={`${control} ${props.className ?? ""}`} />;
+}
+
+/** Selects a field's text on focus, so typing replaces it. */
+export function selectAll(e: FocusEvent<HTMLInputElement>) {
+  const input = e.currentTarget;
+  // iOS Safari drops a selection made during the focus event itself.
+  requestAnimationFrame(() => {
+    if (document.activeElement === input) input.select();
+  });
 }
 
 export function Select(props: ComponentProps<"select">) {

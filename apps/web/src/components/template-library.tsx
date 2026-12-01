@@ -19,8 +19,14 @@ const DEFAULT_SECTION = "My Templates";
 const menuItem = "block w-full px-3 py-2 text-left text-sm hover:bg-raised disabled:opacity-50";
 const iconButton = "flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-foreground";
 
-/** Templates grouped in folders, as cards to start, edit, copy, move and delete. */
-export function TemplateLibrary() {
+/** Where each folder's collapsed state is kept, so it survives a reload. */
+const collapsedKey = (folderId: string | null) => `1stplate.folder-collapsed.${folderId ?? "none"}`;
+
+/**
+ * Templates grouped in folders, as cards to start, edit, copy, move and
+ * delete. `startable: false` hides Start, as while a workout is in progress.
+ */
+export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
   const library = useTemplates();
   const queryClient = useQueryClient();
   const start = useStartWorkout();
@@ -126,7 +132,7 @@ export function TemplateLibrary() {
               folders={folders}
               templates={templates.filter((t) => t.folderId === f.id)}
               starting={start.isPending}
-              onStart={(t) => start.mutate({ templateId: t.id })}
+              onStart={startable ? (t) => start.mutate({ templateId: t.id }) : undefined}
               onMove={(id, folderId) => move.mutate({ id, folderId })}
             />
           ))}
@@ -135,7 +141,7 @@ export function TemplateLibrary() {
             folders={folders}
             templates={loose}
             starting={start.isPending}
-            onStart={(t) => start.mutate({ templateId: t.id })}
+            onStart={startable ? (t) => start.mutate({ templateId: t.id }) : undefined}
             onMove={(id, folderId) => move.mutate({ id, folderId })}
           />
         </>
@@ -157,11 +163,27 @@ function FolderSection({
   folders: Folder[];
   templates: TemplateSummary[];
   starting: boolean;
-  onStart: (t: TemplateSummary) => void;
+  onStart?: (t: TemplateSummary) => void;
   onMove: (templateId: string, folderId: string | null) => void;
 }) {
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(true);
+  const [open, setOpenState] = useState(() => {
+    try {
+      return localStorage.getItem(collapsedKey(folder?.id ?? null)) !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const setOpen = (change: (open: boolean) => boolean) => {
+    const next = change(open);
+    setOpenState(next);
+    try {
+      if (next) localStorage.removeItem(collapsedKey(folder?.id ?? null));
+      else localStorage.setItem(collapsedKey(folder?.id ?? null), "1");
+    } catch {
+      // Storage is a convenience; the folder still opens and closes without it.
+    }
+  };
   const [menu, setMenu] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(folder?.name ?? "");
@@ -282,14 +304,14 @@ function Grid({
   templates: TemplateSummary[];
   folders: Folder[];
   starting: boolean;
-  onStart: (t: TemplateSummary) => void;
+  onStart?: (t: TemplateSummary) => void;
   onMove: (templateId: string, folderId: string | null) => void;
 }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
       {templates.map((t) => (
         <li key={t.id}>
-          <TemplateCard template={t} folders={folders} starting={starting} onStart={() => onStart(t)} onMove={(f) => onMove(t.id, f)} />
+          <TemplateCard template={t} folders={folders} starting={starting} onStart={onStart && (() => onStart(t))} onMove={(f) => onMove(t.id, f)} />
         </li>
       ))}
     </ul>
@@ -306,7 +328,7 @@ function TemplateCard({
   template: TemplateSummary;
   folders: Folder[];
   starting: boolean;
-  onStart: () => void;
+  onStart?: () => void;
   onMove: (folderId: string | null) => void;
 }) {
   const queryClient = useQueryClient();
@@ -396,9 +418,11 @@ function TemplateCard({
               </>
             )}
           </span>
-          <Button type="button" variant="secondary" disabled={starting} onClick={onStart} className="px-3 py-1.5">
-            Start
-          </Button>
+          {onStart && (
+            <Button type="button" variant="secondary" disabled={starting} onClick={onStart} className="px-3 py-1.5">
+              Start
+            </Button>
+          )}
         </div>
       )}
       <ErrorText>{(copy.isError || remove.isError) && "Could not save that. Try again."}</ErrorText>

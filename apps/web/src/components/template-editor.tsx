@@ -5,10 +5,10 @@ import type { InferRequestType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
-import { capitalize, setTypeLabels, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
+import { capitalize, RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { TEMPLATES_PATH, type TemplateDetail, templatesKey, useTemplates } from "@/lib/templates";
 import {
   distanceUnit,
@@ -34,7 +34,6 @@ type DraftSet = {
   weight: string;
   duration: string;
   distance: string;
-  /** No input for this yet; carried through so saving does not drop it. */
   targetRpe: number | null;
 };
 
@@ -46,6 +45,8 @@ type DraftExercise = {
   /** Performed as a superset with the exercise above. */
   linked: boolean;
   restSeconds: number | null;
+  /** Auto increase in the user's weight unit, as text; "" = off. */
+  progression: string;
   notes: string;
   sets: DraftSet[];
 };
@@ -53,6 +54,8 @@ type DraftExercise = {
 type Draft = { name: string; notes: string; folderId: string; exercises: DraftExercise[] };
 
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+/** Auto increase choices, in the user's weight unit. */
+const PROGRESSION_OPTIONS: Record<"kg" | "lb", string[]> = { kg: ["1", "2.5", "5"], lb: ["2.5", "5", "10"] };
 
 const emptySet = (): DraftSet => ({
   id: crypto.randomUUID(),
@@ -79,6 +82,7 @@ function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: stri
         trackingType: e.exercise.trackingType,
         linked: prev !== undefined && e.supersetGroup !== null && prev.supersetGroup === e.supersetGroup,
         restSeconds: e.restSeconds,
+        progression: e.progressionKg === null ? "" : formatWeight(e.progressionKg, unit),
         notes: e.notes ?? "",
         sets: e.sets.map((s) => ({
           id: s.id,
@@ -139,6 +143,7 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       exerciseId: e.exerciseId,
       supersetGroup: inGroup ? group : null,
       restSeconds: e.restSeconds,
+      progressionKg: e.progression && e.trackingType === "weight_reps" ? toKg(Number(e.progression), unit) : null,
       notes: e.notes.trim() || null,
       sets,
     });
@@ -322,6 +327,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
                   trackingType: x.trackingType,
                   linked: false,
                   restSeconds: null,
+                  progression: "",
                   notes: "",
                   sets: [emptySet()],
                 },
@@ -411,6 +417,21 @@ function ExerciseCard({
   const setSet = (id: string, patch: Partial<DraftSet>) =>
     onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 
+  /** Change one field, and the same field on every later set of the same type. */
+  const setValue = (id: string, patch: Partial<DraftSet>) =>
+    onChange((x) => {
+      const at = x.sets.findIndex((s) => s.id === id);
+      const type = x.sets[at]?.setType;
+      return {
+        ...x,
+        sets: x.sets.map((s, n) => (n === at || (n > at && s.setType === type) ? { ...s, ...patch } : s)),
+      };
+    });
+
+  const progressionOptions = PROGRESSION_OPTIONS[weightUnit(unit)].includes(e.progression) || !e.progression
+    ? PROGRESSION_OPTIONS[weightUnit(unit)]
+    : [...PROGRESSION_OPTIONS[weightUnit(unit)], e.progression].sort((a, b) => Number(a) - Number(b));
+
   const columns: { key: "reps" | "weight" | "duration" | "distance"; label: string; placeholder: string }[] =
     {
       weight_reps: [
@@ -467,15 +488,23 @@ function ExerciseCard({
                 {capitalize(c.label)}
               </th>
             ))}
+            <th className="w-16 pb-1 font-medium" title="Rate of perceived exertion: 10 is all-out">
+              RPE
+            </th>
             <th className="w-8" />
           </tr>
         </thead>
         <tbody>
           {e.sets.map((s, n) => {
             const mark = setTypeMarks[s.setType] ?? String(++working);
+            const style = setTypeStyles[s.setType];
             return (
-              <tr key={s.id}>
-                <td className="py-1 font-medium tabular-nums">{mark}</td>
+              <tr key={s.id} className={style.row}>
+                <td className={`py-1 pl-1 ${style.stripe}`}>
+                  <span className={`inline-block w-7 rounded-md py-0.5 text-center font-medium tabular-nums ${style.mark}`}>
+                    {mark}
+                  </span>
+                </td>
                 <td className="py-1 pr-2">
                   <Select
                     aria-label={`Set ${n + 1} type`}
@@ -499,10 +528,28 @@ function ExerciseCard({
                       placeholder={c.placeholder}
                       value={s[c.key]}
                       className="px-2 py-1 text-sm"
-                      onChange={(ev) => setSet(s.id, { [c.key]: ev.target.value })}
+                      onFocus={selectAll}
+                      onChange={(ev) => setValue(s.id, { [c.key]: ev.target.value })}
                     />
                   </td>
                 ))}
+                <td className="py-1 pr-2">
+                  <Select
+                    aria-label={`Set ${n + 1} RPE`}
+                    value={s.targetRpe ?? ""}
+                    className="px-2 py-1 text-sm"
+                    onChange={(ev) => setSet(s.id, { targetRpe: ev.target.value ? Number(ev.target.value) : null })}
+                  >
+                    <option value="">–</option>
+                    {[...new Set([...RPE_OPTIONS, ...(s.targetRpe === null ? [] : [s.targetRpe])])]
+                      .sort((a, b) => a - b)
+                      .map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                  </Select>
+                </td>
                 <td className="py-1 text-right">
                   <button
                     type="button"
@@ -551,6 +598,26 @@ function ExerciseCard({
             ))}
           </Select>
         </label>
+        {e.trackingType === "weight_reps" && (
+          <label
+            className="flex items-center gap-2 text-muted"
+            title="Starts from last time's weights, and adds this when every working set hit its reps"
+          >
+            Auto increase
+            <Select
+              className="w-auto px-2 py-1 text-sm"
+              value={e.progression}
+              onChange={(ev) => onChange((x) => ({ ...x, progression: ev.target.value }))}
+            >
+              <option value="">Off</option>
+              {progressionOptions.map((p) => (
+                <option key={p} value={p}>
+                  +{p} {weightUnit(unit)}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         {canLink && (
           <label className="flex items-center gap-2 text-muted">
             <input

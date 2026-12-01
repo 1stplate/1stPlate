@@ -222,6 +222,7 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
       exerciseId: templateExercise.exerciseId,
       supersetGroup: templateExercise.supersetGroup,
       restSeconds: templateExercise.restSeconds,
+      progressionKg: templateExercise.progressionKg,
       notes: templateExercise.notes,
     })
     .from(templateExercise)
@@ -236,15 +237,21 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
           .where(and(inArray(templateSet.templateExerciseId, exercises.map((e) => e.id)), isNull(templateSet.deletedAt)))
           .orderBy(asc(templateSet.position));
 
+  // Exercises with auto progression start from last time's weights instead of the template's.
+  const progressing = exercises.filter((e) => e.progressionKg !== null).map((e) => e.exerciseId);
+  const last = await previousPerformance(tx, userId, progressing, crypto.randomUUID(), new Date());
+
   return {
     name: head.name,
-    exercises: exercises.map(({ id, ...e }) => ({
-      ...e,
-      sets: sets
-        .filter((s) => s.templateExerciseId === id)
-        .map((s) => ({
+    exercises: exercises.map(({ id, progressionKg, ...e }) => {
+      const own = sets.filter((s) => s.templateExerciseId === id);
+      const weights = progressionKg === null ? null : progressedWeights(own, last[e.exerciseId]?.sets ?? [], progressionKg);
+      return {
+        ...e,
+        sets: own.map((s, n) => ({
           setType: s.setType,
-          weightKg: s.targetWeightKg,
+          // The template keeps its own targets; only this workout starts heavier.
+          weightKg: weights?.[n] ?? s.targetWeightKg,
           // A range like 8-12 starts at its low end; the lifter adds reps from there.
           reps: s.targetRepsMin ?? s.targetRepsMax,
           durationS: s.targetDurationS,
@@ -252,8 +259,38 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
           rpe: s.targetRpe,
           completedAt: null,
         })),
-    })),
+      };
+    }),
   };
+}
+
+type TargetSet = { setType: string; targetRepsMin: number | null; targetRepsMax: number | null };
+type DoneSet = { setType: string; weightKg: number | null; reps: number | null };
+
+/**
+ * Starting weights for each template set from last time's sets of the same
+ * type, in order. When every working set last time reached the top of its rep
+ * target, working sets go up by `step`. Null where there is nothing to go on.
+ */
+function progressedWeights(targets: TargetSet[], before: DoneSet[], step: number): (number | null)[] {
+  const byType = (type: string, list: DoneSet[]) => list.filter((s) => s.setType === type);
+  const working = targets.filter((t) => t.setType === "working");
+  const lastWorking = byType("working", before);
+  const hit =
+    working.length > 0 &&
+    lastWorking.length >= working.length &&
+    working.every((t, i) => {
+      const goal = t.targetRepsMax ?? t.targetRepsMin;
+      const done = lastWorking[i];
+      return goal !== null && done.reps !== null && done.reps >= goal;
+    });
+  const seen: Record<string, number> = {};
+  return targets.map((t) => {
+    const i = (seen[t.setType] = (seen[t.setType] ?? -1) + 1);
+    const weight = byType(t.setType, before)[i]?.weightKg ?? null;
+    if (weight === null) return null;
+    return t.setType === "working" && hit ? Math.round((weight + step) * 1000) / 1000 : weight;
+  });
 }
 
 /**

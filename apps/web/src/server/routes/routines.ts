@@ -261,7 +261,12 @@ export const routineRoutes = new Hono<AuthEnv>()
       ids.length === 0
         ? []
         : await db
-            .select({ routineId: routineCheck.routineId, itemId: routineCheck.itemId, day: routineCheck.day })
+            .select({
+              routineId: routineCheck.routineId,
+              itemId: routineCheck.itemId,
+              day: routineCheck.day,
+              at: routineCheck.updatedAt,
+            })
             .from(routineCheck)
             .where(
               and(
@@ -280,7 +285,9 @@ export const routineRoutes = new Hono<AuthEnv>()
       const first = dayKey(r.createdAt, timeZone);
       for (let d = from > first ? from : first; d <= to; d = addDays(d, 1)) {
         if (!r.days.includes(weekdayOf(d))) continue;
-        const checked = checks.filter((k) => k.routineId === r.id && k.day === d && live.has(k.itemId)).length;
+        const ticked = checks.filter((k) => k.routineId === r.id && k.day === d && live.has(k.itemId));
+        const checked = ticked.length;
+        const done = live.size > 0 && checked >= live.size;
         occurrences.push({
           routineId: r.id,
           name: r.name,
@@ -289,7 +296,9 @@ export const routineRoutes = new Hono<AuthEnv>()
           dueAt: zonedInstant(d, r.time!, timeZone).toISOString(),
           total: live.size,
           checked,
-          done: live.size > 0 && checked >= live.size,
+          done,
+          /** When the last item was ticked off; null until done. */
+          doneAt: done ? new Date(Math.max(...ticked.map((k) => k.at.getTime()))).toISOString() : null,
         });
       }
     }

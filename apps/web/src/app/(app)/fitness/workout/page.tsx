@@ -26,6 +26,7 @@ export default function WorkoutPage() {
         workout={current.data}
         unit={profile.data.unitSystem}
         timeZone={profile.data.timezone}
+        aside={<TemplateLibrary startable={false} />}
       />
     );
   }

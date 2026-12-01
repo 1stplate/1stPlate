@@ -103,6 +103,8 @@ export const templateExercise = pgTable(
     /** Exercises sharing a value within a template are performed as a superset. */
     supersetGroup: integer(),
     restSeconds: integer(),
+    /** Auto progression: kilograms added to last time's weights when every working set hit its reps. Null = off. */
+    progressionKg: numeric({ precision: 6, scale: 3, mode: "number" }),
     notes: text(),
     ...syncColumns,
   },
