@@ -36,6 +36,8 @@ const exerciseBody = z.object({
   /** Consecutive exercises sharing a value are performed as a superset. */
   supersetGroup: count(1000),
   restSeconds: count(3600),
+  /** Kilograms added to last time's weights when every working set hit its target reps. Null = off. */
+  progressionKg: z.number().min(0).max(100).nullable().default(null),
   notes: text(1000).nullable().default(null),
   sets: z.array(setBody).max(50).default([]),
 });
@@ -103,12 +105,13 @@ async function writeContent(tx: Tx, userId: string, templateId: string, exercise
           exerciseId: r.exerciseId,
           supersetGroup: r.supersetGroup,
           restSeconds: r.restSeconds,
+          progressionKg: r.progressionKg,
           notes: r.notes,
         })),
       )
       .onConflictDoUpdate({
         target: templateExercise.id,
-        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "notes"]), ...revive },
+        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "progressionKg", "notes"]), ...revive },
         setWhere: eq(templateExercise.templateId, templateId),
       })
       .returning({ id: templateExercise.id });
@@ -183,6 +186,7 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
       exerciseId: templateExercise.exerciseId,
       supersetGroup: templateExercise.supersetGroup,
       restSeconds: templateExercise.restSeconds,
+      progressionKg: templateExercise.progressionKg,
       notes: templateExercise.notes,
       exercise: {
         name: exercise.name,
@@ -390,6 +394,7 @@ export const templateRoutes = new Hono<AuthEnv>()
           exerciseId: e.exerciseId,
           supersetGroup: e.supersetGroup,
           restSeconds: e.restSeconds,
+          progressionKg: e.progressionKg,
           notes: e.notes,
           sets: e.sets.map((s) => ({ ...s, id: undefined })),
         })),

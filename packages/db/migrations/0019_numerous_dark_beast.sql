@@ -1,0 +1,1 @@
+ALTER TABLE "template_exercise" ADD COLUMN "progression_kg" numeric(6, 3);

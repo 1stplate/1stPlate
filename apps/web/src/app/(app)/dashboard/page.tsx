@@ -166,7 +166,8 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
   const now = useNow(60_000);
   const entries: Entry[] = [
     ...workouts.map((w): Entry => ({ kind: "workout", at: w.startedAt, day: dayKey(new Date(w.startedAt), timeZone), workout: w })),
-    ...(schedule.data ?? []).map((o): Entry => ({ kind: "routine", at: o.dueAt, day: o.day, routine: o })),
+    // A finished routine sits at the time it was finished, not the time it was due.
+    ...(schedule.data ?? []).map((o): Entry => ({ kind: "routine", at: o.doneAt ?? o.dueAt, day: o.day, routine: o })),
   ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
 
   if (entries.length === 0) {
@@ -202,20 +203,21 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
             {day.items.map((e) => {
               if (e.kind === "routine") {
                 const o = e.routine;
+                const at = o.doneAt ? time.format(new Date(o.doneAt)) : formatClock(o.time);
                 return (
                   <li key={`${o.routineId}-${o.day}`}>
                     <Link
                       href={`/dashboard/routines/${o.routineId}/${o.day}`}
                       className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5 md:grid-cols-[3rem_2.25rem_minmax(0,1fr)_auto] md:gap-3.5"
                     >
-                      <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{formatClock(o.time)}</span>
+                      <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{at}</span>
                       <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
                         <Icon name="list" size={17} />
                       </span>
                       <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="truncate text-sm font-semibold">{o.name}</span>
                         <span className="truncate text-[0.8125rem] text-muted">
-                          <span className="md:hidden">{formatClock(o.time)} · </span>
+                          <span className="md:hidden">{at} · </span>
                           {o.checked} of {o.total} done
                         </span>
                       </span>
