@@ -173,13 +173,16 @@ body {
  * Ruled lines and a margin line on the page; boxes get uneven, hand-drawn
  * corners (pills and dots stay round); headings are handwritten.
  */
+/* The margin line sits in the page gutter: 1rem wide on phones, 2rem beside the sidebar. */
 [data-theme="notebook"] body {
+  --margin-x: 0.5rem;
   background-image:
-    linear-gradient(90deg, transparent 1.5rem, var(--t-margin) 1.5rem, var(--t-margin) calc(1.5rem + 2px), transparent calc(1.5rem + 2px)),
+    linear-gradient(90deg, transparent var(--margin-x), var(--t-margin) var(--margin-x), var(--t-margin) calc(var(--margin-x) + 2px), transparent calc(var(--margin-x) + 2px)),
     repeating-linear-gradient(180deg, transparent 0 calc(1.75rem - 1px), var(--t-rule) calc(1.75rem - 1px) 1.75rem);
 }
 @media (min-width: 48rem) {
   [data-theme="notebook"] body {
+    --margin-x: 1.5rem;
     background-position: var(--sidebar-w) 0, 0 0;
   }
 }
