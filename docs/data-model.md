@@ -44,7 +44,7 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
   `template` (then `template_exercise`, `template_set`), `routine` (then
   `routine_item`, `routine_check`), `workout` (then `workout_exercise`,
-  `workout_set`) and custom `exercise` rows (`owner_id`) all reference
+  `workout_set`), `exercise_note` and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
   email itself. **A new user-owned table must reference `user.id` with
@@ -135,6 +135,7 @@ reviewed, unless the account is held.
 
 ```
 exercise                      library; owner_id null = built-in, else custom
+exercise_note                 a user's sticky note on an exercise, shown every workout
 template_folder               optional grouping of templates
 template                      a saved workout
 └─ template_exercise          ordered; optional superset group and rest time

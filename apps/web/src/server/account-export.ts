@@ -12,6 +12,7 @@ const {
   nutritionTarget,
   goal,
   exercise,
+  exerciseNote,
   routine,
   routineCheck,
   routineItem,
@@ -121,6 +122,11 @@ export async function exportAccount(userId: string) {
     db.select().from(liftReview).where(eq(liftReview.userId, userId)).orderBy(asc(liftReview.createdAt)),
   ]);
 
+  const notes = await db
+    .select({ exerciseId: exerciseNote.exerciseId, note: exerciseNote.note, updatedAt: exerciseNote.updatedAt, deletedAt: exerciseNote.deletedAt })
+    .from(exerciseNote)
+    .where(eq(exerciseNote.userId, userId));
+
   const routineIds = routines.map((r) => r.id);
   const routineItems = routineIds.length
     ? await db
@@ -167,7 +173,7 @@ export async function exportAccount(userId: string) {
     : [];
 
   // Names of every exercise referenced, built-in or custom, so the file reads on its own.
-  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises].map((e) => e.exerciseId))];
+  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes].map((e) => e.exerciseId))];
   const names = new Map(
     (exerciseIds.length
       ? await db.select({ id: exercise.id, name: exercise.name }).from(exercise).where(inArray(exercise.id, exerciseIds))
@@ -197,6 +203,7 @@ export async function exportAccount(userId: string) {
     measurements,
     goals,
     customExercises,
+    stickyNotes: notes.map((n) => ({ ...n, exerciseName: names.get(n.exerciseId) ?? null })),
     templateFolders: folders,
     templates: templates.map((t) => ({
       ...t,

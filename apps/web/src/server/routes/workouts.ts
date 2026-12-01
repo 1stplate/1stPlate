@@ -9,7 +9,7 @@ import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
-const { exercise, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
+const { exercise, exerciseNote, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -425,9 +425,21 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
           .orderBy(asc(workoutSet.position));
 
   const exerciseIds = exercises.map((e) => e.exerciseId);
-  const [previous, bests] = await Promise.all([
+  const [previous, bests, notes] = await Promise.all([
     previousPerformance(tx, userId, exerciseIds, id, head.startedAt),
     bestsBefore(tx, userId, exerciseIds, id, head.startedAt),
+    exerciseIds.length === 0
+      ? []
+      : tx
+          .select({ exerciseId: exerciseNote.exerciseId, note: exerciseNote.note })
+          .from(exerciseNote)
+          .where(
+            and(
+              eq(exerciseNote.userId, userId),
+              inArray(exerciseNote.exerciseId, exerciseIds),
+              isNull(exerciseNote.deletedAt),
+            ),
+          ),
   ]);
 
   return {
@@ -438,6 +450,8 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
     })),
     /** Keyed by exercise id: what the user did last time. */
     previous,
+    /** Keyed by exercise id: the user's sticky notes, shown every time. */
+    stickyNotes: Object.fromEntries(notes.map((n) => [n.exerciseId, n.note])) as Record<string, string>,
     /** Keyed by exercise id: best marks from before this workout, for record badges. */
     bests,
   };

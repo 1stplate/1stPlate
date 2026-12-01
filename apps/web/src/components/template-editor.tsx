@@ -5,7 +5,7 @@ import type { InferRequestType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
@@ -629,6 +629,15 @@ function ExerciseCard({
           </label>
         )}
       </div>
+      <Textarea
+        aria-label={`Notes for ${e.name}`}
+        placeholder="Notes, copied into each workout"
+        value={e.notes}
+        maxLength={1000}
+        rows={1}
+        onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
+        className="field-sizing-content resize-none text-sm"
+      />
     </div>
   );
 }

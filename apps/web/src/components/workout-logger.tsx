@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll } from "@/components/ui";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
@@ -143,13 +143,13 @@ function toBody(d: Draft, unit: UnitSystem): Body {
   const value = (f: Field, s: DraftSet) => parseField(f, s[f], unit) ?? null;
   return {
     name: d.name.trim() || "Workout",
-    notes: d.notes,
+    notes: d.notes?.trim() || null,
     exercises: d.exercises.map((e) => ({
       id: e.id,
       exerciseId: e.exerciseId,
       supersetGroup: e.supersetGroup,
       restSeconds: e.restSeconds,
-      notes: e.notes,
+      notes: e.notes?.trim() || null,
       sets: e.sets.map((s) => ({
         id: s.id,
         setType: s.setType,
@@ -292,6 +292,22 @@ export function WorkoutLogger({
   const [ending, setEnding] = useState<"finish" | "discard" | null>(null);
   const [minimized, setMinimized] = useState(false);
   const timer = useRestTimer(workout.id);
+  const [sticky, setSticky] = useState<Record<string, string>>(workout.stickyNotes ?? {});
+  const stickyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  /** Saves a sticky note a moment after typing stops, retrying on failure. */
+  function changeSticky(exerciseId: string, note: string) {
+    setSticky((s) => ({ ...s, [exerciseId]: note }));
+    const save = async () => {
+      try {
+        await ok(api.exercises[":id"].note.$put({ param: { id: exerciseId }, json: { note: note.trim() || null } }));
+      } catch {
+        stickyTimers.current.set(exerciseId, setTimeout(save, 5000));
+      }
+    };
+    clearTimeout(stickyTimers.current.get(exerciseId));
+    stickyTimers.current.set(exerciseId, setTimeout(save, 700));
+  }
 
   const send = useCallback(
     async (body: Body) => {
@@ -301,6 +317,8 @@ export function WorkoutLogger({
       // The draft stays as typed; only what the server adds is taken from the reply.
       setPrevious(saved.previous);
       setBests(saved.bests);
+      // Notes of newly added exercises; ones already here keep what is typed.
+      setSticky((s) => ({ ...saved.stickyNotes, ...s }));
       queryClient.setQueryData(saved.endedAt ? ["workouts", saved.id] : currentWorkoutKey, saved);
       if (saved.endedAt) {
         void queryClient.invalidateQueries({ queryKey: ["workouts", "history"] });
@@ -588,6 +606,16 @@ export function WorkoutLogger({
         </div>
       </div>
 
+      <Textarea
+        aria-label="Workout notes"
+        placeholder="Workout notes"
+        value={draft.notes ?? ""}
+        maxLength={2000}
+        rows={1}
+        onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
+        className="field-sizing-content resize-none text-sm"
+      />
+
       <ol className="flex flex-col gap-3">
         {draft.exercises.map((e, i) => (
           <li key={e.id}>
@@ -605,6 +633,8 @@ export function WorkoutLogger({
               invalid={invalid}
               records={records}
               finished={finished}
+              sticky={sticky[e.exerciseId] ?? ""}
+              onSticky={(note) => changeSticky(e.exerciseId, note)}
               onChange={(change) => updateExercise(e.id, change)}
               onToggle={(s) => toggleDone(i, s)}
               onMove={(by) => move(i, by)}
@@ -697,6 +727,8 @@ function ExerciseCard({
   invalid,
   records,
   finished,
+  sticky,
+  onSticky,
   onChange,
   onToggle,
   onMove,
@@ -711,12 +743,17 @@ function ExerciseCard({
   invalid: Set<string>;
   records: Map<string, RecordKind[]>;
   finished: boolean;
+  /** The user's note on this exercise, kept between workouts. */
+  sticky: string;
+  onSticky: (note: string) => void;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onToggle: (s: DraftSet) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
   const [options, setOptions] = useState<string | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const showNotes = notesOpen || !!e.notes || !!sticky;
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
 
   const setSet = (id: string, patch: Partial<DraftSet>) =>
@@ -788,6 +825,14 @@ function ExerciseCard({
           {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
         </div>
         <div className="flex shrink-0">
+          <button
+            type="button"
+            className={`${small} ${showNotes ? "text-foreground" : ""}`}
+            aria-expanded={showNotes}
+            onClick={() => setNotesOpen((o) => !o)}
+          >
+            Notes
+          </button>
           <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
             ↑
           </button>
@@ -799,6 +844,31 @@ function ExerciseCard({
           </button>
         </div>
       </div>
+
+      {showNotes && (
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-col gap-1 rounded-lg bg-amber-500/15 px-3 py-2">
+            <span className="text-xs font-medium text-amber-600">Sticky note · shows every time</span>
+            <textarea
+              value={sticky}
+              maxLength={1000}
+              rows={1}
+              placeholder="Seat height, grip, cues…"
+              onChange={(ev) => onSticky(ev.target.value)}
+              className="field-sizing-content resize-none bg-transparent text-sm outline-none placeholder:text-muted"
+            />
+          </label>
+          <Textarea
+            aria-label={`Notes for ${e.name} in this workout`}
+            placeholder="Notes for this workout"
+            value={e.notes ?? ""}
+            maxLength={1000}
+            rows={1}
+            onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
+            className="field-sizing-content resize-none text-sm"
+          />
+        </div>
+      )}
 
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted">
