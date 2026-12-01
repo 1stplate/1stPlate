@@ -141,6 +141,13 @@
       "when": 1796088169324,
       "tag": "0019_numerous_dark_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796094591185,
+      "tag": "0020_moaning_hobgoblin",
+      "breakpoints": true
     }
   ]
 }

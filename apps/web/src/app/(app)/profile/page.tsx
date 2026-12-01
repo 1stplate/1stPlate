@@ -235,7 +235,7 @@ function FormActions({ pending, onCancel }: { pending: boolean; onCancel: () => 
   );
 }
 
-/** One line showing the current finish; opens to the three choices. */
+/** One line showing the current finish; opens to the choices. */
 function FinishPicker({
   value,
   disabled,
@@ -272,7 +272,7 @@ function FinishPicker({
       </button>
 
       {open && (
-        <div id="finish-options" role="radiogroup" aria-label="Finish" className="grid gap-3 sm:grid-cols-3">
+        <div id="finish-options" role="radiogroup" aria-label="Finish" className="grid gap-3 sm:grid-cols-2">
           {THEMES.map((t) => {
             const selected = value === t.id;
             return (
