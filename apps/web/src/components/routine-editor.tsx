@@ -7,16 +7,25 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { METRICS } from "@/lib/metrics";
+import { useProfile } from "@/lib/profile";
 import { routinesKey, scheduleKey } from "@/lib/routines";
 import { DAY_LETTERS } from "@/lib/schedule";
+import { formatDose, useSupplements } from "@/lib/supplements";
 import { TEMPLATES_PATH, useTemplates } from "@/lib/templates";
+import { formatWater, toLitres, type UnitSystem, waterServings, waterUnit } from "@/lib/units";
 
 export type RoutineDetail = InferResponseType<(typeof api.routines)[":id"]["$get"], 200>;
 type Body = InferRequestType<(typeof api.routines)[":id"]["$put"]>["json"];
 
 type DraftTask = { kind: "task"; id: string; name: string; notes: string };
 type DraftTemplate = { kind: "template"; id: string; templateId: string; name: string; exercises: string[] };
-type DraftItem = DraftTask | DraftTemplate;
+type DraftSupplement = { kind: "supplement"; id: string; supplementId: string; name: string; dose: string };
+/** `amount` is in the user's unit, as typed. */
+type DraftWater = { kind: "water"; id: string; amount: string };
+/** Asks for a value when ticked. */
+type DraftCheckIn = { kind: "mood"; id: string } | { kind: "weight"; id: string };
+type DraftItem = DraftTask | DraftTemplate | DraftSupplement | DraftWater | DraftCheckIn;
 
 type Draft = {
   name: string;
@@ -31,7 +40,7 @@ type Draft = {
 /** Where routine pages live. */
 export const ROUTINES_PATH = "/dashboard/routines";
 
-function toDraft(r: RoutineDetail | undefined): Draft {
+function toDraft(r: RoutineDetail | undefined, unit: UnitSystem): Draft {
   if (!r) return { name: "", notes: "", items: [], scheduled: false, days: [0, 1, 2, 3, 4, 5, 6], time: "07:00" };
   return {
     name: r.name,
@@ -39,17 +48,32 @@ function toDraft(r: RoutineDetail | undefined): Draft {
     scheduled: r.schedule !== null,
     days: r.schedule?.days ?? [0, 1, 2, 3, 4, 5, 6],
     time: r.schedule?.time ?? "07:00",
-    items: r.items.map(
-      (i): DraftItem =>
-        i.kind === "task"
-          ? { kind: "task", id: i.id, name: i.name, notes: i.notes ?? "" }
-          : { kind: "template", id: i.id, templateId: i.templateId, name: i.template.name, exercises: i.template.exercises },
-    ),
+    items: r.items.map((i): DraftItem => {
+      switch (i.kind) {
+        case "task":
+          return { kind: "task", id: i.id, name: i.name, notes: i.notes ?? "" };
+        case "template":
+          return { kind: "template", id: i.id, templateId: i.templateId, name: i.template.name, exercises: i.template.exercises };
+        case "supplement":
+          return {
+            kind: "supplement",
+            id: i.id,
+            supplementId: i.supplementId,
+            name: i.supplement.name,
+            dose: formatDose(i.supplement.dose, i.supplement.unit),
+          };
+        case "water":
+          return { kind: "water", id: i.id, amount: formatWater(i.amountL, unit) };
+        case "mood":
+        case "weight":
+          return { kind: i.kind, id: i.id };
+      }
+    }),
   };
 }
 
 /** Request body from the form, or the first problem found. */
-function toBody(d: Draft): { body: Body } | { error: string } {
+function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } {
   if (!d.name.trim()) return { error: "Give the routine a name." };
   if (d.scheduled && d.days.length === 0) return { error: "Pick at least one day, or turn the schedule off." };
   if (d.scheduled && !d.time) return { error: "Pick a time for the schedule." };
@@ -57,6 +81,21 @@ function toBody(d: Draft): { body: Body } | { error: string } {
   for (const [i, e] of d.items.entries()) {
     if (e.kind === "template") {
       items.push({ kind: "template", id: e.id, templateId: e.templateId });
+      continue;
+    }
+    if (e.kind === "supplement") {
+      items.push({ kind: "supplement", id: e.id, supplementId: e.supplementId });
+      continue;
+    }
+    if (e.kind === "water") {
+      const n = Number(e.amount);
+      const litres = n > 0 ? toLitres(n, unit) : 0;
+      if (!(litres >= METRICS.water.min && litres <= METRICS.water.max)) return { error: `Item ${i + 1}: enter an amount of water.` };
+      items.push({ kind: "water", id: e.id, amountL: litres });
+      continue;
+    }
+    if (e.kind === "mood" || e.kind === "weight") {
+      items.push({ kind: e.kind, id: e.id });
       continue;
     }
     if (!e.name.trim()) return { error: `Task ${i + 1}: give it a name.` };
@@ -74,14 +113,17 @@ function toBody(d: Draft): { body: Body } | { error: string } {
 
 /** Create a routine (no `routine`) or edit one. */
 export function RoutineEditor({ routine }: { routine?: RoutineDetail }) {
-  return <EditorForm key={routine?.id ?? "new"} routine={routine} />;
+  const unit = useProfile().data?.unitSystem;
+  if (!unit) return <p className="text-sm text-muted">Loading…</p>;
+  return <EditorForm key={routine?.id ?? "new"} routine={routine} unit={unit} />;
 }
 
-function EditorForm({ routine }: { routine?: RoutineDetail }) {
+function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSystem }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const library = useTemplates();
-  const [draft, setDraft] = useState(() => toDraft(routine));
+  const stack = useSupplements();
+  const [draft, setDraft] = useState(() => toDraft(routine, unit));
   const [dirty, setDirty] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -138,7 +180,7 @@ function EditorForm({ routine }: { routine?: RoutineDetail }) {
   });
 
   function submit() {
-    const result = toBody(draft);
+    const result = toBody(draft, unit);
     if ("error" in result) return setProblem(result.error);
     save.mutate(result.body);
   }
@@ -159,6 +201,28 @@ function EditorForm({ routine }: { routine?: RoutineDetail }) {
       items: [...d.items, { kind: "template", id: crypto.randomUUID(), templateId: t.id, name: t.name, exercises: t.exercises }],
     }));
   }
+
+  function addSupplement(supplementId: string) {
+    const s = stack.data?.find((x) => x.id === supplementId);
+    if (!s) return;
+    update((d) => ({
+      ...d,
+      items: [...d.items, { kind: "supplement", id: crypto.randomUUID(), supplementId: s.id, name: s.name, dose: formatDose(s.dose, s.unit) }],
+    }));
+  }
+
+  function addLog(kind: string) {
+    const id = crypto.randomUUID();
+    const item: DraftItem | undefined =
+      kind === "water"
+        ? { kind: "water", id, amount: formatWater(waterServings(unit)[0].litres, unit) }
+        : kind === "mood" || kind === "weight"
+          ? { kind, id }
+          : undefined;
+    if (item) update((d) => ({ ...d, items: [...d.items, item] }));
+  }
+
+  const removeItem = (id: string) => update((d) => ({ ...d, items: d.items.filter((x) => x.id !== id) }));
 
   const folders = library.data?.folders ?? [];
   const templates = library.data?.templates ?? [];
@@ -197,29 +261,82 @@ function EditorForm({ routine }: { routine?: RoutineDetail }) {
       <ScheduleFields draft={draft} update={update} />
 
       {draft.items.length === 0 && (
-        <p className="text-sm text-muted">Nothing in it yet. Add tasks, workout templates or both.</p>
+        <p className="text-sm text-muted">Nothing in it yet. Add tasks, workouts, supplements, or things to log.</p>
       )}
 
       <ol className="flex flex-col gap-3">
         {draft.items.map((e, i) => (
           <li key={e.id}>
-            {e.kind === "task" ? (
+            {e.kind === "task" && (
               <TaskCard
                 task={e}
                 first={i === 0}
                 last={i === draft.items.length - 1}
                 onChange={(change) => updateTask(e.id, change)}
                 onMove={(by) => move(i, by)}
-                onRemove={() => update((d) => ({ ...d, items: d.items.filter((x) => x.id !== e.id) }))}
+                onRemove={() => removeItem(e.id)}
               />
-            ) : (
+            )}
+            {e.kind === "template" && (
               <TemplateCard
                 item={e}
                 first={i === 0}
                 last={i === draft.items.length - 1}
                 onMove={(by) => move(i, by)}
-                onRemove={() => update((d) => ({ ...d, items: d.items.filter((x) => x.id !== e.id) }))}
+                onRemove={() => removeItem(e.id)}
               />
+            )}
+            {e.kind === "supplement" && (
+              <ItemCard
+                label="Supplement"
+                name={e.name}
+                first={i === 0}
+                last={i === draft.items.length - 1}
+                onMove={(by) => move(i, by)}
+                onRemove={() => removeItem(e.id)}
+              >
+                <span className="block text-sm text-muted">{e.dose || "Logs a serving when ticked"}</span>
+              </ItemCard>
+            )}
+            {(e.kind === "mood" || e.kind === "weight") && (
+              <ItemCard
+                label="Check-in"
+                name={e.kind === "mood" ? "Mood" : "Weigh-in"}
+                first={i === 0}
+                last={i === draft.items.length - 1}
+                onMove={(by) => move(i, by)}
+                onRemove={() => removeItem(e.id)}
+              >
+                <span className="block text-sm text-muted">
+                  {e.kind === "mood" ? "Asks for your mood when ticked" : "Asks for your weight when ticked"}
+                </span>
+              </ItemCard>
+            )}
+            {e.kind === "water" && (
+              <ItemCard
+                label="Water"
+                name="Water"
+                first={i === 0}
+                last={i === draft.items.length - 1}
+                onMove={(by) => move(i, by)}
+                onRemove={() => removeItem(e.id)}
+              >
+                <label className="mt-1 flex items-center gap-2 text-sm text-muted">
+                  <Input
+                    inputMode="decimal"
+                    aria-label={`Amount (${waterUnit(unit)})`}
+                    value={e.amount}
+                    onChange={(ev) =>
+                      update((d) => ({
+                        ...d,
+                        items: d.items.map((x) => (x.id === e.id && x.kind === "water" ? { ...x, amount: ev.target.value } : x)),
+                      }))
+                    }
+                    className="w-24!"
+                  />
+                  {waterUnit(unit)}, logged when ticked
+                </label>
+              </ItemCard>
             )}
           </li>
         ))}
@@ -233,6 +350,29 @@ function EditorForm({ routine }: { routine?: RoutineDetail }) {
         >
           Add task
         </Button>
+        <Select aria-label="Add something to log" value="" onChange={(e) => addLog(e.target.value)} className="w-auto!">
+          <option value="">Log something…</option>
+          <option value="water">Water</option>
+          <option value="weight">Weigh-in</option>
+          <option value="mood">Mood</option>
+        </Select>
+        {(stack.data?.length ?? 0) > 0 ? (
+          <Select aria-label="Add a supplement" value="" onChange={(e) => addSupplement(e.target.value)} className="w-auto!">
+            <option value="">Add supplement…</option>
+            {stack.data!.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+                {s.dose !== null && ` · ${formatDose(s.dose, s.unit)}`}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          stack.isSuccess && (
+            <Link href="/nutrition" className="text-sm font-medium text-accent">
+              Add supplements →
+            </Link>
+          )
+        )}
         {templates.length > 0 ? (
           <Select
             aria-label="Add a workout template"
@@ -347,6 +487,46 @@ function TemplateCard({
           ↓
         </button>
         <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${item.name}`}>
+          Remove
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** A supplement or water item: a label, a name, and what goes under it. */
+function ItemCard({
+  label,
+  name,
+  first,
+  last,
+  onMove,
+  onRemove,
+  children,
+}: {
+  label: string;
+  name: string;
+  first: boolean;
+  last: boolean;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-line p-4">
+      <div className="min-w-0 flex-1">
+        <span className="label">{label}</span>
+        <span className="block font-medium">{name}</span>
+        {children}
+      </div>
+      <div className="flex shrink-0">
+        <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${name} up`}>
+          ↑
+        </button>
+        <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${name} down`}>
+          ↓
+        </button>
+        <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${name}`}>
           Remove
         </button>
       </div>

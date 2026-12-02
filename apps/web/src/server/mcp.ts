@@ -11,6 +11,7 @@ import { moodInput } from "./routes/mood";
 import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
 import { routineInput } from "./routes/routines";
+import { supplementInput } from "./routes/supplements";
 import { templateInput } from "./routes/templates";
 import { workoutInput } from "./routes/workouts";
 
@@ -21,7 +22,8 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Units are SI: kilograms, metres, seconds, litres. Convert from what the person says, and check get_profile for their unit preference when talking back.
 - Days are "YYYY-MM-DD" in the person's time zone (get_profile). Times are ISO 8601 with an offset.
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
-- A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks and templates, optionally scheduled on weekdays.
+- A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
+- Supplements are scheduled only through routines. Find ids with list_supplements.
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
 
@@ -70,19 +72,20 @@ export function coachServer(user: User, origin: string) {
     "get_overview",
     {
       title: "Overview",
-      description: "Start here. The person's profile, goals, nutrition targets, workout in progress, routines and templates.",
+      description: "Start here. The person's profile, goals, nutrition targets, supplements, workout in progress, routines and templates.",
       annotations: READ,
     },
     async () => {
-      const [profile, goals, nutrition, current, routines, templates] = await Promise.all([
+      const [profile, goals, nutrition, supplements, current, routines, templates] = await Promise.all([
         call("GET", "/profile"),
         call("GET", "/goals"),
         call("GET", "/nutrition/target"),
+        call("GET", "/supplements"),
         call("GET", "/workouts/current"),
         call("GET", "/routines"),
         call("GET", "/templates"),
       ]);
-      return text({ profile, goals, nutritionTarget: nutrition, workoutInProgress: current, routines, templates });
+      return text({ profile, goals, nutritionTarget: nutrition, supplements, workoutInProgress: current, routines, templates });
     },
   );
 
@@ -262,7 +265,8 @@ export function coachServer(user: User, origin: string) {
     "create_routine",
     {
       title: "Create routine",
-      description: "Create a routine: tasks and workout templates in order, optionally scheduled on weekdays (0 = Monday) at a local time.",
+      description:
+        "Create a routine: tasks, workout templates, supplements, water (litres), mood and weigh-ins in order, optionally scheduled on weekdays (0 = Monday) at a local time.",
       inputSchema: routineInput.create,
       annotations: WRITE,
     },
@@ -284,17 +288,82 @@ export function coachServer(user: User, origin: string) {
     "check_routine_item",
     {
       title: "Tick routine item",
-      description: "Tick or untick a routine item for a day.",
-      inputSchema: z.object({ routineId: z.uuid(), day: routineInput.day, itemId: z.uuid(), checked: z.boolean() }),
+      description:
+        "Tick or untick a routine item for a day. Ticking a supplement, water, mood or weight item logs it; unticking removes it. Mood and weight items need `value` (-2 to 2, or kg).",
+      inputSchema: z.object({
+        routineId: z.uuid(),
+        day: routineInput.day,
+        itemId: z.uuid(),
+        checked: z.boolean(),
+        value: z.number().optional(),
+      }),
       annotations: WRITE,
     },
-    async ({ routineId, day, itemId, checked }) => text(await call("PUT", `/routines/${routineId}/days/${day}/items/${itemId}`, { checked })),
+    async ({ routineId, day, itemId, checked, value }) =>
+      text(await call("PUT", `/routines/${routineId}/days/${day}/items/${itemId}`, { checked, value })),
   );
 
   tool(
     "delete_routine",
     { title: "Delete routine", description: "Delete a routine.", inputSchema: idArg, annotations: DELETE },
     async ({ id }) => text(await call("DELETE", `/routines/${id}`)),
+  );
+
+  // --- Supplements ---
+
+  tool("list_supplements", { title: "Supplements", description: "The supplements the person takes.", annotations: READ }, async () =>
+    text(await call("GET", "/supplements")),
+  );
+
+  tool(
+    "create_supplement",
+    {
+      title: "Add supplement",
+      description: "Add a supplement, with an optional dose and unit (\"mg\", \"g\", \"IU\", \"capsules\"). Add it to a routine to schedule it.",
+      inputSchema: supplementInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/supplements", args)),
+  );
+
+  tool(
+    "update_supplement",
+    {
+      title: "Update supplement",
+      description: "Replace a supplement's name, dose, unit and notes.",
+      inputSchema: z.object({ id: z.uuid(), supplement: supplementInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, supplement }) => text(await call("PUT", `/supplements/${id}`, supplement)),
+  );
+
+  tool(
+    "delete_supplement",
+    { title: "Delete supplement", description: "Delete a supplement. It is also removed from routines.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/supplements/${id}`)),
+  );
+
+  tool(
+    "get_supplement_intakes",
+    { title: "Supplements taken", description: "Servings taken between two days, newest first.", inputSchema: supplementInput.range, annotations: READ },
+    async ({ from, to }) => text(await call("GET", `/supplements/intakes${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_supplement",
+    {
+      title: "Log supplement",
+      description: "Log a serving taken, now or at `takenAt`.",
+      inputSchema: supplementInput.intake,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/supplements/intakes", args)),
+  );
+
+  tool(
+    "delete_supplement_intake",
+    { title: "Delete serving", description: "Delete a logged serving.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/supplements/intakes/${id}`)),
   );
 
   // --- Workouts ---

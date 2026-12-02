@@ -6,7 +6,7 @@ import { z } from "zod";
 import { addDays, DAY_KEY, dayKey, zonedInstant } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { timeZoneOf } from "./_shared";
+import { timeZoneOf, type Tx } from "./_shared";
 
 const { measurement } = schema;
 
@@ -41,6 +41,40 @@ const owned = (userId: string, day: string) =>
     eq(measurement.source, "manual"),
     eq(measurement.sourceId, `${PREFIX}${day}`),
   );
+
+/** Record a day's score. Leaves an existing note alone when `note` is undefined. */
+export async function writeMood(
+  tx: Tx | typeof db,
+  userId: string,
+  day: string,
+  score: number,
+  timeZone: string,
+  note?: string | null,
+) {
+  // Today's check-in is stamped now; a past day's at its midday.
+  const recordedAt = day === dayKey(new Date(), timeZone) ? new Date() : zonedInstant(day, "12:00", timeZone);
+  const metadata = note ? { note } : null;
+  await tx
+    .insert(measurement)
+    .values({ userId, metric: "mood", value: score, unit: "score", recordedAt, source: "manual", sourceId: `${PREFIX}${day}`, metadata })
+    .onConflictDoUpdate({
+      target: [measurement.userId, measurement.source, measurement.sourceId],
+      set: { value: score, recordedAt, deletedAt: null, updatedAt: new Date(), ...(note === undefined ? {} : { metadata }) },
+    });
+}
+
+export async function clearMood(tx: Tx | typeof db, userId: string, day: string) {
+  await tx.update(measurement).set({ deletedAt: new Date() }).where(and(owned(userId, day), isNull(measurement.deletedAt)));
+}
+
+/** A day's score, or undefined with no check-in. */
+export async function moodOn(userId: string, day: string) {
+  const [row] = await db
+    .select({ value: measurement.value })
+    .from(measurement)
+    .where(and(owned(userId, day), isNull(measurement.deletedAt)));
+  return row?.value;
+}
 
 export const moodRoutes = new Hono<AuthEnv>()
   .use(requireUser)
@@ -77,32 +111,11 @@ export const moodRoutes = new Hono<AuthEnv>()
     const timeZone = await timeZoneOf(userId);
     const today = dayKey(new Date(), timeZone);
     if (day > today) return c.json({ error: "future_day" }, 400);
-    // Today's check-in is stamped now; a past day's at its midday.
-    const recordedAt = day === today ? new Date() : zonedInstant(day, "12:00", timeZone);
-    const metadata = note ? { note } : null;
-    await db
-      .insert(measurement)
-      .values({
-        userId,
-        metric: "mood",
-        value: score,
-        unit: "score",
-        recordedAt,
-        source: "manual",
-        sourceId: `${PREFIX}${day}`,
-        metadata,
-      })
-      .onConflictDoUpdate({
-        target: [measurement.userId, measurement.source, measurement.sourceId],
-        set: { value: score, metadata, recordedAt, deletedAt: null, updatedAt: new Date() },
-      });
+    await writeMood(db, userId, day, score, timeZone, note ?? null);
     return c.json({ day, score, note: note || null }, 200);
   })
   .delete("/:day", zValidator("param", dayParam), async (c) => {
-    await db
-      .update(measurement)
-      .set({ deletedAt: new Date() })
-      .where(and(owned(c.get("user").id, c.req.valid("param").day), isNull(measurement.deletedAt)));
+    await clearMood(db, c.get("user").id, c.req.valid("param").day);
     return c.body(null, 204);
   });
 

@@ -8,6 +8,7 @@ import { MoodTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { PrimaryAction } from "@/components/primary-action";
 import { RoutineStatus } from "@/components/routine-status";
+import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterTile } from "@/components/water-card";
 import { formatLength } from "@/components/workout-list";
@@ -78,6 +79,7 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
 
   return (
     <>
+      <TodayRoutines today={today} unit={unit} />
       <GoalsCard unit={unit} timeZone={timeZone} />
 
       <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4 lg:grid-cols-4">
@@ -115,12 +117,7 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
       </section>
 
       <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Timeline</h2>
-          <Link href="/dashboard/routines" className="text-sm font-medium text-accent">
-            Routines →
-          </Link>
-        </div>
+        <h2 className="text-base font-semibold">Timeline</h2>
         <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
         {workouts.length > TIMELINE_LENGTH && (
           <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">

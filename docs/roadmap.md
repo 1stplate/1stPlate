@@ -49,16 +49,19 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Workout templates (exercises and target sets) live on the Workout screen as
   cards, grouped in folders, with when each was last done. Drag a card to move
   it between folders; templates outside a folder sit in My Templates.
-- Routines are checklists of tasks and workout templates, scheduled on chosen
-  weekdays at one time. Scheduled routines show on the dashboard timeline as
+- Routines are checklists of tasks, workout templates, supplements, water,
+  mood and weigh-ins, scheduled on chosen weekdays at one time. Today's
+  routines can be ticked off on the dashboard; ticking an item that tracks
+  something logs it. Scheduled routines
+  show on the dashboard timeline as
   upcoming, due, past due, done or missed, and the Dashboard tab shows how many
   are due. Finishing a workout started from a routine ticks off its template.
   Reminders are in-app only for now.
-- Nutrition tracks water against a daily target and holds calorie and macro
+- Nutrition tracks water against a daily target and supplements taken, and holds calorie and macro
   targets, set in grams or as calories and percentages. Recovery has a daily
   mood check-in (-2 to 2 with a note; 0 is okay). Both show on the dashboard.
 - AI coaches: Claude or another MCP app can read and update workouts,
-  templates, routines, goals, measurements, targets and mood through
+  templates, routines, supplements, goals, measurements, targets and mood through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
   connect by signing in (OAuth) or with a personal access token from Profile →
   Connections; tokens also work on the API. Pro and up on the hosted instance,
