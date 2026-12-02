@@ -18,3 +18,17 @@ entries to either file reaches existing installs on their next start.
 `strength-standards.json` isn't loaded into the database. It holds the
 strength level standards, derived from [OpenPowerlifting](https://www.openpowerlifting.org)
 meet results (public domain) by `scripts/strength-standards.ts`.
+
+`foods.json` isn't loaded yet. It holds the 10,000 most popular foods, built
+by `scripts/foods.ts` from these downloads:
+
+- [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets) (public
+  domain): the Survey (FNDDS), Foundation and Branded JSON files.
+- [NHANES 2021–2023 day-1 foods](https://wwwn.cdc.gov/Nchs/Data/Nhanes/Public/2021/DataFiles/DR1IFF_L.xpt)
+  (public domain), which ranks the FNDDS foods.
+- [Open Food Facts](https://world.openfoodfacts.org/data) product CSV
+  (`en.openfoodfacts.org.products.csv.gz`).
+
+Because it contains Open Food Facts data, `foods.json` is made available under
+the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/).
+Each food's `sources` says where its values came from.
