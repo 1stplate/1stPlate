@@ -94,6 +94,7 @@ export default function ProfilePage() {
       <section className="flex flex-col gap-3">
         <h2 className="label">Connections</h2>
         <LinkCard href="/profile/connections" icon="spark" title="AI coach, API and webhooks" note="Connect Claude, scripts and other apps" />
+        <LinkCard href="/profile/import" icon="upload" title="Import history" note="From Strong, Hevy or a fitness.md file" />
       </section>
 
       <section className="flex flex-col gap-3">

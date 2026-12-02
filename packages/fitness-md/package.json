@@ -1,0 +1,18 @@
+{
+  "name": "@1stplate/fitness-md",
+  "version": "0.1.0",
+  "description": "Parser for fitness.md, a plain-text format for training history, with converters for Strong and Hevy exports.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3"
+  }
+}

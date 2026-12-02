@@ -44,7 +44,7 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
   `template` (then `template_exercise`, `template_set`), `routine` (then
   `routine_item`, `routine_check`), `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
-  `workout_set`), `exercise_note` and custom `exercise` rows (`owner_id`) all reference
+  `workout_set`), `exercise_note`, `exercise_alias` and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
   email itself. **A new user-owned table must reference `user.id` with
@@ -136,6 +136,7 @@ reviewed, unless the account is held.
 ```
 exercise                      library; owner_id null = built-in, else custom
 exercise_note                 a user's sticky note on an exercise, shown every workout
+exercise_alias                an exercise name from another app, matched once on import
 template_folder               optional grouping of templates
 template                      a saved workout
 └─ template_exercise          ordered; optional superset group and rest time
@@ -150,7 +151,8 @@ workout                       a performed session; ended_at null = in progress
 
 `exercise.tracking_type` says which fields a set records: `weight_reps`,
 `bodyweight_reps`, `duration`, `distance_duration`. Set types are `warmup`,
-`working`, `drop`, `failure`.
+`working`, `drop`, `failure`. On a `bodyweight_reps` set, `weight_kg` is
+weight added (+) or assistance (-), and is usually empty.
 
 Built-in rows come from two seed files (`packages/db/seed`): gym exercises
 from free-exercise-db, and 1stPlate's own whole-session activities (hiking,
@@ -172,6 +174,14 @@ weight item logs a `water` or `body_mass` measurement. These use source
 the row and ticking again revives it. Mood and weight items take their value
 when ticked; a mood tick writes the day's one mood check-in, and unticking
 clears it.
+
+Imported workouts (from fitness.md, Strong or Hevy; see
+[fitness-md.md](fitness-md.md)) carry `source` (`import:strong`,
+`import:fitness.md`, ...) and `source_id` (start time and name). A workout
+starting in the same minute as one already there is skipped, so importing a
+file twice adds nothing. Imported workouts with no length end when they
+start. `exercise_alias` remembers how each name was matched, so the next
+import from the same app needs no matching.
 
 ## Supplements
 

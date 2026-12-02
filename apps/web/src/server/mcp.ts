@@ -8,6 +8,7 @@ import { exerciseInput } from "./routes/exercises";
 import { foodLogInput } from "./routes/food-log";
 import { foodInput } from "./routes/foods";
 import { goalInput } from "./routes/goals";
+import { importInput } from "./routes/import";
 import { measurementInput } from "./routes/measurements";
 import { moodInput } from "./routes/mood";
 import { nutritionInput } from "./routes/nutrition";
@@ -26,6 +27,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
 - Supplements are scheduled only through routines. Find ids with list_supplements.
+- Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
 - Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
@@ -391,6 +393,18 @@ export function coachServer(user: User, origin: string) {
       annotations: WRITE,
     },
     async (args) => text(await call("POST", "/foods", args)),
+  );
+
+  tool(
+    "import_history",
+    {
+      title: "Import training history",
+      description:
+        "Import workouts, templates and weigh-ins from fitness.md text (spec: https://github.com/1stplate/1stPlate/blob/main/docs/fitness-md.md) or a Strong or Hevy CSV export. Preview first with dryRun true: it lists problems by line and how each exercise name matched. Fix matches with `matches`, then import with dryRun false.",
+      inputSchema: importInput.body.extend({ dryRun: z.boolean().default(true) }),
+      annotations: WRITE,
+    },
+    async ({ dryRun, ...body }) => text(await call("POST", `/import${q({ dryRun: String(dryRun) })}`, body)),
   );
 
   tool("list_meals", { title: "Meals", description: "The meals food is logged under, in order.", annotations: READ }, async () =>

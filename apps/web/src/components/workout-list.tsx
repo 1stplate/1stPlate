@@ -16,6 +16,12 @@ export function formatLength(ms: number) {
   return h > 0 ? `${h} h ${minutes % 60} min` : `${minutes} min`;
 }
 
+/** How long a finished workout took, or null when it has no length (imported without one). */
+export function workoutLength(w: { startedAt: string; endedAt: string | null }) {
+  const ms = w.endedAt ? Date.parse(w.endedAt) - Date.parse(w.startedAt) : 0;
+  return ms > 0 ? formatLength(ms) : null;
+}
+
 /** Finished workouts, each linking to its page in history. `exercises: false` leaves the exercise names out. */
 export function WorkoutList({
   workouts,
@@ -45,7 +51,7 @@ export function WorkoutList({
                 </span>
               </span>
               <span className="block truncate text-sm text-muted">
-                {w.endedAt && `${formatLength(Date.parse(w.endedAt) - Date.parse(w.startedAt))} · `}
+                {workoutLength(w) && `${workoutLength(w)} · `}
                 {w.setCount} {w.setCount === 1 ? "set" : "sets"}
                 {exercises && w.exercises.length > 0 && ` · ${w.exercises.join(", ")}`}
               </span>

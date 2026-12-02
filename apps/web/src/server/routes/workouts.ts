@@ -20,7 +20,8 @@ const setBody = z.object({
   /** Clients may supply ids for every row so workouts can be logged offline. */
   id: z.uuid().optional(),
   setType: z.enum(workoutSet.setType.enumValues).default("working"),
-  weightKg: amount(9999),
+  /** On a bodyweight set, weight added (+) or assistance (-). */
+  weightKg: z.number().min(-500).max(9999).nullable().default(null),
   reps: count(1000),
   durationS: count(86_400),
   distanceM: amount(1_000_000),

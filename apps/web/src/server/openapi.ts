@@ -56,6 +56,11 @@ const DOCS: Record<string, Doc> = {
   "PUT /workouts/{id}": { summary: "Replace a workout's contents", description: "Sets with `completedAt` are done." },
   "POST /workouts/{id}/finish": { summary: "Finish a workout" },
   "DELETE /workouts/{id}": { summary: "Delete a workout" },
+  "POST /import": {
+    summary: "Import training history",
+    description:
+      "From fitness.md (https://github.com/1stplate/1stPlate/blob/main/docs/fitness-md.md) or a Strong or Hevy CSV export. `dryRun=true` (the default) previews without writing. Workouts, templates and measurements already there are skipped.",
+  },
 
   "GET /measurements": { summary: "Logged values of one metric, newest first" },
   "POST /measurements": { summary: "Log a measurement (SI units)" },

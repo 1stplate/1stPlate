@@ -109,9 +109,10 @@ function parseField(field: Field, text: string, unit: UnitSystem): number | null
   if (!t) return null;
   if (field === "duration") return parseDuration(t);
   const n = Number(t);
-  if (!Number.isFinite(n) || n < 0) return undefined;
+  // Weight may be negative: assistance on a bodyweight set.
+  if (!Number.isFinite(n) || (n < 0 && field !== "weight")) return undefined;
   if (field === "reps") return Number.isInteger(n) && n <= 1000 ? n : undefined;
-  if (field === "weight") return n <= 99_999 ? toKg(n, unit) : undefined;
+  if (field === "weight") return n <= 99_999 && n >= -1000 ? toKg(n, unit) : undefined;
   return n <= 9999 ? toMetres(n, unit) : undefined;
 }
 
@@ -787,7 +788,10 @@ function ExerciseCard({
       case "weight_reps":
         return t.weight ? `${t.weight} ${labels.weight} × ${t.reps || "–"}` : `${t.reps || "–"} reps`;
       case "bodyweight_reps":
-        return `${t.reps || "–"} reps`;
+        // Weight added (+10) or assistance (-20), when there is any.
+        return t.weight && Number(t.weight) !== 0
+          ? `${Number(t.weight) > 0 ? "+" : ""}${t.weight} ${labels.weight} × ${t.reps || "–"}`
+          : `${t.reps || "–"} reps`;
       case "duration":
         return t.duration || "–";
       case "distance_duration":

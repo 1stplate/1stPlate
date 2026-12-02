@@ -11,7 +11,7 @@ import { RoutineStatus } from "@/components/routine-status";
 import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterTile } from "@/components/water-card";
-import { formatLength } from "@/components/workout-list";
+import { workoutLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
 import { type Occurrence, useSchedule } from "@/lib/routines";
@@ -247,11 +247,7 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
                     <span>
                       {w.setCount} {w.setCount === 1 ? "set" : "sets"}
                     </span>
-                    {w.endedAt && (
-                      <span className="text-xs text-muted">
-                        {formatLength(Date.parse(w.endedAt) - Date.parse(w.startedAt))}
-                      </span>
-                    )}
+                    {workoutLength(w) && <span className="text-xs text-muted">{workoutLength(w)}</span>}
                   </span>
                 </Link>
               </li>

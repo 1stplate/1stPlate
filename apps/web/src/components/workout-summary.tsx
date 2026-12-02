@@ -6,7 +6,7 @@ import { RECORD_LABELS, type RecordKind, recordsBroken, type SetValues } from "@
 import { distanceUnit, formatDistance, formatDuration, formatWeight, type UnitSystem, weightUnit } from "@/lib/units";
 import type { WorkoutDetail } from "@/lib/workouts";
 import { Button } from "./ui";
-import { formatLength } from "./workout-list";
+import { workoutLength } from "./workout-list";
 
 type Exercise = WorkoutDetail["exercises"][number];
 type SetRow = Exercise["sets"][number];
@@ -18,7 +18,10 @@ function describeSet(tracking: Exercise["exercise"]["trackingType"], s: SetRow, 
     case "weight_reps":
       return s.weightKg === null ? `${reps} reps` : `${formatWeight(s.weightKg, unit)} ${weightUnit(unit)} × ${reps}`;
     case "bodyweight_reps":
-      return `${reps} reps`;
+      // Weight added (+10 kg) or assistance (−20 kg), when there is any.
+      return s.weightKg
+        ? `${s.weightKg > 0 ? "+" : "−"}${formatWeight(Math.abs(s.weightKg), unit)} ${weightUnit(unit)} × ${reps}`
+        : `${reps} reps`;
     case "duration":
       return s.durationS === null ? "–" : formatDuration(s.durationS);
     case "distance_duration":
@@ -86,7 +89,7 @@ export function WorkoutSummary({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           <span>
             {when}
-            {workout.endedAt && ` · ${formatLength(Date.parse(workout.endedAt) - Date.parse(workout.startedAt))}`}
+            {workoutLength(workout) && ` · ${workoutLength(workout)}`}
           </span>
           <span>
             {setCount} {setCount === 1 ? "set" : "sets"}

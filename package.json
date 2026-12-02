@@ -9,6 +9,7 @@
     "build": "pnpm --filter @1stplate/web build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --if-present test",
     "db:up": "docker compose up -d db",
     "db:generate": "pnpm --filter @1stplate/db generate",
     "db:migrate": "pnpm --filter @1stplate/db migrate"

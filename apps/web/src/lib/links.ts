@@ -17,3 +17,6 @@ export const ROADMAP_URL = "https://www.1stplate.com/roadmap";
 
 /** API, webhook and MCP docs, on the website. The API description itself is at /api/v1/openapi.json. */
 export const API_DOCS_URL = "https://www.1stplate.com/developers";
+
+/** The fitness.md format, for converting history from other apps. */
+export const FITNESS_MD_URL = "https://github.com/1stplate/1stPlate/blob/main/docs/fitness-md.md";
