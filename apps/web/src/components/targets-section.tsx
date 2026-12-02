@@ -23,7 +23,7 @@ export function TargetsSection({ target, unit }: { target: NutritionTarget; unit
     <section className="flex flex-col gap-4">
       <SectionHeading
         title="Daily targets"
-        description={editing ? undefined : "Food logging comes next. Targets are ready for it."}
+        description={editing ? undefined : "What your food is counted against."}
         onEdit={editing ? undefined : () => setEditing(true)}
       />
       {editing ? (

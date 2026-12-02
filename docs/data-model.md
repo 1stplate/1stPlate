@@ -260,11 +260,25 @@ and calorie and macro targets. Only what the user entered is stored: grams
 `split` mode. The other side is derived at 4 kcal per gram of protein or
 carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
 
+## Food
+
+- `food`: built-in foods (`ownerId` null, seeded from `seed/foods.json` with
+  `source` and `sourceId`) and users' custom foods. Nutrients are per 100 g:
+  energy in kcal, the rest in kg. `search` holds the name, brand and aliases
+  in lowercase; search uses Postgres `pg_trgm` word similarity on it, so typos
+  and word order don't matter. Barcodes are 13-digit GTINs.
+- `food_serving`: named masses of a food. `ownerId` null came with the food;
+  otherwise a user added it.
+- `meal`: a user's meals, in order. The first read creates Breakfast, Lunch,
+  Dinner and Snacks. Removing one soft-deletes it; its entries keep it.
+- `food_log_entry`: food eaten, on a `day` and under a meal. The name and
+  nutrient totals are copied in, so changing the food leaves history alone.
+  No `foodId` means a quick add (a name and calories).
+
 ## Planned
 
-- **Nutrition:** `food` (with source provenance), `serving`, `recipe`,
-  `food_log_entry`. Trend weight and energy expenditure
-  are derived from `food_log_entry` and `body_mass` measurements.
+- **Nutrition:** `recipe`. Trend weight and energy expenditure are derived
+  from `food_log_entry` and `body_mass` measurements.
 - **Biomarkers (Recovery):** lab results (lipids, glucose, HbA1c, ferritin,
   vitamin D...) as measurements with a `lab:` metric prefix, plus reference
   ranges per marker. Shape to be settled when the area is built.
