@@ -19,6 +19,7 @@ import { planRoutes } from "./routes/plan";
 import { photoRoutes } from "./routes/photos";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
+import { supplementRoutes } from "./routes/supplements";
 import { strengthRoutes } from "./routes/strength";
 import { templateRoutes } from "./routes/templates";
 import { webhookEvents } from "./routes/_events";
@@ -68,6 +69,7 @@ export const api = new Hono()
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
   .route("/nutrition", nutritionRoutes)
+  .route("/supplements", supplementRoutes)
   .route("/mood", moodRoutes)
   .route("/photos", photoRoutes)
   .route("/strength", strengthRoutes)

@@ -14,6 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
+import { supplement } from "./nutrition.ts";
 import { id, syncColumns } from "./_shared.ts";
 
 /** Which fields a set of this exercise records. */
@@ -167,9 +168,13 @@ export const routine = pgTable(
   (t) => [index().on(t.userId)],
 );
 
-export const routineItemKind = pgEnum("routine_item_kind", ["task", "template"]);
+export const routineItemKind = pgEnum("routine_item_kind", ["task", "template", "supplement", "water", "mood", "weight"]);
 
-/** One entry in a routine's checklist: a task such as "Brush teeth", or a workout template. */
+/**
+ * One entry in a routine's checklist: a task such as "Brush teeth", a workout
+ * template, a supplement, an amount of water, a mood check-in or a weigh-in.
+ * Ticking any of the last four logs it; mood and weight take a value then.
+ */
 export const routineItem = pgTable(
   "routine_item",
   {
@@ -184,15 +189,24 @@ export const routineItem = pgTable(
     notes: text(),
     /** Templates only. */
     templateId: uuid().references(() => template.id, { onDelete: "cascade" }),
+    /** Supplements only. */
+    supplementId: uuid().references(() => supplement.id, { onDelete: "cascade" }),
+    /** Water only, in litres. */
+    amountL: numeric({ mode: "number" }),
     ...syncColumns,
   },
   (t) => [
     index().on(t.routineId),
     index().on(t.templateId),
+    index().on(t.supplementId),
+    // Newer kinds compare as text: a migration can't use an enum value it just added.
     check(
       "routine_item_shape",
       sql`(${t.kind} = 'task' and ${t.name} is not null and ${t.templateId} is null)
-        or (${t.kind} = 'template' and ${t.templateId} is not null)`,
+        or (${t.kind} = 'template' and ${t.templateId} is not null)
+        or (${t.kind}::text = 'supplement' and ${t.supplementId} is not null)
+        or (${t.kind}::text = 'water' and ${t.amountL} is not null and ${t.amountL} > 0)
+        or ${t.kind}::text in ('mood', 'weight')`,
     ),
   ],
 );

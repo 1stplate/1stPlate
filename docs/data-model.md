@@ -43,7 +43,7 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   deletes the `user` row, and every user-owned table goes with it:
   `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
   `template` (then `template_exercise`, `template_set`), `routine` (then
-  `routine_item`, `routine_check`), `workout` (then `workout_exercise`,
+  `routine_item`, `routine_check`), `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
   `workout_set`), `exercise_note` and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
@@ -141,7 +141,7 @@ template                      a saved workout
 └─ template_exercise          ordered; optional superset group and rest time
    └─ template_set            targets: reps range, weight, RPE, duration, distance
 routine                       a checklist, optionally scheduled on weekdays at one time
-├─ routine_item               ordered; a task, or a template
+├─ routine_item               ordered; a task, template, supplement, water amount, mood or weigh-in
 └─ routine_check              an item ticked off on a calendar day
 workout                       a performed session; ended_at null = in progress
 └─ workout_exercise           ordered
@@ -165,6 +165,23 @@ Starting a workout from a template copies its exercises and sets into
 `workout.template_id` records which template it came from (for "last done").
 Started from a routine's template item, it also carries `routine_id` and
 `routine_day`, and finishing it ticks that item off for the day.
+
+Ticking a supplement item logs a `supplement_intake`; ticking a water or
+weight item logs a `water` or `body_mass` measurement. These use source
+`routine` and source id `<routine id>:<item id>:<day>`, so unticking removes
+the row and ticking again revives it. Mood and weight items take their value
+when ticked; a mood tick writes the day's one mood check-in, and unticking
+clears it.
+
+## Supplements
+
+```
+supplement                    a supplement the user takes: name, optional dose and unit
+└─ supplement_intake          one serving taken; dose and unit copied at the time
+```
+
+Supplements have no schedule of their own: add one to a routine to schedule
+it. Deleting a supplement removes it from routines and keeps past servings.
 
 ## Measurements
 

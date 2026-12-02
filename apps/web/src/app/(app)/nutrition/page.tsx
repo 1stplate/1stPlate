@@ -1,5 +1,6 @@
 "use client";
 
+import { SupplementsCard } from "@/components/supplements-card";
 import { TargetsSection } from "@/components/targets-section";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterCard } from "@/components/water-card";
@@ -18,6 +19,7 @@ export default function NutritionPage() {
       {profile.data && target.data && (
         <>
           <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
+          <SupplementsCard timeZone={profile.data.timezone} />
           <TargetsSection target={target.data} unit={profile.data.unitSystem} />
         </>
       )}

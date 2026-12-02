@@ -36,14 +36,17 @@ const DOCS: Record<string, Doc> = {
   "DELETE /templates/folders/{id}": { summary: "Delete a folder", description: "Its templates are kept, outside any folder." },
 
   "GET /routines": { summary: "All routines" },
-  "GET /routines/{id}": { summary: "A routine with its tasks, templates and schedule" },
+  "GET /routines/{id}": { summary: "A routine with its items and schedule" },
   "GET /routines/schedule": { summary: "Scheduled routines day by day, with what was done (up to 62 days)" },
   "POST /routines": { summary: "Create a routine" },
   "PUT /routines/{id}": { summary: "Replace a routine", description: "Items left out are deleted." },
   "POST /routines/{id}/copy": { summary: "Duplicate a routine" },
   "PUT /routines/order": { summary: "Set the order of routines" },
   "GET /routines/{id}/days/{day}": { summary: "A routine on one day, with ticked items" },
-  "PUT /routines/{id}/days/{day}/items/{itemId}": { summary: "Tick or untick a routine item for a day" },
+  "PUT /routines/{id}/days/{day}/items/{itemId}": {
+    summary: "Tick or untick a routine item for a day",
+    description: "Ticking a supplement, water, mood or weight item logs it; unticking removes it. Mood and weight need `value` (-2 to 2, or kg).",
+  },
   "DELETE /routines/{id}": { summary: "Delete a routine" },
 
   "GET /workouts": { summary: "Workout history, newest first", description: "Page with `before`." },
@@ -65,6 +68,14 @@ const DOCS: Record<string, Doc> = {
 
   "GET /nutrition/target": { summary: "Daily calorie, macro and water targets" },
   "PUT /nutrition/target": { summary: "Set daily targets" },
+
+  "GET /supplements": { summary: "The supplements a person takes" },
+  "POST /supplements": { summary: "Add a supplement" },
+  "PUT /supplements/{id}": { summary: "Replace a supplement" },
+  "DELETE /supplements/{id}": { summary: "Delete a supplement", description: "Also removes it from routines." },
+  "GET /supplements/intakes": { summary: "Servings taken between two days" },
+  "POST /supplements/intakes": { summary: "Log a serving" },
+  "DELETE /supplements/intakes/{id}": { summary: "Delete a serving" },
 
   "GET /mood": { summary: "Mood check-ins between two days" },
   "PUT /mood/{day}": { summary: "Record a day's mood (-2 to 2)" },

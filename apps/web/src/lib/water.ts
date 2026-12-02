@@ -6,7 +6,7 @@ import { addDays, dayKey, zonedInstant } from "@/lib/schedule";
 
 export type NutritionTarget = InferResponseType<typeof api.nutrition.target.$get, 200>;
 export const targetKey = ["nutrition", "target"] as const;
-const waterKey = ["measurements", "water"] as const;
+export const waterKey = ["measurements", "water"] as const;
 
 export function useNutritionTarget() {
   return useQuery({

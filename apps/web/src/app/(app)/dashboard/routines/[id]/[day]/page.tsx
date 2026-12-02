@@ -1,19 +1,14 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { use } from "react";
-import { Icon } from "@/components/icons";
+import { RoutineChecklist, useDayChecks } from "@/components/routine-checklist";
 import { RoutineStatus } from "@/components/routine-status";
-import { Button, ErrorText } from "@/components/ui";
-import { api, ok } from "@/lib/api";
+import { ErrorText } from "@/components/ui";
 import { useProfile } from "@/lib/profile";
 import { useRoutine } from "@/lib/routine-detail";
-import { scheduleKey } from "@/lib/routines";
 import { DAY_KEY, dayKey, formatClock, occurrenceStatus, weekdayOf, zonedInstant } from "@/lib/schedule";
-import { useCurrentWorkout, useNow, useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
-
-type Checked = { day: string; checked: string[] };
+import { useNow } from "@/lib/workouts";
 
 /** A routine's checklist for one day: tick items off, or start its workout templates. */
 export default function RoutineDayPage({ params }: PageProps<"/dashboard/routines/[id]/[day]">) {
@@ -21,39 +16,8 @@ export default function RoutineDayPage({ params }: PageProps<"/dashboard/routine
   const valid = DAY_KEY.test(day) && !Number.isNaN(Date.parse(day));
   const routine = useRoutine(id);
   const profile = useProfile();
-  const queryClient = useQueryClient();
   const now = useNow(60_000);
-  const current = useCurrentWorkout();
-  const start = useStartWorkout();
-
-  const checksKey = ["routines", id, "days", day];
-  const checks = useQuery({
-    queryKey: checksKey,
-    queryFn: async () => (await ok(api.routines[":id"].days[":day"].$get({ param: { id, day } }))).json(),
-    enabled: valid && Boolean(routine.data),
-  });
-
-  const tick = useMutation({
-    mutationFn: async ({ itemId, checked }: { itemId: string; checked: boolean }) =>
-      (
-        await ok(
-          api.routines[":id"].days[":day"].items[":itemId"].$put({ param: { id, day, itemId }, json: { checked } }),
-        )
-      ).json(),
-    onMutate: ({ itemId, checked }) => {
-      const prev = queryClient.getQueryData<Checked>(checksKey);
-      if (prev) {
-        const rest = prev.checked.filter((x) => x !== itemId);
-        queryClient.setQueryData<Checked>(checksKey, { ...prev, checked: checked ? [...rest, itemId] : rest });
-      }
-      return { prev };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.prev) queryClient.setQueryData(checksKey, context.prev);
-    },
-    onSuccess: (data) => queryClient.setQueryData(checksKey, data),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: scheduleKey }),
-  });
+  const { checks, tick } = useDayChecks(id, day, valid && Boolean(routine.data));
 
   if (!valid || routine.data === null) {
     return (
@@ -113,56 +77,16 @@ export default function RoutineDayPage({ params }: PageProps<"/dashboard/routine
       </div>
 
       {total === 0 && <p className="text-sm text-muted">Nothing in this routine yet.</p>}
-      <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-        {r.items.map((item) => {
-          const checked = done.has(item.id);
-          const name = item.kind === "task" ? item.name : item.template.name;
-          const note = item.kind === "task" ? item.notes : item.template.exercises.join(", ") || "No exercises";
-          return (
-            <li key={item.id} className="flex items-center">
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={checked}
-                onClick={() => tick.mutate({ itemId: item.id, checked: !checked })}
-                className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left hover:bg-raised"
-              >
-                <span
-                  className={`flex size-6 shrink-0 items-center justify-center rounded-md border ${
-                    checked ? "border-accent bg-accent text-on-accent" : "border-muted"
-                  }`}
-                >
-                  {checked && <Icon name="check" size={16} strokeWidth={2.5} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className={`font-medium ${checked ? "text-muted line-through" : ""}`}>{name}</span>
-                  {note && <span className="block text-sm text-muted">{note}</span>}
-                </span>
-              </button>
-              {item.kind === "template" && !checked && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={start.isPending || Boolean(current.data)}
-                  title={current.data ? "Finish the workout in progress first" : "Finishing it ticks this off"}
-                  onClick={() => start.mutate({ templateId: item.templateId, routineId: r.id, routineDay: day })}
-                  className="mr-3 shrink-0 px-3 py-1.5"
-                >
-                  Start
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <ErrorText>{tick.isError && "Could not save that. Try again."}</ErrorText>
-
-      <ErrorText>
-        {start.isError &&
-          (start.error instanceof WorkoutInProgress
-            ? "A workout is already in progress."
-            : "Could not start the workout. Try again.")}
-      </ErrorText>
+      <RoutineChecklist
+        routine={r}
+        day={day}
+        unit={profile.data.unitSystem}
+        checked={done}
+        values={checks.data.values}
+        onTick={(itemId, checked, value) => tick.mutate({ itemId, checked, value })}
+        tickFailed={tick.isError}
+        className="rounded-xl border border-line bg-surface"
+      />
 
       <Link href={`/dashboard/routines/${r.id}`} className="text-sm font-medium text-accent">
         Edit routine →
