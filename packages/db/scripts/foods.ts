@@ -245,6 +245,18 @@ type FdcPortion = {
   measureUnit?: { name: string };
   gramWeight: number;
 };
+/** Drop gram amounts repeated in serving names ("1 Tbsp (17 g)"), then duplicates. */
+function tidyServings(list: SeedFood["servings"]) {
+  const out: SeedFood["servings"] = [];
+  for (const s of list) {
+    const name = s.name.replace(/\s*\(\s*[\d.]+\s*(g|gr|grams?|ml)\s*\)\s*$/i, "").replace(/\s+/g, " ").trim() || `${s.grams} g`;
+    const close = (x: { grams: number }) => Math.abs(x.grams - s.grams) <= 1;
+    if (out.some((x) => close(x) && (x.name.toLowerCase() === name.toLowerCase() || /^1 serving$/i.test(name)))) continue;
+    out.push({ name, grams: s.grams });
+  }
+  return out.slice(0, 10);
+}
+
 function portions(list: FdcPortion[] = []) {
   const out: { name: string; grams: number }[] = [];
   for (const p of list) {
@@ -474,7 +486,7 @@ const lists = [generic.foods.slice(0, genericCount), packaged];
 const ranked = lists
   .flatMap((list) => list.map((food, i) => ({ food, at: i / list.length })))
   .sort((a, b) => a.at - b.at)
-  .map(({ food: { popularity: _p, ...food } }, i): SeedFood => ({ ...food, rank: i + 1 }));
+  .map(({ food: { popularity: _p, ...food } }, i): SeedFood => ({ ...food, servings: tidyServings(food.servings), rank: i + 1 }));
 
 const target = path.join(import.meta.dirname, "../seed/foods.json");
 await writeFile(target, `${JSON.stringify(ranked)}\n`);
