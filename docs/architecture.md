@@ -17,6 +17,7 @@
 | Admin | Same app: `/admin`, or its own host via `ADMIN_URL` | No second deployable; the admin is `ADMIN_EMAIL`, else the first account |
 | Database | Postgres via Drizzle | Plain SQL migrations committed to the repo |
 | Mobile (later) | Expo / React Native | Needed for HealthKit and Health Connect; shares the API client |
+| Food data | The 10,000 most popular foods from USDA and Open Food Facts, merged and shipped in the repo | Works offline and for self-hosters with no API keys; popular foods cover most logging |
 
 ## Layout
 
@@ -61,6 +62,17 @@ the website repo).
 - **Built-in data ships in the repo.** The exercise library
   (`packages/db/seed`, from the public-domain free-exercise-db) loads on boot;
   existing rows are never overwritten.
+- **Food data is built, then shipped.** `packages/db/scripts/foods.ts` builds
+  the food seed from the source dumps:
+  - Generic foods come from USDA FNDDS, ranked by how often people reported
+    eating them in NHANES. USDA Foundation foods add raw staples.
+  - Packaged foods come from Open Food Facts, ranked by how often they are
+    scanned in the US.
+  - Duplicates merge on barcode first (USDA values win), then on fuzzy names
+    with word order ignored ("Coke Zero" and "Zero Coke"), but only when the
+    brand matches and calories are close.
+  - The seed holds Open Food Facts data, so it is under ODbL with attribution.
+    The app's code stays AGPL.
 - **Migrations run on boot,** under a Postgres advisory lock. Self-hosters
   upgrade by pulling a new image. `SKIP_MIGRATIONS=1` opts out.
 
@@ -69,6 +81,3 @@ the website repo).
 - **Sync protocol** for offline writes: simple last-write-wins over
   `updated_at`, or a sync engine. Decide when the mobile app starts; the web
   app can be online-only until then.
-- **Food data** (phase 3): USDA FoodData Central (public domain) and Open Food
-  Facts (ODbL, share-alike). Needs a spike on search quality and on how to
-  ship or fetch the dataset for self-hosters.
