@@ -18,6 +18,7 @@ const {
   foodLogEntry,
   goal,
   exercise,
+  exerciseAlias,
   exerciseNote,
   routine,
   routineCheck,
@@ -145,6 +146,11 @@ export async function exportAccount(userId: string) {
     .from(exerciseNote)
     .where(eq(exerciseNote.userId, userId));
 
+  const aliases = await db
+    .select({ name: exerciseAlias.name, exerciseId: exerciseAlias.exerciseId, updatedAt: exerciseAlias.updatedAt, deletedAt: exerciseAlias.deletedAt })
+    .from(exerciseAlias)
+    .where(eq(exerciseAlias.userId, userId));
+
   const routineIds = routines.map((r) => r.id);
   const routineItems = routineIds.length
     ? await db
@@ -191,7 +197,7 @@ export async function exportAccount(userId: string) {
     : [];
 
   // Names of every exercise referenced, built-in or custom, so the file reads on its own.
-  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes].map((e) => e.exerciseId))];
+  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes, ...aliases].map((e) => e.exerciseId))];
   const names = new Map(
     (exerciseIds.length
       ? await db.select({ id: exercise.id, name: exercise.name }).from(exercise).where(inArray(exercise.id, exerciseIds))
@@ -228,6 +234,8 @@ export async function exportAccount(userId: string) {
     goals,
     customExercises,
     stickyNotes: notes.map((n) => ({ ...n, exerciseName: names.get(n.exerciseId) ?? null })),
+    /** Exercise names from other apps, matched on import. */
+    importMatches: aliases.map((a) => ({ ...a, exerciseName: names.get(a.exerciseId) ?? null })),
     templateFolders: folders,
     templates: templates.map((t) => ({
       ...t,

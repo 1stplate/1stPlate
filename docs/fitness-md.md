@@ -1,7 +1,8 @@
 # fitness.md: a plain-text format for training history
 
-Status: **draft 0.1**, not implemented. Comments welcome before the
-importer is built.
+Status: **0.1**. 1stPlate imports it under Profile → Import history. The
+parser is [`packages/fitness-md`](../packages/fitness-md) (MIT), so other
+apps can use it too.
 
 ## Why
 
@@ -92,7 +93,7 @@ Required, at the very top, between `---` lines. One `key: value` per line.
 | `format` | yes | `fitness.md/0.1` | |
 | `weight_unit` | no | `kg`, `lb` | `kg` |
 | `distance_unit` | no | `km`, `mi`, `m` | `km` |
-| `timezone` | no | IANA name, e.g. `Europe/London` | `UTC` |
+| `timezone` | no | IANA name, e.g. `Europe/London` | The importing account's |
 | `source` | no | Free text: where the data came from | |
 
 Units and time zone apply to every value in the file that does not state
@@ -172,6 +173,7 @@ not done, `- [x]` and a plain `- ` are done.
 | Time | `1:30`, `0:01:30`, `90s`, `2min` | duration |
 | Distance | `5 km`, `400 m`, `3.1 mi` | distance |
 | Distance in time | `5 km in 25:00`, `400 m in 1:32` | distance and duration |
+| Added weight × reps | `+10 kg × 6`, `-20 × 8` | a bodyweight set with weight added or assistance |
 
 In a set, `m` always means metres: write two minutes as `2:00` or `2min`.
 `×`, `x` and `X` are interchangeable, with or without spaces. A weight with
@@ -180,9 +182,35 @@ no unit uses `weight_unit`; a distance with no unit uses `distance_unit`.
 **RPE.** `@` and a number from 1 to 10, e.g. `@8` or `@8.5`.
 
 All the sets of one exercise must have compatible shapes: weight × reps and
-reps only can mix (a set with no weight counts as unweighted), and
-distance and distance in time can mix. Anything else is an error for that
-exercise.
+reps only can mix (a set with no weight counts as unweighted), added weight
+and reps only can mix, and distance and distance in time can mix. Anything
+else is an error for that exercise.
+
+An exercise holds at most 50 sets, and a workout at most 50 exercises.
+
+### Templates
+
+A level-1 heading `# Template: <name>` holds a reusable workout instead of
+a performed one. Below it, `Folder: <name>` puts it in a folder and `>`
+lines are its notes. Exercises work as in workouts, with one more line,
+`Progression: 2.5 kg`: weight added when every working set hits its reps.
+
+Sets are targets, so reps may be a range and there are no checkboxes:
+
+```markdown
+# Template: Push A
+Folder: 5/3/1
+
+## Bench Press (Barbell)
+Rest: 3m
+Progression: 2.5 kg
+- W 60 × 10
+- 100 × 5-8 @8
+
+## Pull-Up
+- × 8-12
+- +10 kg × 6
+```
 
 ### Measurements
 
@@ -204,24 +232,27 @@ the importer does not know is a warning, not an error.
 ### Anything else
 
 A line that fits none of the above is a **problem**, reported with its line
-number. The importer never drops data silently.
+number. The importer never drops data silently. Errors stop the import;
+warnings (an unknown front matter key or metric) don't.
 
 ## Importing into 1stPlate
 
 ### Flow
 
-1. The user uploads or pastes a file on an Import screen.
+1. The user chooses a file under Profile → Import history: fitness.md, or a
+   Strong or Hevy CSV export (see below).
 2. The server parses it and returns a preview without writing anything:
-   - how many workouts, sets and measurements it found, and the date range;
+   - how many workouts, sets, templates and measurements it found, and the date range;
    - every problem, with its line;
    - how each exercise name was matched (next step);
-   - which workouts already exist and will be skipped.
+   - what is already there and will be skipped.
 3. The user fixes matches if needed and confirms.
 4. Everything is written in one transaction: all of it or none of it.
 
-API-first, like everything else: `POST /api/v1/import/fitness-md` with
-`?dryRun=true` for the preview, so scripts and the future mobile app can
-import too. Files up to 10 MB, which is decades of daily training.
+API-first, like everything else: `POST /api/v1/import` with the file's
+`text`, and `?dryRun=true` (the default) for the preview, so scripts, AI
+coaches (the `import_history` tool) and the future mobile app can import
+too. Files up to 10 MB, which is decades of daily training.
 
 ### Matching exercise names
 
@@ -231,8 +262,9 @@ Each distinct `##` name is matched once per import, in this order:
    same app needs no work).
 2. Exact, case-insensitive match against the library and the user's custom
    exercises.
-3. A close match (ignoring punctuation and word order, with common aliases
-   such as "DB" for dumbbell), shown as a suggestion the user must accept.
+3. A close match (ignoring punctuation, plurals and word order, with common
+   aliases such as "DB" for dumbbell), shown as a suggestion the user can
+   change. Only exercises tracked a compatible way are suggested.
 4. Otherwise a new custom exercise, with its tracking type taken from the
    shapes of its sets.
 
@@ -244,30 +276,31 @@ Each distinct `##` name is matched once per import, in this order:
 - `- [ ]` sets are imported with no `completedAt`, as they would be in the
   logger.
 - A workout's start comes from its heading and its end from
-  `Duration` or `End`.
+  `Duration` or `End`. Without either it ends when it starts and shows no
+  length.
+- A template's folder is found by name, or made.
 - Personal records are derived from the imported sets like any others.
   Nothing extra is stored.
 
 ### Re-importing
 
-Importing the same file twice must not duplicate anything (architecture
-rule: provenance on external data). This needs a schema change when the
-importer is built: `workout` gets `source` (e.g. `import:fitness.md:Strong`)
-and `source_id`, a hash of start time, name and source. A workout whose
-`source_id` already exists is skipped and listed in the preview.
-Measurements already have both columns.
+Importing the same file twice adds nothing. Imported workouts and
+measurements record `source` (e.g. `import:fitness.md:strong`) and
+`source_id`. A workout starting in the same minute as one already there, a
+template with the same name, or a measurement of the same kind in the same
+minute is skipped and counted in the preview.
 
 ## Converting from other apps
 
-Converters live outside the app, so a change in someone's export never
-breaks 1stPlate. Likely first ones, in order of demand:
+Strong and Hevy CSV exports are converted on import, by the same package:
 
 | Source | Export | Notes |
 |---|---|---|
-| Strong | CSV, one row per set | Has set order, RPE, notes, duration; weights in the user's unit |
-| Hevy | CSV, one row per set | Has set type and superset ids |
-| Fitbod | CSV | No set types |
-| A spreadsheet or notebook | | By hand or with an assistant |
+| Strong | CSV, one row per set | Weights and distances carry no unit, so the import asks; times are read in the account's time zone |
+| Hevy | CSV, one row per set | Columns name their units; set types and supersets carry over |
+
+Anything else (Fitbod, a spreadsheet, a notebook) goes through fitness.md,
+by hand or with an assistant.
 
 An assistant needs only this prompt and the export:
 
@@ -281,18 +314,10 @@ written.
 
 ## Open questions
 
-- **Weighted and assisted bodyweight.** A weighted pull-up is
-  `+10 kg × 6`, and an assisted one is `-20 kg × 8`. 1stPlate's
-  `bodyweight_reps` stores no weight today. Store the added weight, or
-  import these as `weight_reps`?
-- **Routines.** Worth a `# Routine: Push day` section with target sets
-  (`- 3 × 8-10 @8`), or keep 0.1 to history only?
 - **Other kinds of training.** Cardio with heart rate, pace, elevation;
   classes; sport sessions. Probably a later version, as workout-level
   fields.
-- **Where the parser lives.** A small `packages/fitness-md` with the
-  parser, a serializer and a test suite of sample files. Should it carry a
-  permissive licence (MIT) rather than AGPL, so other apps can adopt the
-  format?
+- **Export.** The package can already write fitness.md; 1stPlate doesn't
+  offer it as a download yet.
 - **Name.** "fitness.md" is easy to say and describe. Check it does not
   clash with an existing format before publishing it.

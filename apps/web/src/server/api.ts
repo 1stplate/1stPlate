@@ -13,6 +13,7 @@ import { exerciseRoutes } from "./routes/exercises";
 import { foodLogRoutes, mealRoutes } from "./routes/food-log";
 import { foodRoutes } from "./routes/foods";
 import { goalRoutes } from "./routes/goals";
+import { importRoutes, MAX_IMPORT_BYTES } from "./routes/import";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
 import { moodRoutes } from "./routes/mood";
@@ -31,6 +32,7 @@ import { workoutRoutes } from "./routes/workouts";
 const jsonLimit = limitBody(2 * 1024 * 1024);
 const uploadLimit = limitBody(MAX_UPLOAD_BYTES + 64 * 1024);
 const videoLimit = limitBody(MAX_VIDEO_BYTES);
+const importLimit = limitBody(2 * MAX_IMPORT_BYTES);
 
 /**
  * The public HTTP API. Everything the web UI does goes through here, so
@@ -45,9 +47,11 @@ export const api = new Hono()
   .use(sameOriginWrites)
   // The largest legitimate JSON request (a workout of 50 exercises with 50 sets each) is well under
   // 2 MB. Photo uploads get room for a phone photo plus the form around it; lift videos are streamed.
+  // Imports get room for a 10 MB file once JSON has escaped it.
   .use((c, next) => {
     const post = c.req.method === "POST";
-    const limit = post && c.req.path === "/api/v1/photos" ? uploadLimit : post && c.req.path === "/api/v1/strength/reviews" ? videoLimit : jsonLimit;
+    const path = post ? c.req.path : "";
+    const limit = path === "/api/v1/photos" ? uploadLimit : path === "/api/v1/strength/reviews" ? videoLimit : path === "/api/v1/import" ? importLimit : jsonLimit;
     return limit(c, next);
   })
   // Per address here; per account in `requireUser`.
@@ -68,6 +72,7 @@ export const api = new Hono()
   .route("/templates", templateRoutes)
   .route("/routines", routineRoutes)
   .route("/workouts", workoutRoutes)
+  .route("/import", importRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
   .route("/nutrition", nutritionRoutes)

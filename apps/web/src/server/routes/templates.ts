@@ -20,7 +20,8 @@ const setBody = z
     setType: z.enum(templateSet.setType.enumValues).default("working"),
     targetRepsMin: count(1000),
     targetRepsMax: count(1000),
-    targetWeightKg: amount(9999),
+    /** On a bodyweight set, weight added (+) or assistance (-). */
+    targetWeightKg: z.number().min(-500).max(9999).nullable().default(null),
     targetRpe: z.number().min(1).max(10).nullable().default(null),
     targetDurationS: count(86_400),
     targetDistanceM: amount(1_000_000),

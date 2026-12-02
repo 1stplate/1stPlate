@@ -30,7 +30,7 @@ The guiding order of work: each phase ends with something usable every day.
 Training first, then nutrition, then one dashboard across everything, then
 mobile, then recovery. Paid add-ons are optional and never gate the core.
 
-## Where things stand (29 November 2026)
+## Where things stand (2 December 2026)
 
 - Live at https://app.1stplate.com (see [operations.md](operations.md)).
 - Working: accounts, profile settings (units, time zone, colour finish,
@@ -119,5 +119,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   until an admin approves a video, which is then deleted
   ([#37](https://github.com/1stplate/1stplate/issues/37)).
 - Testing happens on the hosted instance, not locally.
-- **Next up:** a `fitness.md` import format ([#35](https://github.com/1stplate/1stplate/issues/35);
-  spec in [fitness-md.md](fitness-md.md)).
+- Import: workouts, templates and weigh-ins from a Strong or Hevy CSV export
+  or a [fitness.md](fitness-md.md) file, under Profile → Import history or
+  through the API and AI coaches. A preview shows problems by line and how
+  each exercise name matched; importing twice adds nothing
+  ([#35](https://github.com/1stplate/1stplate/issues/35)).

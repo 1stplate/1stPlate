@@ -121,7 +121,9 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       const max = reps ? Number(reps[2] ?? reps[1]) : null;
       if (min !== null && max !== null && min > max) return { error: `${where}: reps range is backwards.` };
       const weight = s.weight.trim() ? Number(s.weight) : null;
-      if (weight !== null && !(weight >= 0)) return { error: `${where}: weight must be a number.` };
+      // Bodyweight sets may carry weight added (+) or assistance (-).
+      const lowest = e.trackingType === "bodyweight_reps" ? -500 : 0;
+      if (weight !== null && !(weight >= lowest)) return { error: `${where}: weight must be a number.` };
       const duration = s.duration.trim() ? parseDuration(s.duration) : null;
       if (duration === undefined) return { error: `${where}: enter time as 90, 1:30 or 1m 30s.` };
       const distance = s.distance.trim() ? Number(s.distance) : null;

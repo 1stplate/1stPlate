@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@1stplate/db": "workspace:*",
+    "@1stplate/fitness-md": "workspace:*",
     "@better-auth/cimd": "1.7.29",
     "@better-auth/mcp": "1.7.29",
     "@better-auth/oauth-provider": "1.7.29",

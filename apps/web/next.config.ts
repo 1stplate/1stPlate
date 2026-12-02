@@ -55,7 +55,7 @@ const nextConfig: NextConfig = {
   // Self-contained server bundle for the Docker image (see /Dockerfile).
   output: "standalone",
   outputFileTracingRoot: repoRoot,
-  transpilePackages: ["@1stplate/db"],
+  transpilePackages: ["@1stplate/db", "@1stplate/fitness-md"],
   cacheComponents: true,
   partialPrefetching: true,
   // Training screens moved under /fitness when the app split into areas; keep old links working.

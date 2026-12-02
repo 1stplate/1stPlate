@@ -52,6 +52,26 @@ export const exercise = pgTable(
   (t) => [index().on(t.ownerId), uniqueIndex().on(t.source, t.sourceId)],
 );
 
+/**
+ * An exercise name from another app, matched to an exercise once so the next
+ * import from that app needs no matching. `name` is lowercased.
+ */
+export const exerciseAlias = pgTable(
+  "exercise_alias",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    exerciseId: uuid()
+      .notNull()
+      .references(() => exercise.id, { onDelete: "cascade" }),
+    ...syncColumns,
+  },
+  (t) => [uniqueIndex().on(t.userId, t.name)],
+);
+
 /** A user's sticky note on an exercise, shown every time they do it. */
 export const exerciseNote = pgTable(
   "exercise_note",
@@ -253,10 +273,15 @@ export const workout = pgTable(
     notes: text(),
     startedAt: timestamp({ withTimezone: true }).notNull(),
     endedAt: timestamp({ withTimezone: true }),
+    /** Null when logged in 1stPlate; "import:strong", "import:fitness.md", ... when imported. */
+    source: text(),
+    /** The import's own key for the workout: its start time and name. */
+    sourceId: text(),
     ...syncColumns,
   },
   (t) => [
     index().on(t.userId, t.startedAt),
+    uniqueIndex().on(t.userId, t.source, t.sourceId),
     uniqueIndex("workout_one_in_progress")
       .on(t.userId)
       .where(sql`${t.endedAt} is null and ${t.deletedAt} is null`),
