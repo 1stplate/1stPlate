@@ -19,8 +19,8 @@ entries to either file reaches existing installs on their next start.
 strength level standards, derived from [OpenPowerlifting](https://www.openpowerlifting.org)
 meet results (public domain) by `scripts/strength-standards.ts`.
 
-`foods.json` isn't loaded yet. It holds the 10,000 most popular foods, built
-by `scripts/foods.ts` from these downloads:
+`foods.json` holds the 10,000 most popular foods, loaded on boot like the
+exercises. It is built by `scripts/foods.ts` from these downloads:
 
 - [USDA FoodData Central](https://fdc.nal.usda.gov/download-datasets) (public
   domain): the Survey (FNDDS), Foundation and Branded JSON files.

@@ -5,6 +5,8 @@ import { METRIC_NAMES } from "@/lib/metrics";
 import { api } from "./api";
 import { asUser } from "./routes/_auth";
 import { exerciseInput } from "./routes/exercises";
+import { foodLogInput } from "./routes/food-log";
+import { foodInput } from "./routes/foods";
 import { goalInput } from "./routes/goals";
 import { measurementInput } from "./routes/measurements";
 import { moodInput } from "./routes/mood";
@@ -24,6 +26,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
 - Supplements are scheduled only through routines. Find ids with list_supplements.
+- Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
 
@@ -364,6 +367,68 @@ export function coachServer(user: User, origin: string) {
     "delete_supplement_intake",
     { title: "Delete serving", description: "Delete a logged serving.", inputSchema: idArg, annotations: DELETE },
     async ({ id }) => text(await call("DELETE", `/supplements/intakes/${id}`)),
+  );
+
+  // --- Food ---
+
+  tool(
+    "search_foods",
+    {
+      title: "Search foods",
+      description: "Find foods by words or barcode, with their servings. With neither, the foods the person logged most recently.",
+      inputSchema: foodInput.search,
+      annotations: READ,
+    },
+    async ({ q: words, barcode, limit }) => text(await call("GET", `/foods${q({ q: words, barcode, limit })}`)),
+  );
+
+  tool(
+    "create_food",
+    {
+      title: "Create food",
+      description: "Add a custom food. Nutrients per 100 g: energy in kcal, the rest in kg. Servings are named masses in kg.",
+      inputSchema: foodInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/foods", args)),
+  );
+
+  tool("list_meals", { title: "Meals", description: "The meals food is logged under, in order.", annotations: READ }, async () =>
+    text(await call("GET", "/meals")),
+  );
+
+  tool(
+    "get_food_log",
+    { title: "Food log", description: "Food eaten between two days, with calories and macros per entry.", inputSchema: foodLogInput.range, annotations: READ },
+    async ({ from, to }) => text(await call("GET", `/food-log${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_food",
+    {
+      title: "Log food",
+      description: "Log a food from search_foods: `quantity` of a serving (servingId), or a mass in kg.",
+      inputSchema: foodLogInput.food,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/food-log", args)),
+  );
+
+  tool(
+    "quick_add_food",
+    {
+      title: "Quick add",
+      description: "Log calories without a food: a name and kcal, with protein, carbs and fat in kg if known.",
+      inputSchema: foodLogInput.quick,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/food-log", args)),
+  );
+
+  tool(
+    "delete_food_log_entry",
+    { title: "Delete food entry", description: "Delete a logged food.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/food-log/${id}`)),
   );
 
   // --- Workouts ---

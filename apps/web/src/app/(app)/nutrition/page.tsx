@@ -1,5 +1,6 @@
 "use client";
 
+import { FoodDiary } from "@/components/food-diary";
 import { SupplementsCard } from "@/components/supplements-card";
 import { TargetsSection } from "@/components/targets-section";
 import { ErrorText, PageHeader } from "@/components/ui";
@@ -18,6 +19,7 @@ export default function NutritionPage() {
       {(profile.isPending || target.isPending) && <p className="text-sm text-muted">Loading…</p>}
       {profile.data && target.data && (
         <>
+          <FoodDiary unit={profile.data.unitSystem} timeZone={profile.data.timezone} target={target.data} />
           <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
           <SupplementsCard timeZone={profile.data.timezone} />
           <TargetsSection target={target.data} unit={profile.data.unitSystem} />
