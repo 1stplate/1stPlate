@@ -1,0 +1,666 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { BarcodeScanner, expandUpcE } from "@/components/barcode-scanner";
+import { Icon } from "@/components/icons";
+import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
+import {
+  type Entry,
+  entryAmount,
+  type Food,
+  findBarcode,
+  foodNote,
+  formatGrams,
+  formatKcal,
+  type Meal,
+  servingLabel,
+  totals,
+  useEditEntry,
+  useFoodLog,
+  useFoodSearch,
+  useLogFood,
+  useMeals,
+  useRemoveEntry,
+  useSaveFood,
+  useSaveMeals,
+} from "@/lib/food";
+import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
+import { addDays, dayKey } from "@/lib/schedule";
+import type { UnitSystem } from "@/lib/units";
+import type { NutritionTarget } from "@/lib/water";
+
+const OZ_KG = 0.028349523125;
+const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
+
+function dayLabel(day: string, today: string) {
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${day}T12:00:00Z`),
+  );
+}
+
+/** Nutrition page: a day's food by meal, against the calorie and macro targets. */
+export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZone: string; target: NutritionTarget }) {
+  const today = dayKey(new Date(), timeZone);
+  const [day, setDay] = useState(today);
+  const log = useFoodLog(day);
+  const meals = useMeals();
+  const [adding, setAdding] = useState<string>();
+  const [editingMeals, setEditingMeals] = useState(false);
+  const entries = log.data ?? [];
+  const live = meals.data ?? [];
+  // Entries under a meal that was removed still show, under its old name.
+  const gone = [...new Map(entries.filter((e) => !live.some((m) => m.id === e.mealId)).map((e) => [e.mealId, e.mealName])).entries()];
+
+  return (
+    <section aria-label="Food" className="flex flex-col rounded-xl border border-line bg-surface">
+      <div className="flex items-center gap-1 px-4 pt-3 md:px-5">
+        <Icon name="nutrition" size={15} className="text-muted" />
+        <h2 className="label ml-1 flex-1">Food</h2>
+        <button type="button" aria-label="Previous day" onClick={() => setDay(addDays(day, -1))} className="flex size-9 items-center justify-center rounded-md hover:bg-raised">
+          <Icon name="chevron" size={16} className="rotate-180" />
+        </button>
+        <span className="min-w-24 text-center text-sm font-medium">{dayLabel(day, today)}</span>
+        <button type="button" aria-label="Next day" onClick={() => setDay(addDays(day, 1))} className="flex size-9 items-center justify-center rounded-md hover:bg-raised">
+          <Icon name="chevron" size={16} />
+        </button>
+      </div>
+      <div className="px-4 pt-2 pb-4 md:px-5">
+        <Totals entries={entries} target={target} />
+      </div>
+      <ErrorText>{(log.isError || meals.isError) && "Could not load food. Reload to try again."}</ErrorText>
+      {(log.isPending || meals.isPending) && <p className="px-4 pb-4 text-sm text-muted md:px-5">Loading…</p>}
+      {log.data && meals.data && (
+        <div className="divide-y divide-line border-t border-line">
+          {[...live.map((m) => [m.id, m.name] as const), ...gone].map(([id, name]) => (
+            <MealSection
+              key={id}
+              name={name}
+              entries={entries.filter((e) => e.mealId === id)}
+              meals={live}
+              unit={unit}
+              adding={adding === id}
+              onAdd={live.some((m) => m.id === id) ? () => setAdding(adding === id ? undefined : id) : undefined}
+              addPanel={<AddFood mealId={id} day={day} unit={unit} onClose={() => setAdding(undefined)} />}
+            />
+          ))}
+        </div>
+      )}
+      <div className="border-t border-line px-4 py-2 md:px-5">
+        {editingMeals && meals.data ? (
+          <MealsEditor meals={meals.data} onClose={() => setEditingMeals(false)} />
+        ) : (
+          <button type="button" onClick={() => setEditingMeals(true)} className="py-1 text-sm font-medium text-muted hover:text-foreground">
+            Edit meals
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Bar({ value, target }: { value: number; target: number | null }) {
+  if (!target) return null;
+  const over = value > target;
+  return (
+    <span className="block h-1.5 w-full rounded-full bg-raised">
+      <span className={`block h-full rounded-full ${over ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, (value / target) * 100)}%` }} />
+    </span>
+  );
+}
+
+function Totals({ entries, target }: { entries: Entry[]; target: NutritionTarget }) {
+  const t = totals(entries);
+  const goal = resolveTarget(target);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
+        <span className="flex items-baseline gap-2">
+          <span className="font-mono text-3xl font-medium tracking-tight">{formatKcal(t.kcal)}</span>
+          <span className="text-sm text-muted">
+            {goal.kcal ? `of ${formatKcal(goal.kcal)} kcal · ${formatKcal(Math.abs(goal.kcal - t.kcal))} ${t.kcal > goal.kcal ? "over" : "left"}` : "kcal"}
+          </span>
+        </span>
+        <Bar value={t.kcal} target={goal.kcal} />
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        {MACROS.map((m) => (
+          <div key={m} className="flex flex-col gap-1">
+            <span className="text-xs text-muted">{macroLabels[m]}</span>
+            <span className="font-mono text-sm">
+              {formatGrams(t[m])}
+              {goal.grams[m] !== null && <span className="text-muted"> / {goal.grams[m]}</span>} g
+            </span>
+            <Bar value={t[m] * 1000} target={goal.grams[m]} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MealSection({
+  name,
+  entries,
+  meals,
+  unit,
+  adding,
+  onAdd,
+  addPanel,
+}: {
+  name: string;
+  entries: Entry[];
+  meals: Meal[];
+  unit: UnitSystem;
+  adding: boolean;
+  onAdd?: () => void;
+  addPanel: React.ReactNode;
+}) {
+  const [editing, setEditing] = useState<string>();
+  const kcal = totals(entries).kcal;
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center gap-3 px-4 py-2.5 md:px-5">
+        <h3 className="flex-1 font-medium">{name}</h3>
+        {entries.length > 0 && <span className="font-mono text-sm text-muted">{formatKcal(kcal)} kcal</span>}
+        {onAdd && (
+          <button
+            type="button"
+            aria-expanded={adding}
+            onClick={onAdd}
+            className="-my-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-sm font-semibold text-accent hover:bg-raised"
+          >
+            <Icon name={adding ? "close" : "plus"} size={14} strokeWidth={2} />
+            {adding ? "Close" : "Add"}
+          </button>
+        )}
+      </div>
+      {entries.length > 0 && (
+        <ul className="divide-y divide-line">
+          {entries.map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                aria-expanded={editing === e.id}
+                onClick={() => setEditing(editing === e.id ? undefined : e.id)}
+                className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-raised md:px-5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{e.name}</span>
+                  <span className="block truncate text-xs text-muted">{[e.brand, entryAmount(e)].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="font-mono text-sm">{formatKcal(e.energyKcal)}</span>
+              </button>
+              {editing === e.id && <EntryEditor entry={e} meals={meals} unit={unit} onClose={() => setEditing(undefined)} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && <div className="border-t border-line bg-raised/40 px-4 py-3 md:px-5">{addPanel}</div>}
+    </div>
+  );
+}
+
+/** Change an entry's amount or meal, or delete it. */
+function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Meal[]; unit: UnitSystem; onClose: () => void }) {
+  const edit = useEditEntry();
+  const remove = useRemoveEntry();
+  const quick = entry.massKg === null;
+  const byServing = entry.servingName !== null && entry.quantity !== null;
+  const massUnit = unit === "imperial" ? "oz" : "g";
+  const [amount, setAmount] = useState(
+    byServing ? String(entry.quantity) : entry.massKg === null ? "" : String(Number((entry.massKg / (massUnit === "oz" ? OZ_KG : 0.001)).toFixed(1))),
+  );
+  const [mealId, setMealId] = useState(meals.some((m) => m.id === entry.mealId) ? entry.mealId : meals[0]?.id);
+  const [kcal, setKcal] = useState(String(Math.round(entry.energyKcal)));
+  const [problem, setProblem] = useState<string>();
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    const body: Parameters<typeof edit.mutate>[0]["body"] = { mealId };
+    if (quick) {
+      if (!(num(kcal) >= 0)) return setProblem("Enter the calories.");
+      body.energyKcal = num(kcal);
+    } else {
+      const n = num(amount);
+      if (!(n > 0)) return setProblem("Enter an amount.");
+      if (byServing) body.quantity = n;
+      else body.massKg = n * (massUnit === "oz" ? OZ_KG : 0.001);
+    }
+    edit.mutate({ id: entry.id, body }, { onSuccess: onClose });
+  }
+
+  return (
+    <form onSubmit={save} className="flex flex-col gap-3 bg-raised/40 px-4 py-3 md:px-5">
+      <div className="flex flex-wrap items-end gap-3">
+        {quick ? (
+          <Field label="Calories">
+            <Input inputMode="decimal" value={kcal} onFocus={selectAll} onChange={(e) => setKcal(e.target.value)} className="w-24!" />
+          </Field>
+        ) : (
+          <Field label={byServing ? entry.servingName! : massUnit}>
+            <Input inputMode="decimal" value={amount} onFocus={selectAll} onChange={(e) => setAmount(e.target.value)} className="w-24!" />
+          </Field>
+        )}
+        <Field label="Meal">
+          <Select value={mealId} onChange={(e) => setMealId(e.target.value)}>
+            {meals.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={edit.isPending}>
+          Save
+        </Button>
+        <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(entry.id)}>
+          Delete
+        </Button>
+        <Button type="button" variant="secondary" onClick={onClose} className="ml-auto">
+          Cancel
+        </Button>
+      </div>
+      <ErrorText>{problem || ((edit.isError || remove.isError) && "Could not save. Try again.")}</ErrorText>
+    </form>
+  );
+}
+
+type Step = { kind: "search" } | { kind: "scan" } | { kind: "quick" } | { kind: "create"; barcode?: string } | { kind: "amount"; food: Food };
+
+/** Find a food (search, recent or barcode), pick an amount, add it. Or a quick add, or a new food. */
+function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: UnitSystem; onClose: () => void }) {
+  const [step, setStep] = useState<Step>({ kind: "search" });
+  const [added, setAdded] = useState<string>();
+  const [missing, setMissing] = useState<string>();
+  const done = (name: string) => {
+    setAdded(name);
+    setStep({ kind: "search" });
+  };
+  const onScan = useCallback(async (code: string) => {
+    setMissing(undefined);
+    let found = await findBarcode(code).catch(() => []);
+    if (found.length === 0 && code.length === 8) found = await findBarcode(expandUpcE(code)).catch(() => []);
+    if (found[0]) setStep({ kind: "amount", food: found[0] });
+    else {
+      setMissing(code);
+      setStep({ kind: "search" });
+    }
+  }, []);
+
+  switch (step.kind) {
+    case "scan":
+      return <BarcodeScanner onScan={onScan} onClose={() => setStep({ kind: "search" })} />;
+    case "amount":
+      return <AmountForm food={step.food} mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
+    case "quick":
+      return <QuickAdd mealId={mealId} day={day} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
+    case "create":
+      return (
+        <FoodForm
+          barcode={step.barcode}
+          onSaved={(food) => setStep({ kind: "amount", food })}
+          onBack={() => setStep({ kind: "search" })}
+        />
+      );
+    case "search":
+      return (
+        <FoodSearch
+          added={added}
+          missing={missing}
+          onPick={(food) => setStep({ kind: "amount", food })}
+          onScan={() => setStep({ kind: "scan" })}
+          onQuick={() => setStep({ kind: "quick" })}
+          onCreate={() => setStep({ kind: "create", barcode: missing })}
+          onClose={onClose}
+        />
+      );
+  }
+}
+
+function FoodSearch({
+  added,
+  missing,
+  onPick,
+  onScan,
+  onQuick,
+  onCreate,
+  onClose,
+}: {
+  added?: string;
+  missing?: string;
+  onPick: (food: Food) => void;
+  onScan: () => void;
+  onQuick: () => void;
+  onCreate: () => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState("");
+  const results = useFoodSearch(text);
+  const list = results.data ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      {added && <p className="text-sm text-muted">Added {added}.</p>}
+      {missing && (
+        <p className="text-sm">
+          No food has barcode {missing}.{" "}
+          <button type="button" onClick={onCreate} className="font-medium text-accent">
+            Add it as a new food
+          </button>
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Input type="search" autoFocus aria-label="Search foods" placeholder="Search foods" value={text} onChange={(e) => setText(e.target.value)} />
+        <Button type="button" variant="secondary" onClick={onScan} aria-label="Scan a barcode" title="Scan a barcode" className="flex items-center px-3">
+          <Icon name="barcode" size={18} />
+        </Button>
+      </div>
+      <span className="label">{text.trim() ? "Results" : "Recent"}</span>
+      <ErrorText>{results.isError && "Could not search. Try again."}</ErrorText>
+      {results.isSuccess && list.length === 0 && (
+        <p className="text-sm text-muted">{text.trim() ? "No foods match." : "Foods you log show up here."}</p>
+      )}
+      {list.length > 0 && (
+        <ul className="max-h-80 divide-y divide-line overflow-y-auto">
+          {list.map((f) => (
+            <li key={f.id}>
+              <button type="button" onClick={() => onPick(f)} className="flex w-full items-center gap-3 py-2 text-left hover:bg-surface">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{f.name}</span>
+                  <span className="block truncate text-xs text-muted">{foodNote(f) || "Per 100 g"}</span>
+                </span>
+                <span className="shrink-0 font-mono text-xs text-muted">
+                  {formatKcal(f.servings[0] ? (f.energyKcal * f.servings[0].massKg) / 0.1 : f.energyKcal)} kcal
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
+        <button type="button" onClick={onQuick} className="text-accent">
+          Quick add calories
+        </button>
+        <button type="button" onClick={onCreate} className="text-accent">
+          New food
+        </button>
+        <button type="button" onClick={onClose} className="ml-auto text-muted hover:text-foreground">
+          Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** How much of a food: a count of one of its servings, or a mass. */
+function AmountForm({
+  food,
+  mealId,
+  day,
+  unit,
+  onAdded,
+  onBack,
+}: {
+  food: Food;
+  mealId: string;
+  day: string;
+  unit: UnitSystem;
+  onAdded: (name: string) => void;
+  onBack: () => void;
+}) {
+  const log = useLogFood();
+  const massUnit = unit === "imperial" ? "oz" : "g";
+  const [how, setHow] = useState(food.servings[0]?.id ?? massUnit);
+  const serving = food.servings.find((s) => s.id === how);
+  const [amount, setAmount] = useState(serving ? "1" : massUnit === "g" ? "100" : "1");
+  const n = num(amount);
+  const massKg = serving ? serving.massKg * n : how === "oz" ? n * OZ_KG : n / 1000;
+  const factor = massKg / 0.1;
+
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!(n > 0)) return;
+    const base = { mealId, day, foodId: food.id };
+    log.mutate(serving ? { ...base, servingId: serving.id, quantity: n } : { ...base, massKg }, { onSuccess: () => onAdded(food.name) });
+  }
+
+  return (
+    <form onSubmit={add} className="flex flex-col gap-3">
+      <div>
+        <p className="font-medium">{food.name}</p>
+        {food.brand && <p className="text-sm text-muted">{food.brand}</p>}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Amount">
+          <Input inputMode="decimal" autoFocus value={amount} onFocus={selectAll} onChange={(e) => setAmount(e.target.value)} className="w-24!" />
+        </Field>
+        <Field label="Serving">
+          <Select
+            value={how}
+            onChange={(e) => {
+              const next = e.target.value;
+              if ((next === "g") !== (how === "g")) setAmount(next === "g" ? "100" : "1");
+              setHow(next);
+            }}
+          >
+            {food.servings.map((s) => (
+              <option key={s.id} value={s.id}>
+                {servingLabel(s)}
+              </option>
+            ))}
+            <option value="g">grams</option>
+            <option value="oz">ounces</option>
+          </Select>
+        </Field>
+      </div>
+      {n > 0 && (
+        <p className="font-mono text-sm">
+          {formatKcal(food.energyKcal * factor)} kcal
+          <span className="text-muted">
+            {" · "}
+            {MACROS.map((m) => `${macroLabels[m][0]} ${formatGrams(food[`${m}Kg`] * factor)} g`).join(" · ")}
+          </span>
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" disabled={log.isPending || !(n > 0)}>
+          Add
+        </Button>
+        <Button type="button" variant="secondary" onClick={onBack}>
+          Back
+        </Button>
+      </div>
+      <ErrorText>{log.isError && "Could not add that. Try again."}</ErrorText>
+    </form>
+  );
+}
+
+function QuickAdd({ mealId, day, onAdded, onBack }: { mealId: string; day: string; onAdded: (name: string) => void; onBack: () => void }) {
+  const log = useLogFood();
+  const [name, setName] = useState("");
+  const [kcal, setKcal] = useState("");
+  const [grams, setGrams] = useState({ protein: "", carbs: "", fat: "" });
+  const [problem, setProblem] = useState<string>();
+
+  function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!(num(kcal) >= 0)) return setProblem("Enter the calories.");
+    const kg = (text: string) => (num(text) >= 0 ? num(text) / 1000 : null);
+    const label = name.trim() || "Quick add";
+    log.mutate(
+      { mealId, day, name: label, energyKcal: num(kcal), proteinKg: kg(grams.protein), carbsKg: kg(grams.carbs), fatKg: kg(grams.fat) },
+      { onSuccess: () => onAdded(label) },
+    );
+  }
+
+  return (
+    <form onSubmit={add} className="flex flex-col gap-3">
+      <p className="font-medium">Quick add</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Name (optional)">
+          <Input value={name} onChange={(e) => setName(e.target.value)} className="w-44!" />
+        </Field>
+        <Field label="Calories">
+          <Input inputMode="decimal" autoFocus value={kcal} onChange={(e) => setKcal(e.target.value)} className="w-24!" />
+        </Field>
+        {MACROS.map((m) => (
+          <Field key={m} label={`${macroLabels[m]} (g)`}>
+            <Input inputMode="decimal" value={grams[m]} onChange={(e) => setGrams({ ...grams, [m]: e.target.value })} className="w-20!" />
+          </Field>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={log.isPending}>
+          Add
+        </Button>
+        <Button type="button" variant="secondary" onClick={onBack}>
+          Back
+        </Button>
+      </div>
+      <ErrorText>{problem || (log.isError && "Could not add that. Try again.")}</ErrorText>
+    </form>
+  );
+}
+
+/** A new custom food, entered the way a label shows it: per serving. */
+function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (food: Food) => void; onBack: () => void }) {
+  const save = useSaveFood();
+  const [f, setF] = useState({ name: "", brand: "", barcode: barcode ?? "", serving: "1 serving", grams: "", kcal: "", protein: "", carbs: "", fat: "" });
+  const [problem, setProblem] = useState<string>();
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const grams = num(f.grams);
+    if (!f.name.trim()) return setProblem("Enter a name.");
+    if (!(grams > 0)) return setProblem("Enter the serving size in grams.");
+    if (!(num(f.kcal) >= 0)) return setProblem("Enter the calories per serving.");
+    const per100 = (text: string) => (num(text) >= 0 ? num(text) / grams / 10 : 0);
+    const code = f.barcode.replace(/\D/g, "");
+    save.mutate(
+      {
+        body: {
+          name: f.name.trim(),
+          brand: f.brand.trim() || null,
+          barcodes: code.length >= 8 ? [code] : [],
+          energyKcal: (num(f.kcal) / grams) * 100,
+          proteinKg: per100(f.protein),
+          carbsKg: per100(f.carbs),
+          fatKg: per100(f.fat),
+          fiberKg: null,
+          sugarKg: null,
+          saturatedFatKg: null,
+          sodiumKg: null,
+          servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }],
+        },
+      },
+      {
+        onSuccess: (food) => onSaved(food),
+        onError: () => setProblem("Could not save. Check the values and try again."),
+      },
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-3">
+      <p className="font-medium">New food</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Name">
+          <Input autoFocus value={f.name} onChange={set("name")} />
+        </Field>
+        <Field label="Brand (optional)">
+          <Input value={f.brand} onChange={set("brand")} />
+        </Field>
+        <Field label="Serving">
+          <Input value={f.serving} onChange={set("serving")} />
+        </Field>
+        <Field label="Serving size (g)">
+          <Input inputMode="decimal" value={f.grams} onChange={set("grams")} />
+        </Field>
+      </div>
+      <p className="text-sm text-muted">Per serving:</p>
+      <div className="grid grid-cols-4 gap-3">
+        <Field label="Calories">
+          <Input inputMode="decimal" value={f.kcal} onChange={set("kcal")} />
+        </Field>
+        {MACROS.map((m) => (
+          <Field key={m} label={`${macroLabels[m]} (g)`}>
+            <Input inputMode="decimal" value={f[m]} onChange={set(m)} />
+          </Field>
+        ))}
+      </div>
+      <Field label="Barcode (optional)">
+        <Input inputMode="numeric" value={f.barcode} onChange={set("barcode")} />
+      </Field>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending}>
+          Save food
+        </Button>
+        <Button type="button" variant="secondary" onClick={onBack}>
+          Back
+        </Button>
+      </div>
+      <ErrorText>{problem}</ErrorText>
+    </form>
+  );
+}
+
+/** Rename, reorder, add and remove meals. */
+function MealsEditor({ meals, onClose }: { meals: Meal[]; onClose: () => void }) {
+  const save = useSaveMeals();
+  const [list, setList] = useState<{ id?: string; key: string; name: string }[]>(meals.map((m) => ({ ...m, key: m.id })));
+  const move = (i: number, by: number) => {
+    const next = [...list];
+    [next[i], next[i + by]] = [next[i + by]!, next[i]!];
+    setList(next);
+  };
+  const named = list.filter((m) => m.name.trim());
+
+  return (
+    <form
+      className="flex flex-col gap-2 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(
+          named.map((m) => ({ id: m.id, name: m.name.trim() })),
+          { onSuccess: onClose },
+        );
+      }}
+    >
+      <span className="label">Meals</span>
+      {list.map((m, i) => (
+        <div key={m.key} className="flex items-center gap-1">
+          <Input aria-label="Meal name" value={m.name} maxLength={40} onChange={(e) => setList(list.map((x) => (x.key === m.key ? { ...x, name: e.target.value } : x)))} />
+          <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)} className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30">
+            <Icon name="chevron" size={14} className="-rotate-90" />
+          </button>
+          <button type="button" aria-label="Move down" disabled={i === list.length - 1} onClick={() => move(i, 1)} className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30">
+            <Icon name="chevron" size={14} className="rotate-90" />
+          </button>
+          <button type="button" aria-label="Remove" disabled={list.length === 1} onClick={() => setList(list.filter((x) => x.key !== m.key))} className="flex size-9 shrink-0 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30">
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      ))}
+      {list.length < 10 && (
+        <button type="button" onClick={() => setList([...list, { key: crypto.randomUUID(), name: "" }])} className="self-start text-sm font-medium text-accent">
+          + Add a meal
+        </button>
+      )}
+      <p className="text-xs text-muted">Food already logged under a removed meal stays in your history.</p>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending || named.length === 0}>
+          Save
+        </Button>
+        <Button type="button" variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+      <ErrorText>{save.isError && "Could not save meals. Try again."}</ErrorText>
+    </form>
+  );
+}

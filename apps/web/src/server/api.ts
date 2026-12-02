@@ -10,6 +10,8 @@ import { adminRoutes } from "./routes/admin";
 import { connectionRoutes } from "./routes/connections";
 import { cronRoutes } from "./routes/cron";
 import { exerciseRoutes } from "./routes/exercises";
+import { foodLogRoutes, mealRoutes } from "./routes/food-log";
+import { foodRoutes } from "./routes/foods";
 import { goalRoutes } from "./routes/goals";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
@@ -69,6 +71,9 @@ export const api = new Hono()
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
   .route("/nutrition", nutritionRoutes)
+  .route("/foods", foodRoutes)
+  .route("/meals", mealRoutes)
+  .route("/food-log", foodLogRoutes)
   .route("/supplements", supplementRoutes)
   .route("/mood", moodRoutes)
   .route("/photos", photoRoutes)
