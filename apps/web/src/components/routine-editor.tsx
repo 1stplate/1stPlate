@@ -156,7 +156,11 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       setDirty(false);
       queryClient.setQueryData(["routines", saved.id], saved);
       refresh();
-      if (!routine) router.replace(`${ROUTINES_PATH}/${saved.id}`);
+      if (!routine) {
+        // The page stays mounted in the background, so clear the form for the next new routine.
+        setDraft(toDraft(undefined, unit));
+        router.push(ROUTINES_PATH);
+      }
     },
   });
 
