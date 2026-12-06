@@ -11,7 +11,7 @@ entries to either file reaches existing installs on their next start.
   outdoor, water and winter sports, team and racket sports, classes. It covers
   every workout type in Apple Fitness that `exercises.json` doesn't already
   have under another name (elliptical, rowing machine, stair stepper, jump
-  rope, skating), plus the Hyrox stations. Each entry sets its own `trackingType`: `distance_duration`
+  rope, skating), plus the Hyrox stations and common kettlebell lifts. Each entry sets its own `trackingType`: `distance_duration`
   where distance means something, else `duration`. Loaded with
   `source = '1stplate'`. Never rename an `id`: it is the row's `source_id`.
 

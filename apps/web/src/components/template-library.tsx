@@ -451,7 +451,7 @@ function TemplateCard({
   );
 }
 
-/** A "…" button with a small dropdown. Tapping outside closes it. */
+/** A "…" button with a small dropdown. Tapping outside or choosing an item closes it. */
 function Menu({
   open,
   onOpenChange,
@@ -471,7 +471,8 @@ function Menu({
       {open && (
         <>
           <button type="button" aria-label="Close menu" tabIndex={-1} className="fixed inset-0 z-40 cursor-default" onClick={() => onOpenChange(false)} />
-          <div role="menu" className="absolute top-9 right-0 z-50 min-w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lg">
+          {/* Any choice closes it, links included: the page stays mounted after navigating away. */}
+          <div role="menu" onClick={() => onOpenChange(false)} className="absolute top-9 right-0 z-50 min-w-44 overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-lg">
             {children}
           </div>
         </>
