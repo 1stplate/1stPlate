@@ -210,7 +210,12 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
       refresh();
       // Routines show template names.
       void queryClient.invalidateQueries({ queryKey: ["routines"] });
-      if (!template) router.replace(`${TEMPLATES_PATH}/${saved.id}`);
+      if (!template) {
+        // The page stays mounted in the background, so clear the form for the next new template.
+        setDraft(toDraft(undefined, unit, folderId));
+        setPicking(true);
+        router.push("/fitness/workout");
+      }
     },
   });
 
