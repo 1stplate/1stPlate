@@ -6,7 +6,8 @@
  * fitted against bodyweight, with factors for other ages. Advanced starts at
  * the 25th percentile of those competitors and Elite at the 75th. Novice and
  * Intermediate are fractions of Advanced. Lifts other than squat, bench and
- * deadlift use 1stPlate's own ratios to one of those three.
+ * deadlift use 1stPlate's own ratios to one of those three. Dumbbell ratios
+ * are for one dumbbell. Pull-ups count bodyweight plus any added weight.
  */
 import data from "@1stplate/db/strength-standards";
 
@@ -22,26 +23,63 @@ export const LEVEL_NAMES: Record<Level, string> = {
 
 type Base = "squat" | "bench" | "deadlift";
 export type Sex = "female" | "male";
-export type LiftGroup = "squat" | "bench" | "deadlift" | "press";
-export const GROUP_NAMES: Record<LiftGroup, string> = { squat: "Squat", bench: "Bench", deadlift: "Deadlift", press: "Overhead press" };
+export type LiftGroup = "squat" | "bench" | "deadlift" | "press" | "row" | "pullup";
+export const GROUP_NAMES: Record<LiftGroup, string> = {
+  squat: "Squat",
+  bench: "Bench",
+  deadlift: "Deadlift",
+  press: "Overhead press",
+  row: "Row",
+  pullup: "Pull-up",
+};
 
-/** Built-in exercises (free-exercise-db ids) that have a standard, as a share of a base lift. */
-export const STRENGTH_LIFTS: Record<string, { base: Base; ratio: number; group: LiftGroup }> = {
+/**
+ * Built-in exercises (free-exercise-db ids) that have a standard, as a share of a base lift.
+ * Pulling lifts have a ratio for each sex: women row and pull more, next to their bench, than men.
+ * `bodyweight`: the load is bodyweight plus the weight logged, which may be none.
+ */
+export const STRENGTH_LIFTS: Record<string, { base: Base; ratio: number | Record<Sex, number>; group: LiftGroup; bodyweight?: true }> = {
   Barbell_Squat: { base: "squat", ratio: 1, group: "squat" },
   Barbell_Full_Squat: { base: "squat", ratio: 1, group: "squat" },
   Front_Barbell_Squat: { base: "squat", ratio: 0.82, group: "squat" },
   Front_Squat_Clean_Grip: { base: "squat", ratio: 0.82, group: "squat" },
+  Box_Squat: { base: "squat", ratio: 0.95, group: "squat" },
+  Zercher_Squats: { base: "squat", ratio: 0.75, group: "squat" },
+  Good_Morning: { base: "squat", ratio: 0.45, group: "squat" },
+  Goblet_Squat: { base: "squat", ratio: 0.35, group: "squat" },
   "Barbell_Bench_Press_-_Medium_Grip": { base: "bench", ratio: 1, group: "bench" },
   "Bench_Press_-_Powerlifting": { base: "bench", ratio: 1, group: "bench" },
   "Barbell_Incline_Bench_Press_-_Medium_Grip": { base: "bench", ratio: 0.82, group: "bench" },
   "Close-Grip_Barbell_Bench_Press": { base: "bench", ratio: 0.9, group: "bench" },
+  Floor_Press: { base: "bench", ratio: 0.9, group: "bench" },
+  Dumbbell_Bench_Press: { base: "bench", ratio: 0.38, group: "bench" },
+  Incline_Dumbbell_Press: { base: "bench", ratio: 0.33, group: "bench" },
   Barbell_Deadlift: { base: "deadlift", ratio: 1, group: "deadlift" },
   Sumo_Deadlift: { base: "deadlift", ratio: 1, group: "deadlift" },
   Romanian_Deadlift: { base: "deadlift", ratio: 0.72, group: "deadlift" },
+  "Stiff-Legged_Barbell_Deadlift": { base: "deadlift", ratio: 0.7, group: "deadlift" },
+  Trap_Bar_Deadlift: { base: "deadlift", ratio: 1, group: "deadlift" },
+  Deficit_Deadlift: { base: "deadlift", ratio: 0.9, group: "deadlift" },
+  Rack_Pulls: { base: "deadlift", ratio: 1.05, group: "deadlift" },
   Standing_Military_Press: { base: "bench", ratio: 0.63, group: "press" },
   Barbell_Shoulder_Press: { base: "bench", ratio: 0.63, group: "press" },
   Seated_Barbell_Military_Press: { base: "bench", ratio: 0.65, group: "press" },
+  Push_Press: { base: "bench", ratio: 0.82, group: "press" },
+  Dumbbell_Shoulder_Press: { base: "bench", ratio: 0.27, group: "press" },
+  Bent_Over_Barbell_Row: { base: "bench", ratio: { male: 0.85, female: 1 }, group: "row" },
+  "Reverse_Grip_Bent-Over_Rows": { base: "bench", ratio: { male: 0.85, female: 1 }, group: "row" },
+  "T-Bar_Row_with_Handle": { base: "bench", ratio: { male: 0.85, female: 1 }, group: "row" },
+  "One-Arm_Dumbbell_Row": { base: "bench", ratio: { male: 0.4, female: 0.47 }, group: "row" },
+  "Bent_Over_Two-Dumbbell_Row": { base: "bench", ratio: { male: 0.35, female: 0.41 }, group: "row" },
+  Pullups: { base: "bench", ratio: { male: 1.1, female: 1.5 }, group: "pullup", bodyweight: true },
+  Weighted_Pull_Ups: { base: "bench", ratio: { male: 1.1, female: 1.5 }, group: "pullup", bodyweight: true },
+  "Chin-Up": { base: "bench", ratio: { male: 1.15, female: 1.55 }, group: "pullup", bodyweight: true },
 };
+
+/** The load a set moved: the weight logged, plus bodyweight for pull-ups. */
+export function liftLoadKg(sourceId: string, weightKg: number | null, bodyweightKg: number | null) {
+  return (weightKg ?? 0) + (STRENGTH_LIFTS[sourceId]?.bodyweight ? (bodyweightKg ?? 0) : 0);
+}
 
 const NOVICE = 0.6;
 const INTERMEDIATE = 0.8;
@@ -83,7 +121,8 @@ export function thresholds(sourceId: string, sex: Sex, bodyweightKg: number, age
   const { range, fits } = standards[sex][lift.base];
   const bw = Math.min(range[1], Math.max(range[0], bodyweightKg));
   const x = Math.log(bw);
-  const factor = (age === null ? 1 : (ageFactors[sex][lift.base][ageBand(Math.max(16, age))] ?? 1)) * lift.ratio;
+  const ratio = typeof lift.ratio === "number" ? lift.ratio : lift.ratio[sex];
+  const factor = (age === null ? 1 : (ageFactors[sex][lift.base][ageBand(Math.max(16, age))] ?? 1)) * ratio;
   const at = (p: string) => Math.exp(fits[p][0] + fits[p][1] * x + fits[p][2] * x * x) * factor;
   const advanced = at("p25");
   return { novice: advanced * NOVICE, intermediate: advanced * INTERMEDIATE, advanced, elite: at("p75"), top: at("p90") };

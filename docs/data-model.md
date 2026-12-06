@@ -128,6 +128,8 @@ Levels are computed, not stored: each lift's best estimated one-rep max
 against `packages/db/seed/strength-standards.json`, built from
 OpenPowerlifting data by `packages/db/scripts/strength-standards.ts`. The
 lifts with a standard, and the level rules, are in `apps/web/src/lib/strength.ts`.
+Pull-ups count bodyweight plus the weight logged, and `lift_review` stores
+that total as the estimated 1RM.
 
 `lift_review`: video evidence for an Elite lift. It copies the set's weight,
 reps and estimated 1RM, then holds the admin's verdict (`pending`,

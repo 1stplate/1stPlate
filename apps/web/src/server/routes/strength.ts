@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { e1rm } from "@/lib/records";
-import { STRENGTH_LIFTS } from "@/lib/strength";
+import { liftLoadKg, STRENGTH_LIFTS } from "@/lib/strength";
 import { db } from "../db";
 import { mediaStorage } from "../media-storage";
 import { newStorageKey, uploadsStatus } from "../photos";
@@ -73,12 +73,14 @@ export const strengthRoutes = new Hono<AuthEnv>()
         ),
       );
     if (!set) return c.json({ error: "not_found" }, 404);
-    const estimate = set.weightKg !== null && set.reps !== null ? e1rm(set.weightKg, set.reps) : null;
-    if (set.source !== "free-exercise-db" || !set.sourceId || !STRENGTH_LIFTS[set.sourceId] || estimate === null) {
+    const lift = set.source === "free-exercise-db" && set.sourceId ? STRENGTH_LIFTS[set.sourceId] : undefined;
+    if (!lift || !set.sourceId || set.reps === null || (set.weightKg === null && !lift.bodyweight)) {
       return c.json({ error: "not_a_strength_lift" }, 400);
     }
     const [who, plan] = await Promise.all([strengthProfile(user.id), getPlan(user.id)]);
     if (!who.sex || who.bodyweightKg === null) return c.json({ error: "profile_incomplete" }, 400);
+    const estimate = e1rm(liftLoadKg(set.sourceId, set.weightKg, who.bodyweightKg), set.reps);
+    if (estimate === null) return c.json({ error: "not_a_strength_lift" }, 400);
     const age = plan.limits.strengthInsights ? who.age : null;
     if (estimate < eliteKg(set.sourceId, who.sex, who.bodyweightKg, age)) return c.json({ error: "not_elite" }, 400);
 
@@ -97,8 +99,8 @@ export const strengthRoutes = new Hono<AuthEnv>()
         userId: user.id,
         exerciseId: set.exerciseId,
         workoutSetId: set.id,
-        weightKg: set.weightKg!,
-        reps: set.reps!,
+        weightKg: set.weightKg ?? 0,
+        reps: set.reps,
         e1rmKg: estimate,
         videoKey,
         videoType: type,

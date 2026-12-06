@@ -32,7 +32,7 @@ export default function StrengthPage() {
             <a href="https://www.openpowerlifting.org" target="_blank" rel="noopener noreferrer" className="underline">
               OpenPowerlifting
             </a>{" "}
-            data.
+            data. Other lifts are estimated from squat, bench and deadlift, so treat their levels as a guide.
           </p>
         </>
       )}
@@ -87,13 +87,13 @@ function Score({ data }: { data: StrengthSummary }) {
 
 function Lifts({ data, unit }: { data: StrengthSummary; unit: UnitSystem }) {
   if (data.lifts.length === 0) {
-    return <p className="text-sm text-muted">Finish a workout with a barbell squat, bench press, deadlift or overhead press to see your level.</p>;
+    return <p className="text-sm text-muted">Finish a workout with a squat, bench press, deadlift, overhead press, row or pull-up to see your level.</p>;
   }
   return (
     <ul className="flex flex-col gap-3">
       {data.lifts.map((l) => (
         <li key={l.exerciseId} className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-          <LiftRow lift={l} unit={unit} age={data.profile.age} />
+          <LiftRow lift={l} unit={unit} age={data.profile.age} bodyweightKg={data.profile.bodyweightKg} />
         </li>
       ))}
     </ul>
@@ -120,14 +120,31 @@ function LevelBar({ level }: { level: Level }) {
   );
 }
 
-function LiftRow({ lift: l, unit, age }: { lift: StrengthLift; unit: UnitSystem; age: number | null }) {
+/** The set as logged: "100 kg × 5", or "Bodyweight + 10 kg × 5" for pull-ups. */
+function setText(l: StrengthLift, unit: UnitSystem) {
+  if (!l.bodyweight) return `${kg(l.set.weightKg, unit)} × ${l.set.reps}`;
+  return `${l.set.weightKg > 0 ? `Bodyweight + ${kg(l.set.weightKg, unit)}` : "Bodyweight"} × ${l.set.reps}`;
+}
+
+/** The next level's target. For pull-ups, as weight added to bodyweight. */
+function nextText(l: StrengthLift, unit: UnitSystem, bodyweightKg: number | null) {
+  const next = l.open?.next;
+  if (!next) return "";
+  if (!l.bodyweight) return ` ${LEVEL_NAMES[next.level]} at ${target(next.kg, unit)}.`;
+  const added = next.kg - (bodyweightKg ?? 0);
+  return ` ${LEVEL_NAMES[next.level]} at ${added > 0 ? `bodyweight + ${target(added, unit)}` : "bodyweight"} for one rep.`;
+}
+
+function LiftRow({ lift: l, unit, age, bodyweightKg }: { lift: StrengthLift; unit: UnitSystem; age: number | null; bodyweightKg: number | null }) {
   return (
     <>
       <div className="flex items-baseline justify-between gap-3">
         <Link href={`/fitness/exercises/${l.exerciseId}`} className="font-medium hover:underline">
           {l.name}
         </Link>
-        <span className="font-mono text-sm tabular-nums">{kg(l.e1rmKg, unit)}</span>
+        <span className="font-mono text-sm tabular-nums" title={l.bodyweight ? "Including bodyweight" : undefined}>
+          {kg(l.e1rmKg, unit)}
+        </span>
       </div>
       {l.open ? (
         <>
@@ -142,13 +159,13 @@ function LiftRow({ lift: l, unit, age }: { lift: StrengthLift; unit: UnitSystem;
           </div>
           <LevelBar level={l.open.level} />
           <p className="text-xs text-muted">
-            Best estimate from {kg(l.set.weightKg, unit)} × {l.set.reps}.
-            {l.open.next && ` ${LEVEL_NAMES[l.open.next.level]} at ${target(l.open.next.kg, unit)}.`}
+            Best estimate from {setText(l, unit)}
+            {l.bodyweight && ", counting bodyweight"}.{nextText(l, unit, bodyweightKg)}
           </p>
           {l.needsReview && !l.verified && <Review lift={l} unit={unit} />}
         </>
       ) : (
-        <p className="text-xs text-muted">Best estimate from {kg(l.set.weightKg, unit)} × {l.set.reps}.</p>
+        <p className="text-xs text-muted">Best estimate from {setText(l, unit)}.</p>
       )}
     </>
   );
@@ -206,7 +223,7 @@ function Review({ lift: l, unit }: { lift: StrengthLift; unit: UnitSystem }) {
           }}
         >
           <p className="text-muted">
-            Film the whole set, {kg(l.set.weightKg, unit)} × {l.set.reps}, with the plates in view. Up to 200 MB. Deleted after review.
+            Film the whole set, {setText(l, unit)}, with {l.bodyweight ? "the bar and any added weight" : "the plates"} in view. Up to 200 MB. Deleted after review.
           </p>
           <input
             type="file"

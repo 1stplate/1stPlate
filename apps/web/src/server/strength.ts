@@ -12,8 +12,16 @@ const { exercise, workout, workoutExercise, workoutSet, profile, measurement, li
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 
-const e1rmSql = sql<number>`case when ${workoutSet.reps} = 1 then ${workoutSet.weightKg}
-  else ${workoutSet.weightKg} * (1 + ${workoutSet.reps} / 30.0) end`.mapWith(Number);
+const BODYWEIGHT_LIFTS = Object.keys(STRENGTH_LIFTS).filter((id) => STRENGTH_LIFTS[id].bodyweight);
+
+/** The set's load, with bodyweight added for pull-ups. */
+const loadSql = (bodyweightKg: number) =>
+  sql`(coalesce(${workoutSet.weightKg}, 0) + case when ${inArray(exercise.sourceId, BODYWEIGHT_LIFTS)} then ${bodyweightKg}::double precision else 0 end)`;
+
+const e1rmSql = (bodyweightKg: number) => {
+  const load = loadSql(bodyweightKg);
+  return sql<number>`case when ${workoutSet.reps} = 1 then ${load} else ${load} * (1 + ${workoutSet.reps} / 30.0) end`.mapWith(Number);
+};
 
 /** Sex, age and latest bodyweight: what the standards need. */
 export async function strengthProfile(userId: string) {
@@ -34,7 +42,8 @@ export async function strengthProfile(userId: string) {
 }
 
 /** Each strength lift's best set by estimated one-rep max, from finished workouts. */
-async function bestSets(userId: string) {
+async function bestSets(userId: string, bodyweightKg: number) {
+  const e1rm = e1rmSql(bodyweightKg);
   return db
     .selectDistinctOn([workoutExercise.exerciseId], {
       exerciseId: workoutExercise.exerciseId,
@@ -43,7 +52,7 @@ async function bestSets(userId: string) {
       setId: workoutSet.id,
       weightKg: workoutSet.weightKg,
       reps: workoutSet.reps,
-      e1rmKg: e1rmSql,
+      e1rmKg: e1rm,
       workoutId: workout.id,
       at: workout.startedAt,
     })
@@ -60,12 +69,14 @@ async function bestSets(userId: string) {
         isNotNull(workoutSet.completedAt),
         isNull(workoutSet.deletedAt),
         ne(workoutSet.setType, "warmup"),
-        sql`${workoutSet.weightKg} > 0 and ${workoutSet.reps} between 1 and ${sql.raw(String(E1RM_MAX_REPS))}`,
+        sql`${workoutSet.reps} between 1 and ${sql.raw(String(E1RM_MAX_REPS))}`,
+        // Pull-ups may be logged with no weight; everything else needs some.
+        sql`(${workoutSet.weightKg} > 0 or (${inArray(exercise.sourceId, BODYWEIGHT_LIFTS)} and coalesce(${workoutSet.weightKg}, 0) >= 0))`,
         eq(exercise.source, "free-exercise-db"),
         inArray(exercise.sourceId, Object.keys(STRENGTH_LIFTS)),
       ),
     )
-    .orderBy(workoutExercise.exerciseId, desc(e1rmSql), workout.startedAt);
+    .orderBy(workoutExercise.exerciseId, desc(e1rm), workout.startedAt);
 }
 
 /** The thresholds an Elite lift is checked against: the lower of the open and age standards, when age applies. */
@@ -77,10 +88,11 @@ export function eliteKg(sourceId: string, sex: Sex, bodyweightKg: number, age: n
 
 /** Everything the Strength page shows. */
 export async function strengthSummary(userId: string) {
-  const [who, plan, sets, reviews] = await Promise.all([
-    strengthProfile(userId),
+  const who = await strengthProfile(userId);
+  const [plan, sets, reviews] = await Promise.all([
     getPlan(userId),
-    bestSets(userId),
+    // Without a bodyweight, pull-ups count only the weight added.
+    bestSets(userId, who.bodyweightKg ?? 0),
     db
       .select({
         id: liftReview.id,
@@ -101,7 +113,14 @@ export async function strengthSummary(userId: string) {
 
   const lifts = sets.map((s) => {
     const lift = STRENGTH_LIFTS[s.sourceId!];
-    const base = { exerciseId: s.exerciseId, name: s.name, group: lift.group, e1rmKg: s.e1rmKg, set: { id: s.setId, weightKg: s.weightKg!, reps: s.reps!, workoutId: s.workoutId, at: s.at } };
+    const base = {
+      exerciseId: s.exerciseId,
+      name: s.name,
+      group: lift.group,
+      bodyweight: lift.bodyweight ?? false,
+      e1rmKg: s.e1rmKg,
+      set: { id: s.setId, weightKg: s.weightKg ?? 0, reps: s.reps!, workoutId: s.workoutId, at: s.at },
+    };
     if (!sex || bodyweightKg === null) return { ...base, open: null, forAge: null, review: null, needsReview: false, verified: false };
     const open = assess(s.e1rmKg, thresholds(s.sourceId!, sex, bodyweightKg)!);
     const forAge = insights && age !== null ? assess(s.e1rmKg, thresholds(s.sourceId!, sex, bodyweightKg, age)!) : null;

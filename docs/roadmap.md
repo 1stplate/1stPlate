@@ -113,8 +113,9 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   allows 2 a day, Pro 10, Athlete unlimited. Admins can remove or quarantine
   a photo. Uploads aren't scanned for abuse yet; that's on the backlog
   ([#67](https://github.com/1stplate/1stplate/issues/67)).
-- Strength levels: each barbell lift's level, Beginner to Elite, against raw
-  competitors of the same sex and bodyweight (OpenPowerlifting data). Pro
+- Strength levels: each lift's level, Beginner to Elite, against raw
+  competitors of the same sex and bodyweight (OpenPowerlifting data). Rows,
+  pull-ups and other variations use ratios to squat, bench or deadlift. Pro
   adds an overall score and levels for your age. Elite lifts stay unverified
   until an admin approves a video, which is then deleted
   ([#37](https://github.com/1stplate/1stplate/issues/37)).
