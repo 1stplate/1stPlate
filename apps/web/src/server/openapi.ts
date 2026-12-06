@@ -55,6 +55,7 @@ const DOCS: Record<string, Doc> = {
   "POST /workouts": { summary: "Start a workout, empty or from a template", description: "Only one can be in progress." },
   "PUT /workouts/{id}": { summary: "Replace a workout's contents", description: "Sets with `completedAt` are done." },
   "POST /workouts/{id}/finish": { summary: "Finish a workout" },
+  "PUT /workouts/{id}/energy": { summary: "Set a workout's calories burned, or null for the estimate" },
   "DELETE /workouts/{id}": { summary: "Delete a workout" },
   "POST /import": {
     summary: "Import training history",
@@ -73,6 +74,7 @@ const DOCS: Record<string, Doc> = {
 
   "GET /nutrition/target": { summary: "Daily calorie, macro and water targets" },
   "PUT /nutrition/target": { summary: "Set daily targets" },
+  "GET /nutrition/burned": { summary: "Active calories burned in a day's workouts" },
 
   "GET /foods": { summary: "Search foods by words or barcode", description: "With neither, the foods you logged most recently." },
   "GET /foods/{id}": { summary: "One food with its servings" },

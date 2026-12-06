@@ -1,0 +1,1 @@
+ALTER TABLE "workout" ADD COLUMN "active_kcal" numeric;

@@ -169,6 +169,11 @@ whose `category` is `outdoor`, `water sports`, `winter sports`, `sports`,
 `martial arts`, `mind and body`, `dance` or `cardio`, tracked by time or by
 distance and time.
 
+`workout.active_kcal` is calories burned entered by the user, e.g. from a
+watch. When it is null, `apps/web/src/lib/energy.ts` estimates active calories
+from bodyweight, time and the activity's MET. Either way, they add to the
+calorie target on the day the workout finished.
+
 Starting a workout from a template copies its exercises and sets into
 `workout_*` rows, so editing a template later never rewrites history.
 `workout.template_id` records which template it came from (for "last done").

@@ -60,7 +60,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
 - Nutrition has a food diary: search 10,000 built-in foods, scan barcodes, add
   custom foods or quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams
-  or as calories and percentages. It also tracks water and supplements. Recovery has a daily
+  or as calories and percentages. Calories burned in the day's workouts
+  (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has a daily
   mood check-in (-2 to 2 with a note; 0 is okay). Both show on the dashboard.
 - AI coaches: Claude or another MCP app can read and update workouts,
   templates, routines, supplements, food, goals, measurements, targets and mood through

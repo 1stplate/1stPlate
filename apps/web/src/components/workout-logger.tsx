@@ -324,6 +324,7 @@ export function WorkoutLogger({
       if (saved.endedAt) {
         void queryClient.invalidateQueries({ queryKey: ["workouts", "history"] });
         void queryClient.invalidateQueries({ queryKey: ["workouts", "recent"] });
+        void queryClient.invalidateQueries({ queryKey: ["workouts", "burned"] });
       }
     },
     [workout.id, queryClient],

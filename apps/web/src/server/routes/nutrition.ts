@@ -4,8 +4,11 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { LIMITS } from "@/lib/nutrition";
+import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
+import { burnedOn } from "../energy";
 import { type AuthEnv, requireUser } from "./_auth";
+import { timeZoneOf } from "./_shared";
 
 const { nutritionTarget } = schema;
 
@@ -70,7 +73,12 @@ export const nutritionRoutes = new Hono<AuthEnv>()
       .onConflictDoUpdate({ target: nutritionTarget.userId, set: { ...values, updatedAt: new Date() } })
       .returning(columns);
     return c.json(row, 200);
+  })
+  // Active calories burned in workouts finished that day; added to the calorie target.
+  .get("/burned", zValidator("query", z.object({ day: z.string().regex(DAY_KEY) })), async (c) => {
+    const userId = c.get("user").id;
+    return c.json(await burnedOn(userId, c.req.valid("query").day, await timeZoneOf(userId)), 200);
   });
 
 /** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
-export const nutritionInput = { target: targetBody };
+export const nutritionInput = { target: targetBody, burned: z.object({ day: z.string().regex(DAY_KEY) }) };

@@ -273,6 +273,8 @@ export const workout = pgTable(
     notes: text(),
     startedAt: timestamp({ withTimezone: true }).notNull(),
     endedAt: timestamp({ withTimezone: true }),
+    /** Active calories the user entered, e.g. from a watch. Null = estimated (`lib/energy.ts`). */
+    activeKcal: numeric({ mode: "number" }),
     /** Null when logged in 1stPlate; "import:strong", "import:fitness.md", ... when imported. */
     source: text(),
     /** The import's own key for the workout: its start time and name. */

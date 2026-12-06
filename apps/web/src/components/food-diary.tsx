@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useState } from "react";
 import { BarcodeScanner, expandUpcE } from "@/components/barcode-scanner";
 import { Icon } from "@/components/icons";
@@ -15,6 +16,7 @@ import {
   type Meal,
   servingLabel,
   totals,
+  useBurned,
   useEditEntry,
   useFoodLog,
   useFoodSearch,
@@ -46,6 +48,7 @@ export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZo
   const today = dayKey(new Date(), timeZone);
   const [day, setDay] = useState(today);
   const log = useFoodLog(day);
+  const burned = useBurned(day);
   const meals = useMeals();
   const [adding, setAdding] = useState<string>();
   const [editingMeals, setEditingMeals] = useState(false);
@@ -68,7 +71,7 @@ export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZo
         </button>
       </div>
       <div className="px-4 pt-2 pb-4 md:px-5">
-        <Totals entries={entries} target={target} />
+        <Totals entries={entries} target={target} burned={burned.data} />
       </div>
       <ErrorText>{(log.isError || meals.isError) && "Could not load food. Reload to try again."}</ErrorText>
       {(log.isPending || meals.isPending) && <p className="px-4 pb-4 text-sm text-muted md:px-5">Loading…</p>}
@@ -111,9 +114,13 @@ function Bar({ value, target }: { value: number; target: number | null }) {
   );
 }
 
-function Totals({ entries, target }: { entries: Entry[]; target: NutritionTarget }) {
+type Burned = ReturnType<typeof useBurned>["data"];
+
+function Totals({ entries, target, burned }: { entries: Entry[]; target: NutritionTarget; burned: Burned }) {
   const t = totals(entries);
-  const goal = resolveTarget(target);
+  const base = resolveTarget(target);
+  // Calories burned in workouts raise the day's calorie target.
+  const goal = { ...base, kcal: base.kcal === null ? null : base.kcal + (burned?.kcal ?? 0) };
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2">
@@ -124,6 +131,21 @@ function Totals({ entries, target }: { entries: Entry[]; target: NutritionTarget
           </span>
         </span>
         <Bar value={t.kcal} target={goal.kcal} />
+        {burned && burned.workouts.length > 0 && (
+          <p className="text-xs text-muted">
+            {burned.kcal > 0 && `+${formatKcal(burned.kcal)} kcal burned: `}
+            {burned.workouts.map((w, i) => (
+              <span key={w.id}>
+                {i > 0 && " · "}
+                <Link href={`/fitness/history/${w.id}`} className="hover:text-foreground hover:underline">
+                  {w.name}
+                </Link>
+                {w.kcal !== null && ` ${w.estimated ? "~" : ""}${formatKcal(w.kcal)}`}
+              </span>
+            ))}
+            {burned.needsWeight && ". Log your weight to estimate calories burned."}
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-3 gap-3">
         {MACROS.map((m) => (

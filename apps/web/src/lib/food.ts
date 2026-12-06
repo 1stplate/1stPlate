@@ -99,6 +99,14 @@ export function useFoodLog(day: string) {
   });
 }
 
+/** Active calories burned in workouts finished on `day`. Under "workouts" so workout changes refresh it. */
+export function useBurned(day: string) {
+  return useQuery({
+    queryKey: ["workouts", "burned", day],
+    queryFn: async () => (await ok(api.nutrition.burned.$get({ query: { day } }))).json(),
+  });
+}
+
 function useInvalidateLog() {
   const queryClient = useQueryClient();
   return () => {

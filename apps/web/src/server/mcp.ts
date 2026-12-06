@@ -479,7 +479,7 @@ export function coachServer(user: User, origin: string) {
     "update_workout",
     {
       title: "Update workout",
-      description: "Replace a workout's name, notes and full exercise list. Sets with completedAt are done. Read it first.",
+      description: "Replace a workout's name, notes and full exercise list. Sets with completedAt are done. activeKcal sets calories burned (null = estimate). Read it first.",
       inputSchema: z.object({ id: z.uuid(), workout: workoutInput.content }),
       annotations: WRITE,
     },
@@ -596,6 +596,17 @@ export function coachServer(user: User, origin: string) {
       annotations: WRITE,
     },
     async ({ target }) => text(await call("PUT", "/nutrition/target", target)),
+  );
+
+  tool(
+    "get_calories_burned",
+    {
+      title: "Calories burned",
+      description: "Active calories burned in workouts finished on a day, entered or estimated. They add to that day's calorie target.",
+      inputSchema: nutritionInput.burned,
+      annotations: READ,
+    },
+    async ({ day }) => text(await call("GET", `/nutrition/burned${q({ day })}`)),
   );
 
   tool(

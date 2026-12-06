@@ -1,11 +1,14 @@
 "use client";
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
+import { api, ok } from "@/lib/api";
 import { setTypeLabels, setTypeMarks } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken, type SetValues } from "@/lib/records";
 import { distanceUnit, formatDistance, formatDuration, formatWeight, type UnitSystem, weightUnit } from "@/lib/units";
 import type { WorkoutDetail } from "@/lib/workouts";
-import { Button } from "./ui";
+import { Button, ErrorText, Input, selectAll } from "./ui";
 import { workoutLength } from "./workout-list";
 
 type Exercise = WorkoutDetail["exercises"][number];
@@ -100,6 +103,7 @@ export function WorkoutSummary({
             </span>
           )}
         </div>
+        <BurnedLine workout={workout} />
         {workout.notes && <p className="text-sm whitespace-pre-line">{workout.notes}</p>}
       </div>
 
@@ -158,5 +162,67 @@ export function WorkoutSummary({
         })}
       </ol>
     </div>
+  );
+}
+
+/** Calories burned: the estimate, or a number from a watch, which replaces it. */
+function BurnedLine({ workout }: { workout: WorkoutDetail }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const { kcal, estimated } = workout.burned;
+  const save = useMutation({
+    mutationFn: async (activeKcal: number | null) =>
+      (await ok(api.workouts[":id"].energy.$put({ param: { id: workout.id }, json: { activeKcal } }))).json(),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["workouts", workout.id], saved);
+      void queryClient.invalidateQueries({ queryKey: ["workouts", "burned"] });
+      setEditing(false);
+    },
+  });
+
+  if (editing) {
+    const value = Number(text);
+    return (
+      <form
+        className="flex flex-wrap items-center gap-2 text-sm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (text.trim() !== "" && value >= 0 && value <= 20_000) save.mutate(Math.round(value));
+        }}
+      >
+        <Input inputMode="numeric" autoFocus aria-label="Calories burned" value={text} onFocus={selectAll} onChange={(e) => setText(e.target.value)} className="w-24!" />
+        <span className="text-muted">kcal burned</span>
+        <Button type="submit" disabled={save.isPending}>
+          Save
+        </Button>
+        {!estimated && (
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => save.mutate(null)}>
+            Use estimate
+          </Button>
+        )}
+        <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
+        <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
+      </form>
+    );
+  }
+  return (
+    <p className="text-sm text-muted">
+      {kcal === null ? "Log your weight to estimate calories burned." : `${estimated ? "About " : ""}${kcal.toLocaleString()} kcal burned${estimated ? " (estimate)" : ""}`}
+      {" · "}
+      <button
+        type="button"
+        className="font-medium text-accent hover:underline"
+        onClick={() => {
+          setText(kcal === null ? "" : String(kcal));
+          save.reset();
+          setEditing(true);
+        }}
+      >
+        {estimated ? "Enter from your watch" : "Change"}
+      </button>
+    </p>
   );
 }

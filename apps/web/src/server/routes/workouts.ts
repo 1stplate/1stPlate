@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
+import { burnedFor } from "../energy";
 import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
@@ -40,10 +41,15 @@ const exerciseBody = z.object({
   sets: z.array(setBody).max(50).default([]),
 });
 
+/** Active calories from a watch; null goes back to the estimate. */
+const activeKcal = z.number().min(0).max(20_000).nullable();
+
 const contentBody = z.object({
   name: text(120),
   notes: text(2000).nullable().default(null),
   startedAt: instant.optional(),
+  /** Left out = unchanged. */
+  activeKcal: activeKcal.optional(),
   /** The full ordered list. Rows left out are deleted; array order sets position. */
   exercises: z.array(exerciseBody).max(50).default([]),
 });
@@ -374,6 +380,7 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
       notes: workout.notes,
       startedAt: workout.startedAt,
       endedAt: workout.endedAt,
+      activeKcal: workout.activeKcal,
       updatedAt: workout.updatedAt,
     })
     .from(workout)
@@ -443,8 +450,12 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
           ),
   ]);
 
+  const burned = (await burnedFor(tx, userId, [head])).get(id);
+
   return {
     ...head,
+    /** Active kcal, entered or estimated; null while in progress or with no weight logged. */
+    burned: burned ?? { kcal: null, estimated: true },
     exercises: exercises.map((e) => ({
       ...e,
       sets: sets.filter((s) => s.workoutExerciseId === e.id).map((s) => s.set),
@@ -644,6 +655,14 @@ export const workoutRoutes = new Hono<AuthEnv>()
     });
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(row, 200);
+  })
+  // Set the active calories from a watch, or null to use the estimate.
+  .put("/:id/energy", zValidator("param", idParam), zValidator("json", z.object({ activeKcal })), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const [row] = await db.update(workout).set(c.req.valid("json")).where(ownedBy(userId, id)).returning({ id: workout.id });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json((await readWorkout(db, userId, id))!, 200);
   })
   // Discard an in-progress workout, or delete a finished one.
   .delete("/:id", zValidator("param", idParam), async (c) => {
