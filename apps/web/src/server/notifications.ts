@@ -44,6 +44,7 @@ export async function sendPush(userId: string, message: PushMessage, ttlSeconds 
       } catch (e) {
         // Gone: the person turned notifications off or removed the app.
         if (e instanceof WebPushError && (e.statusCode === 404 || e.statusCode === 410)) {
+          console.info("push device gone, removed", e.statusCode);
           await db.delete(pushSubscription).where(eq(pushSubscription.id, s.id));
         } else {
           console.error("push failed", e instanceof WebPushError ? e.statusCode : e);

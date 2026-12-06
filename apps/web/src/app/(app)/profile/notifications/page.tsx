@@ -81,8 +81,16 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
     },
   });
   const test = useMutation({
-    mutationFn: async () => (await ok(api.notifications.test.$post())).json(),
-    onSuccess: (r) => setResult(r.sent > 0 ? "Sent. It should arrive in a few seconds." : "Nothing was sent. Turn notifications on first."),
+    mutationFn: async () => {
+      // Save this device again first, in case the server dropped it.
+      const sub = await devicePush();
+      if (sub) await ok(api.notifications.devices.$post({ json: { ...subJson(sub), label: deviceLabel() } }));
+      return (await ok(api.notifications.test.$post())).json();
+    },
+    onSuccess: (r) => {
+      setResult(r.sent > 0 ? "Sent. It should arrive in a few seconds." : "Nothing was sent. Turn notifications off and on again.");
+      void queryClient.invalidateQueries({ queryKey: KEY });
+    },
   });
 
   const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
