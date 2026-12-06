@@ -1,4 +1,5 @@
-// 1stPlate service worker: shows push notifications and opens the app when one is tapped.
+// 1stPlate service worker: shows push notifications, opens the app when one is tapped,
+// and keeps the device's push address current.
 // It doesn't cache anything.
 
 self.addEventListener("push", (event) => {
@@ -31,6 +32,28 @@ self.addEventListener("notificationclick", (event) => {
         return open.navigate(url);
       }
       return self.clients.openWindow(url);
+    })(),
+  );
+});
+
+// The browser replaced this device's push address. Tell the server, which keeps
+// the device's name. The app also checks on each load, since not every browser
+// sends this event.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const old = event.oldSubscription;
+      if (!old) return;
+      const sub =
+        event.newSubscription ||
+        (await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey }));
+      const json = sub.toJSON();
+      await fetch("/api/v1/notifications/devices/replace", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ oldEndpoint: old.endpoint, endpoint: sub.endpoint, keys: json.keys }),
+      });
     })(),
   );
 });

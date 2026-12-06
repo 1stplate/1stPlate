@@ -162,7 +162,9 @@ newer than the backup, whose accounts must be deleted again by hand
 Routine reminders are sent as push notifications. The app checks for due
 reminders every minute. Reminders more than 30 minutes late are dropped. Users
 turn them on per device under Profile → Notifications. On iPhone the app must
-be added to the Home Screen first.
+be added to the Home Screen first. When a browser gives a device a new push
+address, the service worker and the app (on each load) move the saved device
+over to it.
 
 One-time setup (changing the keys later turns notifications off on every device until people turn them on again):
 

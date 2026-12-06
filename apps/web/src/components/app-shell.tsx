@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { ROADMAP_URL } from "@/lib/links";
 import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
+import { syncDevice } from "@/lib/push";
 import { useDueCount } from "@/lib/routines";
 import { applyTheme } from "@/lib/theme";
 import { formatDuration } from "@/lib/units";
@@ -41,6 +42,8 @@ function Shell({ children }: { children: ReactNode }) {
   const due = useDueCount();
   const badge = (area: Area) => (area.href === "/dashboard" && due > 0 ? due : 0);
   useApplyPendingTimezone();
+  // Keep this device's push address current, so reminders keep arriving.
+  useEffect(() => void syncDevice().catch(() => {}), []);
   useEffect(() => {
     if (theme) applyTheme(theme);
   }, [theme]);

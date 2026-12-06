@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { CLOCK_TIME } from "@/lib/schedule";
@@ -37,6 +37,7 @@ const deviceBody = z.object({
   label: z.string().trim().min(1).max(60),
 });
 const endpointBody = z.object({ endpoint: z.string().max(2048) });
+const replaceBody = deviceBody.omit({ label: true }).extend({ oldEndpoint: z.string().max(2048) });
 const idParam = z.object({ id: z.uuid() });
 
 const settingColumns = {
@@ -84,6 +85,24 @@ export const notificationRoutes = new Hono<AuthEnv>()
       .onConflictDoUpdate({ target: pushSubscription.endpoint, set: { userId, p256dh: keys.p256dh, auth: keys.auth, label } })
       .returning({ id: pushSubscription.id });
     return c.json(row, 201);
+  })
+  // The browser gave this device a new push address. Moves the old one over, keeping its name.
+  // Does nothing when the old one is gone, so a device removed elsewhere stays removed.
+  .post("/devices/replace", zValidator("json", replaceBody), async (c) => {
+    const userId = c.get("user").id;
+    const { oldEndpoint, endpoint, keys } = c.req.valid("json");
+    const replaced = await db.transaction(async (tx) => {
+      const [old] = await tx
+        .select({ id: pushSubscription.id })
+        .from(pushSubscription)
+        .where(and(eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, oldEndpoint)));
+      if (!old) return false;
+      // The new address may already be saved, e.g. from the Notifications page.
+      await tx.delete(pushSubscription).where(and(eq(pushSubscription.endpoint, endpoint), ne(pushSubscription.id, old.id)));
+      await tx.update(pushSubscription).set({ endpoint, p256dh: keys.p256dh, auth: keys.auth }).where(eq(pushSubscription.id, old.id));
+      return true;
+    });
+    return c.json({ replaced }, 200);
   })
   // By endpoint, for the device the request comes from.
   .post("/devices/remove", zValidator("json", endpointBody), async (c) => {

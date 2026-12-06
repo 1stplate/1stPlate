@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { devicePush, deviceLabel, pushSupport, subscribe, unsubscribe } from "@/lib/push";
+import { devicePush, deviceLabel, pushKeys, pushSupport, rememberEndpoint, subscribe, unsubscribe } from "@/lib/push";
 
 type Data = InferResponseType<typeof api.notifications.$get, 200>;
 type Settings = Data["settings"];
@@ -50,7 +50,9 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
     void devicePush().then(async (sub) => {
       // Subscribed in the browser but unknown to the server (e.g. removed elsewhere): tell the server again.
       if (sub && !data.devices.some((d) => d.endpoint === sub.endpoint)) {
-        await ok(api.notifications.devices.$post({ json: { ...subJson(sub), label: deviceLabel() } })).catch(() => {});
+        await ok(api.notifications.devices.$post({ json: { ...pushKeys(sub), label: deviceLabel() } }))
+          .then(() => rememberEndpoint(sub.endpoint))
+          .catch(() => {});
         void queryClient.invalidateQueries({ queryKey: KEY });
       }
       setEndpoint(sub?.endpoint ?? null);
@@ -62,7 +64,8 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
   const turnOn = useMutation({
     mutationFn: async () => {
       const sub = await subscribe(publicKey);
-      await ok(api.notifications.devices.$post({ json: { ...subJson(sub), label: deviceLabel() } }));
+      await ok(api.notifications.devices.$post({ json: { ...pushKeys(sub), label: deviceLabel() } }));
+      rememberEndpoint(sub.endpoint);
       return sub.endpoint;
     },
     onSuccess: (e) => {
@@ -74,6 +77,7 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
     mutationFn: async () => {
       const gone = await unsubscribe();
       if (gone) await ok(api.notifications.devices.remove.$post({ json: { endpoint: gone } }));
+      rememberEndpoint(null);
     },
     onSuccess: () => {
       setEndpoint(null);
@@ -84,7 +88,10 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
     mutationFn: async () => {
       // Save this device again first, in case the server dropped it.
       const sub = await devicePush();
-      if (sub) await ok(api.notifications.devices.$post({ json: { ...subJson(sub), label: deviceLabel() } }));
+      if (sub) {
+        await ok(api.notifications.devices.$post({ json: { ...pushKeys(sub), label: deviceLabel() } }));
+        rememberEndpoint(sub.endpoint);
+      }
       return (await ok(api.notifications.test.$post())).json();
     },
     onSuccess: (r) => {
@@ -139,11 +146,6 @@ function ThisDevice({ data, publicKey }: { data: Data; publicKey: string }) {
     </section>
   );
 }
-
-const subJson = (sub: PushSubscription) => {
-  const json = sub.toJSON();
-  return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } };
-};
 
 function SettingsSection({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();

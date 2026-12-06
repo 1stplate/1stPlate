@@ -122,6 +122,7 @@ const DOCS: Record<string, Doc> = {
   "GET /notifications": { summary: "Notification settings and devices", description: "`publicKey` is null when this server has notifications off." },
   "PATCH /notifications/settings": { summary: "Change when notifications are sent" },
   "POST /notifications/devices": { summary: "Add a device (a browser Push API subscription)" },
+  "POST /notifications/devices/replace": { summary: "Move a device to the new push address its browser gave it" },
   "POST /notifications/devices/remove": { summary: "Remove a device by its endpoint" },
   "DELETE /notifications/devices/{id}": { summary: "Remove a device" },
   "POST /notifications/test": { summary: "Send a test notification to every device" },

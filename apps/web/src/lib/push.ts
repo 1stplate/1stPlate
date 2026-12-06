@@ -1,4 +1,5 @@
 /** Browser side of push notifications: the service worker in public/sw.js and the Push API. */
+import { api, ok } from "@/lib/api";
 
 /**
  * "ok": this browser can subscribe. "ios-browser": an iPhone or iPad outside
@@ -55,4 +56,40 @@ export function deviceLabel() {
   const os = /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "this device";
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "Browser";
   return `${browser} on ${os}`;
+}
+
+/** The push address this device last saved to the server, to notice when the browser changes it. */
+const SAVED = "1stplate:push-endpoint";
+
+export function rememberEndpoint(endpoint: string | null) {
+  try {
+    if (endpoint) localStorage.setItem(SAVED, endpoint);
+    else localStorage.removeItem(SAVED);
+  } catch {
+    // Storage blocked: the Notifications page still saves the address when opened.
+  }
+}
+
+export const pushKeys = (sub: PushSubscription) => {
+  const json = sub.toJSON();
+  return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? "", auth: json.keys?.auth ?? "" } };
+};
+
+/**
+ * Run on app load. Browsers sometimes give a device a new push address; this
+ * moves the saved one over so reminders keep arriving.
+ */
+export async function syncDevice() {
+  if (pushSupport() !== "ok" || Notification.permission !== "granted") return;
+  const sub = await devicePush();
+  if (!sub) return;
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(SAVED);
+  } catch {
+    return;
+  }
+  if (saved === sub.endpoint) return;
+  if (saved) await ok(api.notifications.devices.replace.$post({ json: { oldEndpoint: saved, ...pushKeys(sub) } }));
+  rememberEndpoint(sub.endpoint);
 }
