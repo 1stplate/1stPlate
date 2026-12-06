@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { BodyTile } from "@/components/body-tile";
+import { CaloriesTile } from "@/components/calories-tile";
 import { GoalsCard } from "@/components/goals-card";
 import { MoodTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
@@ -82,8 +83,8 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
       <TodayRoutines today={today} unit={unit} />
       <GoalsCard unit={unit} timeZone={timeZone} />
 
-      <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4 lg:grid-cols-4">
-        <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-6 lg:col-span-1">
+      <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4">
+        <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-6 lg:col-span-2">
           <span className="flex items-baseline gap-2">
             <span className="font-mono text-3xl font-medium tracking-tight">{weekCount}</span>
             <span className="text-sm text-muted">{weekCount === 1 ? "workout" : "workouts"}</span>
@@ -111,9 +112,10 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
             {weekSets} {weekSets === 1 ? "set" : "sets"} this week
           </span>
         </Tile>
-        <BodyTile unit={unit} className="col-span-6 lg:col-span-1" />
-        <WaterTile unit={unit} className="col-span-6 sm:col-span-3 lg:col-span-1" />
-        <MoodTile className="col-span-6 sm:col-span-3 lg:col-span-1" />
+        <BodyTile unit={unit} className="col-span-6 sm:col-span-3 lg:col-span-2" />
+        <CaloriesTile today={today} className="col-span-6 sm:col-span-3 lg:col-span-2" />
+        <WaterTile unit={unit} className="col-span-6 sm:col-span-3" />
+        <MoodTile className="col-span-6 sm:col-span-3" />
       </section>
 
       <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
