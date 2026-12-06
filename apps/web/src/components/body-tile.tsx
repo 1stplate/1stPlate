@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { useGoals } from "@/lib/goals";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { formatWeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
@@ -12,6 +13,7 @@ const DAY = 86_400_000;
 export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className?: string }) {
   const weights = useMeasurements("body_mass", 60);
   const fat = useMeasurements("body_fat", 1);
+  const goal = useGoals().data?.find((g) => g.kind === "measurement" && g.metric === "body_mass" && !g.achieved)?.target;
   const [logging, setLogging] = useState(false);
 
   const latest = weights.data?.[0];
@@ -60,7 +62,7 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
               </span>
             )}
           </span>
-          {points.length >= 2 ? <Sparkline values={points.map((p) => p.value)} /> : <span className="h-8" />}
+          {points.length >= 2 ? <Sparkline values={points.map((p) => p.value)} goal={goal} /> : <span className="h-8" />}
           <span className="font-mono text-xs text-muted">
             {change === null
               ? "One weigh-in in the last 30 days"
@@ -73,15 +75,19 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
   );
 }
 
-function Sparkline({ values }: { values: number[] }) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
+/** The weigh-ins as a line, with the weight goal (if any) dashed across it. */
+function Sparkline({ values, goal }: { values: number[]; goal?: number }) {
+  const all = goal === undefined ? values : [...values, goal];
+  const min = Math.min(...all);
+  const max = Math.max(...all);
   const span = max - min || 1;
-  const points = values
-    .map((v, i) => `${(i / (values.length - 1)) * 100},${36 - ((v - min) / span) * 32 - 2}`)
-    .join(" ");
+  const y = (v: number) => 36 - ((v - min) / span) * 32 - 2;
+  const points = values.map((v, i) => `${(i / (values.length - 1)) * 100},${y(v)}`).join(" ");
   return (
     <svg viewBox="0 0 100 36" preserveAspectRatio="none" className="h-8 w-full" aria-hidden="true">
+      {goal !== undefined && (
+        <line x1="0" x2="100" y1={y(goal)} y2={y(goal)} className="stroke-muted" strokeWidth="1.5" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+      )}
       <polyline points={points} fill="none" className="stroke-accent" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );

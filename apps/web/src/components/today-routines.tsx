@@ -13,11 +13,26 @@ import { formatClock, occurrenceStatus } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
 import { useNow } from "@/lib/workouts";
 
-/** Dashboard: today's scheduled routines, ticked off right here. */
+/** Dashboard: today's scheduled routines, ticked off right here. Finished ones are hidden unless shown. */
 export function TodayRoutines({ today, unit }: { today: string; unit: UnitSystem }) {
   const schedule = useSchedule();
   const now = useNow(60_000);
   const todays = (schedule.data ?? []).filter((o) => o.day === today);
+  const [showDone, setShowDone] = useState(() => (typeof window === "undefined" ? false : localStorage.getItem(SHOW_DONE_KEY) === "1"));
+  // Routines seen unfinished this visit stay in view once finished, so the last tick can be undone.
+  const [seen, setSeen] = useState<string[]>([]);
+  const unseen = todays.filter((o) => !o.done && !seen.includes(o.routineId)).map((o) => o.routineId);
+  if (unseen.length > 0) setSeen([...seen, ...unseen]);
+  const hidden = todays.filter((o) => o.done && !seen.includes(o.routineId));
+  const shown = showDone ? todays : todays.filter((o) => !hidden.includes(o));
+  const toggleDone = () => {
+    setShowDone(!showDone);
+    try {
+      localStorage.setItem(SHOW_DONE_KEY, showDone ? "0" : "1");
+    } catch {
+      // Storage blocked: it just won't be remembered.
+    }
+  };
 
   return (
     <section aria-label="Today" className="min-w-0 rounded-xl border border-line bg-surface">
@@ -41,23 +56,60 @@ export function TodayRoutines({ today, unit }: { today: string; unit: UnitSystem
           for things you do each day, like supplements or a workout.
         </p>
       )}
-      {todays.length > 0 && (
+      {shown.length > 0 && (
         <ul className="mt-2 divide-y divide-line border-t border-line">
-          {todays.map((o) => (
+          {shown.map((o) => (
             <li key={o.routineId}>
               <TodayRoutine occurrence={o} today={today} now={now} unit={unit} />
             </li>
           ))}
         </ul>
       )}
+      {shown.length === 0 && hidden.length > 0 && <p className="px-4 pt-2 text-sm text-muted md:px-5.5">All done for today.</p>}
+      {hidden.length > 0 && (
+        <button
+          type="button"
+          onClick={toggleDone}
+          className={`block w-full px-4 py-3 text-left text-sm font-medium text-accent hover:bg-raised md:px-5.5 ${shown.length > 0 ? "border-t border-line" : "mt-2 border-t border-line"}`}
+        >
+          {showDone ? "Hide done" : `Show ${hidden.length} done`}
+        </button>
+      )}
     </section>
   );
 }
 
-/** One routine: a header that opens and closes its checklist. Open until it is done. */
+/** Whether finished routines are shown on this device. */
+const SHOW_DONE_KEY = "1stplate:show-done-routines";
+
+/** Whether each routine's checklist was last left open or closed on this device. */
+const OPEN_KEY = "1stplate:routine-open";
+
+function savedOpen(routineId: string): boolean | undefined {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}")[routineId];
+  } catch {
+    return undefined;
+  }
+}
+
+function saveOpen(routineId: string, open: boolean) {
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}"), [routineId]: open }));
+  } catch {
+    // Storage blocked: it just won't be remembered.
+  }
+}
+
+/** One routine: a header that opens and closes its checklist. Stays as the user left it; until then, open until done. */
 function TodayRoutine({ occurrence: o, today, now, unit }: { occurrence: Occurrence; today: string; now: number; unit: UnitSystem }) {
-  const [open, setOpen] = useState<boolean>();
+  // Only rendered once the schedule has loaded in the browser, so storage is there to read.
+  const [open, setOpen] = useState(() => savedOpen(o.routineId));
   const shown = open ?? !o.done;
+  const toggle = () => {
+    setOpen(!shown);
+    saveOpen(o.routineId, !shown);
+  };
   const routine = useRoutine(o.routineId);
   const { checks, tick } = useDayChecks(o.routineId, o.day, shown);
 
@@ -66,7 +118,7 @@ function TodayRoutine({ occurrence: o, today, now, unit }: { occurrence: Occurre
       <button
         type="button"
         aria-expanded={shown}
-        onClick={() => setOpen(!shown)}
+        onClick={toggle}
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised md:px-5.5"
       >
         <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${shown ? "rotate-90" : ""}`} />

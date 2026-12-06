@@ -162,10 +162,14 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
   const schedule = useSchedule(ROUTINE_DAYS);
   const now = useNow(60_000);
   const entries: Entry[] = [
-    ...workouts.map((w): Entry => ({ kind: "workout", at: w.startedAt, day: dayKey(new Date(w.startedAt), timeZone), workout: w })),
-    // A finished routine sits at the time it was finished, not the time it was due.
+    // Everything sits at the time it was finished, newest first, so the latest is on top.
+    ...workouts.map((w): Entry => {
+      const at = w.endedAt ?? w.startedAt;
+      return { kind: "workout", at, day: dayKey(new Date(at), timeZone), workout: w };
+    }),
+    // A routine not yet finished sits at the time it is due.
     ...(schedule.data ?? []).map((o): Entry => ({ kind: "routine", at: o.doneAt ?? o.dueAt, day: o.day, routine: o })),
-  ].sort((a, b) => b.day.localeCompare(a.day) || b.at.localeCompare(a.at));
+  ].sort((a, b) => b.day.localeCompare(a.day) || Date.parse(b.at) - Date.parse(a.at));
 
   if (entries.length === 0) {
     return (
@@ -230,16 +234,14 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
                   href={`/fitness/history/${w.id}`}
                   className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5 md:grid-cols-[3rem_2.25rem_minmax(0,1fr)_auto] md:gap-3.5"
                 >
-                  <span className="hidden font-mono text-[0.8125rem] text-muted md:block">
-                    {time.format(new Date(w.startedAt))}
-                  </span>
+                  <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{time.format(new Date(e.at))}</span>
                   <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
                     <Icon name="fitness" size={17} />
                   </span>
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="truncate text-sm font-semibold">{w.name}</span>
                     <span className="truncate text-[0.8125rem] text-muted">
-                      <span className="md:hidden">{time.format(new Date(w.startedAt))} · </span>
+                      <span className="md:hidden">{time.format(new Date(e.at))} · </span>
                       {w.exercises.length > 0 ? w.exercises.join(", ") : "No exercises"}
                     </span>
                   </span>

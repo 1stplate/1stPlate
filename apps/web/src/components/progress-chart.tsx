@@ -25,18 +25,21 @@ function niceTicks(min: number, max: number, count = 4) {
 
 /**
  * One series over time: a 2px line with markers, a crosshair that snaps to
- * the nearest session, and a tooltip. Arrow keys move between points.
+ * the nearest session, and a tooltip. Arrow keys move between points. An
+ * optional goal shows as a dashed line.
  */
 export function ProgressChart({
   points,
   format,
   formatDate,
   title,
+  goal,
 }: {
   points: Point[];
   format: (v: number) => string;
   formatDate: (d: Date) => string;
   title: string;
+  goal?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -50,7 +53,7 @@ export function ProgressChart({
     return () => observer.disconnect();
   }, []);
 
-  const values = points.map((p) => p.value);
+  const values = [...points.map((p) => p.value), ...(goal === undefined ? [] : [goal])];
   const ticks = niceTicks(Math.min(...values), Math.max(...values));
   const lo = ticks[0];
   const hi = ticks.at(-1)!;
@@ -121,6 +124,22 @@ export function ProgressChart({
             <text x={width - PAD.right} y={HEIGHT - 6} textAnchor="end" className="fill-current text-[11px]">
               {formatDate(last.date)}
             </text>
+          )}
+          {goal !== undefined && (
+            <g>
+              <line
+                x1={PAD.left}
+                x2={width - PAD.right}
+                y1={y(goal)}
+                y2={y(goal)}
+                className="stroke-muted"
+                strokeWidth={1.5}
+                strokeDasharray="4 4"
+              />
+              <text x={width - PAD.right} y={y(goal) - 5} textAnchor="end" className="fill-current text-[11px] font-medium">
+                Goal {format(goal)}
+              </text>
+            </g>
           )}
           {shown && (
             <line

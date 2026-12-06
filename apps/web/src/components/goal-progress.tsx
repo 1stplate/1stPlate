@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import {
   formatDay,
@@ -100,11 +101,14 @@ export function GoalProgress({
   unit,
   timeZone,
   actions,
+  link = true,
 }: {
   goal: Goal;
   unit: UnitSystem;
   timeZone: string;
   actions?: ReactNode;
+  /** Title opens the goal's page. */
+  link?: boolean;
 }) {
   const subject = subjectOf(goal);
   const progress = progressOf(goal);
@@ -119,7 +123,13 @@ export function GoalProgress({
     <div className="flex flex-col gap-2">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold">{goalTitle(goal)}</span>
+          {link ? (
+            <Link href={`/profile/goals/${goal.id}`} className="truncate text-sm font-semibold hover:underline">
+              {goalTitle(goal)} <span className="text-muted">›</span>
+            </Link>
+          ) : (
+            <span className="truncate text-sm font-semibold">{goalTitle(goal)}</span>
+          )}
           {detail && <span className="text-xs text-muted">{detail}</span>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
