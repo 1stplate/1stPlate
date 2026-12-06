@@ -27,6 +27,11 @@ with backoff and kept 30 days. Events come from successful API writes
 (`apps/web/src/server/routes/_events.ts`), so the app, scripts and AI coaches
 all trigger them.
 
+`push_subscription` is one device that gets push notifications, removed when
+the push service says it's gone. `notification_setting` holds when to send
+them (no row means the defaults). `routine_reminder` records each reminder
+sent, so it goes out once, and is kept a week.
+
 ## Account deletion
 
 Deleting an account is a soft delete with a 30-day grace period, then a

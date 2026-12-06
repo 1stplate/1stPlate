@@ -10,12 +10,12 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` |
 | Email | Resend, sending as `no-reply-1stplate@palouse.ai` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
-The app machine stops when idle and starts on the next request, so the first
-load after a quiet period takes a few seconds. Migrations and the built-in
+One machine always runs (`min_machines_running = 1`), so routine reminders
+go out on time. Extra machines stop when idle. Migrations and the built-in
 exercise library are applied when the machine boots.
 
 ## Deploy
@@ -113,7 +113,7 @@ lock, so they can overlap safely:
 - **In the app**: one minute after the server starts and every six hours
   while it runs. On its own this is enough for an always-on self-host.
 - **Daily from GitHub Actions** (`.github/workflows/account-purge.yml`,
-  11:41 UTC): our machine stops when idle, so the job calls
+  11:41 UTC): in case the machine was stopped, the job calls
   `POST /api/v1/cron/purge`, which wakes it and purges. The run log shows
   only the HTTP status, not how many accounts were purged.
 
@@ -156,6 +156,20 @@ oldest dump). Restoring a backup brings purged accounts back: after a
 restore, run the purge again, and check `account_audit` for `purged` entries
 newer than the backup, whose accounts must be deleted again by hand
 (`delete from "user" where id = '<id>'`).
+
+## Notifications
+
+Routine reminders are sent as push notifications. The app checks for due
+reminders every minute. Reminders more than 30 minutes late are dropped. Users
+turn them on per device under Profile → Notifications. On iPhone the app must
+be added to the Home Screen first.
+
+One-time setup (changing the keys later turns notifications off on every device until people turn them on again):
+
+```sh
+npx web-push generate-vapid-keys
+fly secrets set -a 1stplate VAPID_PUBLIC_KEY=<public> VAPID_PRIVATE_KEY=<private>
+```
 
 ## Plans and licence keys
 
@@ -306,9 +320,6 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 - `fly postgres connect` is interactive; do not pipe SQL into it from a
   script, it hangs.
 - Sign-up is open to anyone with the URL.
-- Webhook retries run every minute, but only while the app machine is awake. It
-  stops when idle, so a retry can wait until the next visit. First attempts are
-  sent straight away.
 - The database VM has 512 MB. At 256 MB it ran out of memory and stopped
   answering (2026-11-28).
 - Admin access goes by email. With email set up, an account can't sign in

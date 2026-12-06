@@ -190,6 +190,13 @@
       "when": 1796567255897,
       "tag": "0026_rowing-machine-name",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796569242839,
+      "tag": "0027_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -118,6 +118,13 @@ const DOCS: Record<string, Doc> = {
   "DELETE /webhooks/{id}": { summary: "Delete a webhook" },
   "POST /webhooks/{id}/test": { summary: "Send a test event" },
   "GET /webhooks/{id}/deliveries": { summary: "Recent deliveries and their results" },
+
+  "GET /notifications": { summary: "Notification settings and devices", description: "`publicKey` is null when this server has notifications off." },
+  "PATCH /notifications/settings": { summary: "Change when notifications are sent" },
+  "POST /notifications/devices": { summary: "Add a device (a browser Push API subscription)" },
+  "POST /notifications/devices/remove": { summary: "Remove a device by its endpoint" },
+  "DELETE /notifications/devices/{id}": { summary: "Remove a device" },
+  "POST /notifications/test": { summary: "Send a test notification to every device" },
 };
 
 /** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */

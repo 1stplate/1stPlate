@@ -17,6 +17,7 @@ import { importRoutes, MAX_IMPORT_BYTES } from "./routes/import";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
 import { moodRoutes } from "./routes/mood";
+import { notificationRoutes } from "./routes/notifications";
 import { nutritionRoutes } from "./routes/nutrition";
 import { planRoutes } from "./routes/plan";
 import { photoRoutes } from "./routes/photos";
@@ -86,6 +87,7 @@ export const api = new Hono()
   .route("/plan", planRoutes)
   .route("/connections", connectionRoutes)
   .route("/webhooks", webhookRoutes)
+  .route("/notifications", notificationRoutes)
   .route("/admin", adminRoutes)
   .route("/cron", cronRoutes);
 

@@ -35,6 +35,8 @@ const {
   plan,
   progressPhoto,
   liftReview,
+  notificationSetting,
+  pushSubscription,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -78,6 +80,8 @@ export async function exportAccount(userId: string) {
     [currentPlan],
     photos,
     liftReviews,
+    [notifications],
+    pushDevices,
   ] = await Promise.all([
     db
       .select({
@@ -139,6 +143,13 @@ export async function exportAccount(userId: string) {
     // Metadata only; the images stay in media storage under `storageKey`, preserved by a legal hold.
     db.select().from(progressPhoto).where(eq(progressPhoto.userId, userId)).orderBy(asc(progressPhoto.takenAt)),
     db.select().from(liftReview).where(eq(liftReview.userId, userId)).orderBy(asc(liftReview.createdAt)),
+    db.select().from(notificationSetting).where(eq(notificationSetting.userId, userId)),
+    // The push address and keys are left out: they let anyone send to the device.
+    db
+      .select({ label: pushSubscription.label, createdAt: pushSubscription.createdAt })
+      .from(pushSubscription)
+      .where(eq(pushSubscription.userId, userId))
+      .orderBy(asc(pushSubscription.createdAt)),
   ]);
 
   const notes = await db
@@ -223,6 +234,8 @@ export async function exportAccount(userId: string) {
     authAccounts: accounts,
     sessions,
     profile: prefs ?? null,
+    notificationSettings: notifications ?? null,
+    notificationDevices: pushDevices,
     nutritionTarget: targets ?? null,
     supplements,
     supplementIntakes,

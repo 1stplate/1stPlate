@@ -9,5 +9,8 @@ export async function register() {
     // Retry webhook deliveries that failed.
     const { startWebhookSchedule } = await import("./server/webhooks");
     startWebhookSchedule();
+    // Send routine reminders as they come due.
+    const { startReminderSchedule } = await import("./server/notifications");
+    startReminderSchedule();
   }
 }
