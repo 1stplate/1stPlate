@@ -53,6 +53,23 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
     onSettled: () => void refresh(),
   });
 
+  const reorder = useMutation({
+    mutationFn: async (ids: string[]) => ok(api.templates.folders.order.$put({ json: { ids } })),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: templatesKey, exact: true });
+      queryClient.setQueryData<Library>(templatesKey, (old) =>
+        old && { ...old, folders: ids.flatMap((id) => old.folders.filter((f) => f.id === id)) },
+      );
+    },
+    onSettled: () => void refresh(),
+  });
+  /** Swap a folder with its neighbour. */
+  const shiftFolder = (index: number, by: -1 | 1) => {
+    const ids = folders.map((f) => f.id);
+    [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
+    reorder.mutate(ids);
+  };
+
   const folders = library.data?.folders ?? [];
   const templates = library.data?.templates ?? [];
   const loose = templates.filter((t) => !t.folderId || !folders.some((f) => f.id === t.folderId));
@@ -109,6 +126,7 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
         {(library.isError && "Could not load templates.") ||
           (addFolder.isError && "Could not add the folder.") ||
           (move.isError && "Could not move the template. Try again.") ||
+          (reorder.isError && "Could not reorder the folders. Try again.") ||
           (start.isError &&
             (start.error instanceof WorkoutInProgress
               ? "A workout is already in progress."
@@ -123,10 +141,13 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
 
       {library.isSuccess && (templates.length > 0 || folders.length > 0) && (
         <>
-          {folders.map((f) => (
+          {folders.map((f, i) => (
             <FolderSection
               key={f.id}
               folder={f}
+              onShift={(by) => shiftFolder(i, by)}
+              first={i === 0}
+              last={i === folders.length - 1}
               folders={folders}
               templates={templates.filter((t) => t.folderId === f.id)}
               starting={start.isPending}
@@ -156,6 +177,9 @@ function FolderSection({
   starting,
   onStart,
   onMove,
+  onShift,
+  first,
+  last,
 }: {
   folder: Folder | null;
   folders: Folder[];
@@ -163,6 +187,10 @@ function FolderSection({
   starting: boolean;
   onStart?: (t: TemplateSummary) => void;
   onMove: (templateId: string, folderId: string | null) => void;
+  /** Move the folder up (-1) or down (1) the list. */
+  onShift?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [open, toggleOpen] = useRememberedOpen(`1stplate.folder-collapsed.${folder?.id ?? "none"}`);
@@ -244,6 +272,16 @@ function FolderSection({
             <button type="button" className={menuItem} onClick={() => (setMenu(false), setRenaming(true))}>
               Rename
             </button>
+            {onShift && (
+              <>
+                <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
+                  Move up
+                </button>
+                <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
+                  Move down
+                </button>
+              </>
+            )}
             <button type="button" className={`${menuItem} text-danger`} onClick={() => (setMenu(false), setConfirmingDelete(true))}>
               Delete folder
             </button>

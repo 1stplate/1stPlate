@@ -309,6 +309,17 @@ export const templateRoutes = new Hono<AuthEnv>()
     });
     return c.body(null, 204);
   })
+  // Set the order of the user's folders. Ids not listed keep their place after these.
+  .put("/folders/order", zValidator("json", orderBody), async (c) => {
+    const userId = c.get("user").id;
+    const { ids } = c.req.valid("json");
+    await db.transaction(async (tx) => {
+      for (const [position, id] of ids.entries()) {
+        await tx.update(templateFolder).set({ position }).where(folderOwnedBy(userId, id));
+      }
+    });
+    return c.body(null, 204);
+  })
   .post("/folders", zValidator("json", folderBody), async (c) => {
     const userId = c.get("user").id;
     const { id, name } = c.req.valid("json");

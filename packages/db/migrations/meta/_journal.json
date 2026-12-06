@@ -183,6 +183,13 @@
       "when": 1796232848555,
       "tag": "0025_import",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796567255897,
+      "tag": "0026_rowing-machine-name",
+      "breakpoints": true
     }
   ]
 }
