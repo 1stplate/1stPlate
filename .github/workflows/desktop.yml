@@ -42,11 +42,13 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # macOS runners are scarce on the free plan and PR jobs often never get
+      # one, so PRs build Windows and Linux only. Pushes to main, releases and
+      # manual runs build all three.
       matrix:
-        include:
-          - { name: macOS (Apple Silicon), os: macos-latest }
-          - { name: Windows, os: windows-latest }
-          - { name: Linux, os: ubuntu-latest }
+        include: ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]'
+          || '[{"name":"macOS (Apple Silicon)","os":"macos-latest"},{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
