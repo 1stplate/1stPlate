@@ -9,7 +9,17 @@ import { GoalProgress } from "@/components/goal-progress";
 import { type Point, ProgressChart } from "@/components/progress-chart";
 import { Button, ErrorText } from "@/components/ui";
 import { api } from "@/lib/api";
-import { displayScale, formatDay, formatGoalValue, type Goal, goalDetail, goalTitle, subjectOf, useGoals } from "@/lib/goals";
+import {
+  displayScale,
+  formatDay,
+  formatGoalValue,
+  type Goal,
+  goalDetail,
+  goalTitle,
+  subjectOf,
+  useGoalMutations,
+  useGoals,
+} from "@/lib/goals";
 import { useMeasurements } from "@/lib/measurements";
 import { measure } from "@/lib/records";
 import { useProfile } from "@/lib/profile";
@@ -45,6 +55,7 @@ function Detail({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; timeZo
   const [mode, setMode] = useState<"view" | "log" | "edit">("view");
   const subject = subjectOf(goal);
   const value = (v: number | null) => (v === null ? "–" : formatGoalValue(subject, v, unit));
+  const { update } = useGoalMutations();
 
   const stats = [
     { label: "Start", value: value(goal.start), note: `Set ${dateTime(goal.startedAt, timeZone)}` },
@@ -73,7 +84,14 @@ function Detail({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; timeZo
         ))}
       </section>
 
-      <GoalProgress goal={goal} unit={unit} timeZone={timeZone} link={false} />
+      <GoalProgress
+        goal={goal}
+        unit={unit}
+        timeZone={timeZone}
+        link={false}
+        onUseProjection={(day) => update.mutate({ id: goal.id, targetDate: day })}
+      />
+      <ErrorText>{update.isError && "Could not set the target date. Try again."}</ErrorText>
 
       <section className="flex flex-col gap-2">
         <h2 className="font-medium">Progress</h2>
