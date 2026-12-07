@@ -7,7 +7,7 @@ import { CaloriesTile } from "@/components/calories-tile";
 import { GoalsCard } from "@/components/goals-card";
 import { MoodTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
-import { PrimaryAction } from "@/components/primary-action";
+import { LogMenu } from "@/components/log-menu";
 import { RoutineStatus } from "@/components/routine-status";
 import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
@@ -25,6 +25,8 @@ type Summary = {
   name: string;
   startedAt: string;
   endedAt: string | null;
+  routineId: string | null;
+  routineDay: string | null;
   exercises: string[];
   setCount: number;
 };
@@ -45,12 +47,7 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-7">
       <PageHeader title="Dashboard" eyebrow={timeZone && <TodayLabel timeZone={timeZone} />}>
-        <PrimaryAction
-          href="/fitness/workout"
-          icon={current.data ? "chevron" : "plus"}
-          label={current.data ? "Resume workout" : "Start workout"}
-          mobile={!current.data}
-        />
+        <LogMenu workoutInProgress={Boolean(current.data)} />
       </PageHeader>
 
       <ErrorText>{(workouts.isError || profile.isError) && "Could not load your dashboard. Reload to try again."}</ErrorText>
@@ -163,9 +160,13 @@ const ROUTINE_DAYS = 6;
 function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone: string; today: string }) {
   const schedule = useSchedule(ROUTINE_DAYS);
   const now = useNow(60_000);
+  // A workout done for a routine that's finished shows as that routine only.
+  const doneRoutines = new Set((schedule.data ?? []).filter((o) => o.doneAt).map((o) => `${o.routineId}:${o.day}`));
   const entries: Entry[] = [
     // Everything sits at the time it was finished, newest first, so the latest is on top.
-    ...workouts.map((w): Entry => {
+    ...workouts
+      .filter((w) => !(w.routineId && doneRoutines.has(`${w.routineId}:${w.routineDay}`)))
+      .map((w): Entry => {
       const at = w.endedAt ?? w.startedAt;
       return { kind: "workout", at, day: dayKey(new Date(at), timeZone), workout: w };
     }),

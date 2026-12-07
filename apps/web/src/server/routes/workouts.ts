@@ -485,6 +485,9 @@ export const workoutRoutes = new Hono<AuthEnv>()
         name: workout.name,
         startedAt: workout.startedAt,
         endedAt: workout.endedAt,
+        /** Set when started from a routine: the routine and the day it was for. */
+        routineId: workout.routineId,
+        routineDay: workout.routineDay,
       })
       .from(workout)
       .where(

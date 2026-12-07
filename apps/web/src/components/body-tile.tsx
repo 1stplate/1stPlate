@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { useGoals } from "@/lib/goals";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
+import { reveal, useLogRequest } from "@/lib/quick-log";
 import { formatWeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 const DAY = 86_400_000;
@@ -15,6 +16,11 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
   const fat = useMeasurements("body_fat", 1);
   const goal = useGoals().data?.find((g) => g.kind === "measurement" && g.metric === "body_mass" && !g.achieved)?.target;
   const [logging, setLogging] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useLogRequest("weight", () => {
+    setLogging(true);
+    reveal(ref.current);
+  });
 
   const latest = weights.data?.[0];
   // The month up to the latest weigh-in.
@@ -26,7 +32,7 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
   const u = weightUnit(unit);
 
   return (
-    <div className={`flex flex-col gap-3.5 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
+    <div ref={ref} className={`flex flex-col gap-3.5 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       <div className="flex items-center gap-2 text-muted">
         <Icon name="weight" size={15} />
         <span className="label flex-1">Body</span>

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { reveal, useLogRequest } from "@/lib/quick-log";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { formatWater, toLitres, type UnitSystem, waterServings, waterUnit } from "@/lib/units";
@@ -35,6 +36,8 @@ export function WaterCard({ unit, timeZone }: { unit: UnitSystem; timeZone: stri
   const remove = useRemoveWater();
   const [custom, setCustom] = useState("");
   const [problem, setProblem] = useState<string>();
+  const ref = useRef<HTMLElement>(null);
+  useLogRequest("water", () => reveal(ref.current));
   const time = new Intl.DateTimeFormat(undefined, { timeZone, hour: "numeric", minute: "2-digit" });
 
   function addCustom(e: React.FormEvent) {
@@ -47,7 +50,7 @@ export function WaterCard({ unit, timeZone }: { unit: UnitSystem; timeZone: stri
   }
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
+    <section ref={ref} className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
       <div className="flex items-center gap-2 text-muted">
         <Icon name="water" size={15} />
         <h2 className="label flex-1">Water today</h2>

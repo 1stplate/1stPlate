@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BarcodeScanner, expandUpcE } from "@/components/barcode-scanner";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
@@ -26,6 +26,8 @@ import {
   useSaveFood,
   useSaveMeals,
 } from "@/lib/food";
+import { useRememberedOpen } from "@/lib/collapsed";
+import { reveal, useLogRequest } from "@/lib/quick-log";
 import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
 import { addDays, dayKey } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
@@ -52,13 +54,29 @@ export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZo
   const meals = useMeals();
   const [adding, setAdding] = useState<string>();
   const [editingMeals, setEditingMeals] = useState(false);
+  // From the dashboard's Log menu: open today's meal for this time of day once meals load.
+  const [wantAdd, setWantAdd] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  useLogRequest("food", () => {
+    setDay(today);
+    setWantAdd(true);
+  });
+  useEffect(() => {
+    if (!wantAdd || !meals.data?.length) return;
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+    const slot = hour < 11 ? 0 : hour < 16 ? 1 : hour < 21 ? 2 : 3;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to meals arriving
+    setAdding(meals.data[Math.min(slot, meals.data.length - 1)].id);
+    setWantAdd(false);
+    reveal(ref.current);
+  }, [wantAdd, meals.data, timeZone]);
   const entries = log.data ?? [];
   const live = meals.data ?? [];
   // Entries under a meal that was removed still show, under its old name.
   const gone = [...new Map(entries.filter((e) => !live.some((m) => m.id === e.mealId)).map((e) => [e.mealId, e.mealName])).entries()];
 
   return (
-    <section aria-label="Food" className="flex flex-col rounded-xl border border-line bg-surface">
+    <section ref={ref} aria-label="Food" className="flex flex-col rounded-xl border border-line bg-surface">
       <div className="flex items-center gap-1 px-4 pt-3 md:px-5">
         <Icon name="nutrition" size={15} className="text-muted" />
         <h2 className="label ml-1 flex-1">Food</h2>
@@ -80,6 +98,7 @@ export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZo
           {[...live.map((m) => [m.id, m.name] as const), ...gone].map(([id, name]) => (
             <MealSection
               key={id}
+              id={id}
               name={name}
               entries={entries.filter((e) => e.mealId === id)}
               meals={live}
@@ -164,6 +183,7 @@ function Totals({ entries, target, burned }: { entries: Entry[]; target: Nutriti
 }
 
 function MealSection({
+  id,
   name,
   entries,
   meals,
@@ -172,6 +192,7 @@ function MealSection({
   onAdd,
   addPanel,
 }: {
+  id: string;
   name: string;
   entries: Entry[];
   meals: Meal[];
@@ -181,11 +202,28 @@ function MealSection({
   addPanel: React.ReactNode;
 }) {
   const [editing, setEditing] = useState<string>();
+  // Remembered per meal on this device, across days.
+  const [open, toggleOpen] = useRememberedOpen(`1stplate.meal-collapsed:${id}`);
   const kcal = totals(entries).kcal;
+  const shown = open || adding;
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-3 px-4 py-2.5 md:px-5">
-        <h3 className="flex-1 font-medium">{name}</h3>
+        <h3 className="flex-1 font-medium">
+          {entries.length > 0 ? (
+            <button type="button" aria-expanded={shown} onClick={toggleOpen} className="-my-1 flex min-h-8 items-center gap-1.5 text-left">
+              <Icon name="chevron" size={14} className={`text-muted transition-transform ${shown ? "rotate-90" : ""}`} />
+              {name}
+              {!shown && (
+                <span className="text-sm font-normal text-muted">
+                  · {entries.length} {entries.length === 1 ? "item" : "items"}
+                </span>
+              )}
+            </button>
+          ) : (
+            name
+          )}
+        </h3>
         {entries.length > 0 && <span className="font-mono text-sm text-muted">{formatKcal(kcal)} kcal</span>}
         {onAdd && (
           <button
@@ -199,7 +237,7 @@ function MealSection({
           </button>
         )}
       </div>
-      {entries.length > 0 && (
+      {shown && entries.length > 0 && (
         <ul className="divide-y divide-line">
           {entries.map((e) => (
             <li key={e.id}>

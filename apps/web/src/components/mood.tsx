@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { reveal, useLogRequest } from "@/lib/quick-log";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Textarea } from "@/components/ui";
 import { addDays } from "@/lib/schedule";
@@ -157,8 +158,10 @@ export function MoodTile({ className = "" }: { className?: string }) {
   const moods = useMoods(1);
   const checkIn = useCheckIn();
   const todays = moods.data?.find((m) => m.day === today) ?? null;
+  const ref = useRef<HTMLDivElement>(null);
+  useLogRequest("mood", () => reveal(ref.current));
   return (
-    <div className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
+    <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       <Link href="/recovery" className="flex items-center gap-2 text-muted hover:text-foreground">
         <Icon name="recovery" size={15} />
         <span className="label">Mood</span>
