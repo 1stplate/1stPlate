@@ -9,7 +9,7 @@ import { GoalProgress } from "@/components/goal-progress";
 import { type Point, ProgressChart } from "@/components/progress-chart";
 import { Button, ErrorText } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDay, formatGoalValue, type Goal, goalDetail, goalTitle, subjectOf, useGoals } from "@/lib/goals";
+import { displayScale, formatDay, formatGoalValue, type Goal, goalDetail, goalTitle, subjectOf, useGoals } from "@/lib/goals";
 import { useMeasurements } from "@/lib/measurements";
 import { measure } from "@/lib/records";
 import { useProfile } from "@/lib/profile";
@@ -112,6 +112,7 @@ function Chart({ goal, points, unit, timeZone }: { goal: Goal; points: Point[]; 
       goal={goal.target}
       title={goalTitle(goal)}
       format={(v) => formatGoalValue(subjectOf(goal), v, unit)}
+      scale={displayScale(subjectOf(goal), unit)}
       formatDate={(d) => short.format(d)}
     />
   );

@@ -5,17 +5,20 @@ import { formatBodyFat, parseBodyFat } from "@/lib/measurements";
 import { METRICS, type Metric } from "@/lib/metrics";
 import { RECORD_LABELS, type RecordKind } from "@/lib/records";
 import {
+  distanceScale,
   distanceUnit,
   formatDistance,
   formatDuration,
   formatSize,
   formatWeight,
   parseDuration,
+  sizeScale,
   sizeToMetres,
   sizeUnit,
   toKg,
   toMetres,
   type UnitSystem,
+  weightScale,
   weightUnit,
 } from "@/lib/units";
 
@@ -110,6 +113,18 @@ export function toInput(s: GoalSubject, value: number, u: UnitSystem): string {
     case "distance":
       return formatDistance(value, u);
   }
+}
+
+/** Display units per stored unit for the subject, so chart ticks round in the user's units. */
+export function displayScale(s: GoalSubject, u: UnitSystem): number {
+  if (s.kind === "measurement") {
+    if (s.metric === "body_mass") return weightScale(u);
+    if (s.metric === "body_fat") return 100;
+    return sizeScale(u);
+  }
+  if (s.recordKind === "distance") return distanceScale(u);
+  if (s.recordKind === "reps" || s.recordKind === "duration") return 1;
+  return weightScale(u);
 }
 
 /** A stored value with its unit: "82.4 kg", "18%", "81 cm", "12 reps", "1:30". */
