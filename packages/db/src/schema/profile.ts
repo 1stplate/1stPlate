@@ -1,4 +1,4 @@
-import { date, numeric, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, numeric, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 
 export const unitSystem = pgEnum("unit_system", ["metric", "imperial"]);
@@ -16,6 +16,8 @@ export const profile = pgTable("profile", {
   /** IANA zone, e.g. "Australia/Perth". Decides which calendar day a record belongs to. */
   timezone: text().notNull().default("UTC"),
   theme: theme().notNull().default("steel"),
+  /** Whether collapsible sections, like dashboard routines, start open or closed. */
+  sectionsOpen: boolean().notNull().default(true),
   /** Metres. Body weight is a time series, so it lives in `measurement` as `body_mass`. */
   heightM: numeric({ mode: "number" }),
   birthDate: date({ mode: "string" }),

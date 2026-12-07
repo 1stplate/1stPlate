@@ -4,7 +4,7 @@ import { sendNotification, WebPushError } from "web-push";
 import { addDays, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { db } from "./db";
 
-const { notificationSetting, profile, pushSubscription, routine, routineReminder } = schema;
+const { notificationSetting, profile, pushSubscription, routine, routineCheck, routineItem, routineReminder } = schema;
 
 /**
  * Push notifications through the browser Push API. Off unless the server has
@@ -89,7 +89,22 @@ export function dueDays(r: Schedule, now: Date) {
   });
 }
 
-/** Sends each routine reminder that has come due, once. Safe to run as often as you like. */
+/** True when every item of the routine is ticked off for `day`. */
+async function isDone(routineId: string, day: string) {
+  const items = await db
+    .select({ id: routineItem.id })
+    .from(routineItem)
+    .where(and(eq(routineItem.routineId, routineId), isNull(routineItem.deletedAt)));
+  if (items.length === 0) return false;
+  const checks = await db
+    .select({ itemId: routineCheck.itemId })
+    .from(routineCheck)
+    .where(and(eq(routineCheck.routineId, routineId), eq(routineCheck.day, day), isNull(routineCheck.deletedAt)));
+  const ticked = new Set(checks.map((c) => c.itemId));
+  return items.every((i) => ticked.has(i.id));
+}
+
+/** Sends each routine reminder that has come due and isn't done yet, once. Safe to run as often as you like. */
 export async function sendDueReminders(now = new Date()) {
   if (!vapid()) return;
   const rows = await db
@@ -125,6 +140,8 @@ export async function sendDueReminders(now = new Date()) {
       now,
     );
     for (const day of due) {
+      // Already done, e.g. ticked off early: no need to remind.
+      if (await isDone(r.id, day)) continue;
       // Claim it first, so two runs never both send it.
       const claimed = await db.insert(routineReminder).values({ routineId: r.id, day }).onConflictDoNothing().returning();
       if (claimed.length === 0) continue;

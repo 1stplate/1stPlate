@@ -21,6 +21,7 @@ const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
   theme: z.enum(profile.theme.enumValues).optional(),
+  sectionsOpen: z.boolean().optional(),
   heightM: z.number().min(0.5).max(2.75).nullable().optional(),
   birthDate: z.iso
     .date()
@@ -34,6 +35,7 @@ const columns = {
   unitSystem: profile.unitSystem,
   timezone: profile.timezone,
   theme: profile.theme,
+  sectionsOpen: profile.sectionsOpen,
   heightM: profile.heightM,
   birthDate: profile.birthDate,
   sex: profile.sex,
