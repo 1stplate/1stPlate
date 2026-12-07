@@ -19,7 +19,7 @@ import { applyTheme, type Theme, THEMES } from "@/lib/theme";
 import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 type Profile = InferResponseType<typeof api.profile.$get, 200>;
-type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "heightM" | "birthDate" | "sex">>;
+type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -85,6 +85,16 @@ export default function ProfilePage() {
             disabled={save.isPending}
             onChange={(theme) => save.mutate({ theme })}
           />
+          <Field label="Collapsible sections start">
+            <Select
+              value={profile.data.sectionsOpen ? "open" : "closed"}
+              disabled={save.isPending}
+              onChange={(e) => save.mutate({ sectionsOpen: e.target.value === "open" })}
+            >
+              <option value="open">Open</option>
+              <option value="closed">Closed</option>
+            </Select>
+          </Field>
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
         </>
       )}

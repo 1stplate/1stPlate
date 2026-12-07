@@ -204,6 +204,13 @@
       "when": 1796592847018,
       "tag": "0028_foamy_sugar_man",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796652140112,
+      "tag": "0029_great_captain_cross",
+      "breakpoints": true
     }
   ]
 }

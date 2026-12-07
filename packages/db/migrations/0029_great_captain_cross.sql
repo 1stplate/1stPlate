@@ -1,0 +1,1 @@
+ALTER TABLE "profile" ADD COLUMN "sections_open" boolean DEFAULT true NOT NULL;

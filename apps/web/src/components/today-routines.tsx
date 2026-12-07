@@ -7,6 +7,7 @@ import { ROUTINES_PATH } from "@/components/routine-editor";
 import { RoutineChecklist, useDayChecks } from "@/components/routine-checklist";
 import { RoutineStatus } from "@/components/routine-status";
 import { ErrorText } from "@/components/ui";
+import { useSectionsOpen } from "@/lib/collapsed";
 import { useRoutine } from "@/lib/routine-detail";
 import { type Occurrence, useSchedule } from "@/lib/routines";
 import { formatClock, occurrenceStatus } from "@/lib/schedule";
@@ -82,33 +83,37 @@ export function TodayRoutines({ today, unit }: { today: string; unit: UnitSystem
 /** Whether finished routines are shown on this device. */
 const SHOW_DONE_KEY = "1stplate:show-done-routines";
 
-/** Whether each routine's checklist was last left open or closed on this device. */
+/** Whether each routine's checklist was opened or closed today on this device, by "<routineId>:<day>". */
 const OPEN_KEY = "1stplate:routine-open";
 
-function savedOpen(routineId: string): boolean | undefined {
+function savedOpen(routineId: string, day: string): boolean | undefined {
   try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}")[routineId];
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}")[`${routineId}:${day}`];
   } catch {
     return undefined;
   }
 }
 
-function saveOpen(routineId: string, open: boolean) {
+/** Saves the choice for `day` and drops other days', so each new day starts from the profile setting. */
+function saveOpen(routineId: string, day: string, open: boolean) {
   try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}"), [routineId]: open }));
+    const all: Record<string, boolean> = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}");
+    const kept = Object.fromEntries(Object.entries(all).filter(([k]) => k.endsWith(`:${day}`)));
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ ...kept, [`${routineId}:${day}`]: open }));
   } catch {
     // Storage blocked: it just won't be remembered.
   }
 }
 
-/** One routine: a header that opens and closes its checklist. Stays as the user left it; until then, open until done. */
+/** One routine: a header that opens and closes its checklist. Starts as the profile setting says (open ones close when done). */
 function TodayRoutine({ occurrence: o, today, now, unit }: { occurrence: Occurrence; today: string; now: number; unit: UnitSystem }) {
+  const sectionsOpen = useSectionsOpen();
   // Only rendered once the schedule has loaded in the browser, so storage is there to read.
-  const [open, setOpen] = useState(() => savedOpen(o.routineId));
-  const shown = open ?? !o.done;
+  const [open, setOpen] = useState(() => savedOpen(o.routineId, o.day));
+  const shown = open ?? (sectionsOpen && !o.done);
   const toggle = () => {
     setOpen(!shown);
-    saveOpen(o.routineId, !shown);
+    saveOpen(o.routineId, o.day, !shown);
   };
   const routine = useRoutine(o.routineId);
   const { checks, tick } = useDayChecks(o.routineId, o.day, shown);
