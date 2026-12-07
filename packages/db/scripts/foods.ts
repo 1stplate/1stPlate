@@ -193,6 +193,8 @@ const NUTRIENT_IDS: Record<number, keyof Nutrients> = {
   1258: "saturatedFat",
   1093: "sodium",
 };
+/** Alcohol, in grams: only used to check calories, not stored. */
+const ALCOHOL_ID = 1018;
 /** Energy, then the two Atwater energies Foundation foods use instead. */
 const ENERGY_IDS = [1008, 2047, 2048];
 type FdcNutrient = { nutrient: { id: number; unitName: string }; amount?: number };
@@ -210,17 +212,20 @@ function fdcNutrients(list: FdcNutrient[]): Nutrients | null {
       break;
     }
   }
-  return sane(out) ? out : null;
+  const alcohol = list.find((n) => n.nutrient.id === ALCOHOL_ID)?.amount;
+  return sane(out, typeof alcohol === "number" ? alcohol : 0) ? out : null;
 }
 
-/** Whole and believable: macros within 100 g, and calories roughly what the macros give. */
-function sane(n: Partial<Nutrients>): n is Nutrients {
+/** Whole and believable: macros within 100 g, and calories roughly what the macros (and any alcohol, in g) give. */
+function sane(n: Partial<Nutrients>, alcohol = 0): n is Nutrients {
   const { kcal, protein, carbs, fat } = n;
   if ([kcal, protein, carbs, fat].some((v) => typeof v !== "number" || !Number.isFinite(v) || v < 0)) return false;
   if (kcal! > 900 || protein! + carbs! + fat! > 101) return false;
   const fromMacros = 4 * protein! + 4 * carbs! + 9 * fat!;
-  // Fibre, alcohol and sugar alcohols leave room either way.
-  return Math.abs(kcal! - fromMacros) <= Math.max(25, 0.3 * Math.max(kcal!, fromMacros));
+  // Fibre and sugar alcohols leave room either way. Alcohol (7 kcal/g) is
+  // tried both ways, as some products list it wrongly.
+  const close = (expected: number) => Math.abs(kcal! - expected) <= Math.max(25, 0.3 * Math.max(kcal!, expected));
+  return close(fromMacros) || close(fromMacros + 7 * alcohol);
 }
 
 // ---- USDA generic foods --------------------------------------------------
@@ -377,7 +382,9 @@ async function offProducts() {
       carbs: num(get("carbohydrates_100g")),
       fat: num(get("fat_100g")),
     };
-    if (!sane(per100g)) continue;
+    // Alcohol is % by volume here; ethanol is 0.789 g per ml.
+    const abv = num(get("alcohol_100g"));
+    if (!sane(per100g, abv !== undefined && abv > 0 && abv <= 100 ? abv * 0.789 : 0)) continue;
     const extra = { fiber: "fiber_100g", sugar: "sugars_100g", saturatedFat: "saturated-fat_100g" } as const;
     for (const [k, c] of Object.entries(extra)) {
       const v = num(get(c));
