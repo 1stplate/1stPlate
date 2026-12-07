@@ -35,6 +35,14 @@ function versusPlan(planPerWeek: number, trendPerWeek: number) {
   return ratio > 1.15 ? "ahead of plan" : ratio < 0.85 ? "behind plan" : "on plan";
 }
 
+/** The projected day, when there is one still ahead. */
+function projectedDay(goal: Goal, timeZone: string) {
+  const p = goal.projection;
+  if (!p?.projectedAt || p.trend === "away" || p.trend === "flat") return null;
+  const day = dayIn(timeZone, new Date(p.projectedAt));
+  return daysBetween(dayIn(timeZone, new Date()), day) > 0 ? day : null;
+}
+
 /**
  * Where the goal is heading, e.g. "Projected 14 Mar 2027 · planned 0.9
  * kg/week, trending 0.6 kg/week · behind plan · 3 weeks after your target
@@ -102,6 +110,7 @@ export function GoalProgress({
   timeZone,
   actions,
   link = true,
+  onUseProjection,
 }: {
   goal: Goal;
   unit: UnitSystem;
@@ -109,6 +118,8 @@ export function GoalProgress({
   actions?: ReactNode;
   /** Title opens the goal's page. */
   link?: boolean;
+  /** Offers to make the projected day the target date. */
+  onUseProjection?: (day: string) => void;
 }) {
   const subject = subjectOf(goal);
   const progress = progressOf(goal);
@@ -118,6 +129,8 @@ export function GoalProgress({
   const remaining = remainingText(goal, unit);
   const projection = projectionText(goal, unit, timeZone);
   const warning = paceWarning(goal);
+  const projected = projectedDay(goal, timeZone);
+  const canUse = onUseProjection && !goal.achieved && projected && projected !== goal.targetDate;
 
   return (
     <div className="flex flex-col gap-2">
@@ -163,7 +176,19 @@ export function GoalProgress({
           remaining
         )}
       </span>
-      {projection && <span className="text-xs text-muted">{projection}</span>}
+      {projection && (
+        <span className="text-xs text-muted">
+          {projection}
+          {canUse && (
+            <>
+              {" · "}
+              <button type="button" onClick={() => onUseProjection(projected)} className="font-medium text-accent hover:underline">
+                Use as target date
+              </button>
+            </>
+          )}
+        </span>
+      )}
       {warning && <span className="text-xs text-danger">{warning}</span>}
     </div>
   );
