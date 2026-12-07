@@ -9,6 +9,10 @@ const trim = (n: number, places: number) => String(Number(n.toFixed(places)));
 export const weightUnit = (u: UnitSystem) => (u === "imperial" ? "lb" : "kg");
 export const distanceUnit = (u: UnitSystem) => (u === "imperial" ? "mi" : "km");
 
+/** Display units per stored unit, for rounding chart ticks in the units people see. */
+export const weightScale = (u: UnitSystem) => (u === "imperial" ? LB_PER_KG : 1);
+export const distanceScale = (u: UnitSystem) => (u === "imperial" ? MI_PER_KM : 1) / 1000;
+
 export const formatWeight = (kg: number, u: UnitSystem) =>
   trim(u === "imperial" ? kg * LB_PER_KG : kg, 2);
 
@@ -59,6 +63,8 @@ const M_PER_IN = 0.0254;
 export const sizeUnit = (u: UnitSystem) => (u === "imperial" ? "in" : "cm");
 
 export const formatSize = (m: number, u: UnitSystem) => trim(u === "imperial" ? m / M_PER_IN : m * 100, 1);
+
+export const sizeScale = (u: UnitSystem) => (u === "imperial" ? 1 / M_PER_IN : 100);
 
 /** Metres from a tape measurement typed in the user's unit. */
 export const sizeToMetres = (value: number, u: UnitSystem) =>

@@ -5,7 +5,18 @@ import { useEffect, useRef, useState } from "react";
 export type Point = { date: Date; value: number; label: string };
 
 const HEIGHT = 200;
-const PAD = { top: 12, right: 12, bottom: 24, left: 44 };
+const PAD = { top: 12, right: 12, bottom: 24 };
+/** Gap between a tick label and the plot. */
+const LABEL_GAP = 8;
+
+let ctx: CanvasRenderingContext2D | null | undefined;
+/** Width in px of an 11px tick label in `font`. */
+function labelWidth(text: string, font: string) {
+  ctx ??= document.createElement("canvas").getContext("2d");
+  if (!ctx) return text.length * 7;
+  ctx.font = `11px ${font}`;
+  return ctx.measureText(text).width;
+}
 
 /** Round tick values covering [min, max]. */
 function niceTicks(min: number, max: number, count = 4) {
@@ -34,34 +45,42 @@ export function ProgressChart({
   formatDate,
   title,
   goal,
+  scale = 1,
 }: {
   points: Point[];
   format: (v: number) => string;
   formatDate: (d: Date) => string;
   title: string;
   goal?: number;
+  /** Display units per stored unit (e.g. lb per kg), so ticks are round numbers as shown. */
+  scale?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const [font, setFont] = useState("");
   const [active, setActive] = useState<number | null>(null);
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    setFont(getComputedStyle(el).fontFamily);
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
   const values = [...points.map((p) => p.value), ...(goal === undefined ? [] : [goal])];
-  const ticks = niceTicks(Math.min(...values), Math.max(...values));
+  const ticks = niceTicks(Math.min(...values) * scale, Math.max(...values) * scale).map((t) => t / scale);
+  // Room for the widest tick label.
+  const left =
+    font ? Math.ceil(Math.max(...ticks.map((t) => labelWidth(format(t), font)))) + LABEL_GAP + 2 : 44;
   const lo = ticks[0];
   const hi = ticks.at(-1)!;
   const t0 = points[0].date.getTime();
   const t1 = points.at(-1)!.date.getTime();
-  const plotW = Math.max(0, width - PAD.left - PAD.right);
+  const plotW = Math.max(0, width - left - PAD.right);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const x = (d: Date) => PAD.left + (t1 === t0 ? plotW / 2 : ((d.getTime() - t0) / (t1 - t0)) * plotW);
+  const x = (d: Date) => left + (t1 === t0 ? plotW / 2 : ((d.getTime() - t0) / (t1 - t0)) * plotW);
   const y = (v: number) => PAD.top + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
   const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${x(p.date)},${y(p.value)}`).join("");
 
@@ -105,19 +124,19 @@ export function ProgressChart({
           {ticks.map((t) => (
             <g key={t}>
               <line
-                x1={PAD.left}
+                x1={left}
                 x2={width - PAD.right}
                 y1={y(t)}
                 y2={y(t)}
                 className="stroke-line"
                 strokeWidth={1}
               />
-              <text x={PAD.left - 8} y={y(t)} dy="0.32em" textAnchor="end" className="fill-current text-[11px] tabular-nums">
+              <text x={left - LABEL_GAP} y={y(t)} dy="0.32em" textAnchor="end" className="fill-current text-[11px] tabular-nums">
                 {format(t)}
               </text>
             </g>
           ))}
-          <text x={PAD.left} y={HEIGHT - 6} className="fill-current text-[11px]">
+          <text x={left} y={HEIGHT - 6} className="fill-current text-[11px]">
             {formatDate(points[0].date)}
           </text>
           {points.length > 1 && (
@@ -128,7 +147,7 @@ export function ProgressChart({
           {goal !== undefined && (
             <g>
               <line
-                x1={PAD.left}
+                x1={left}
                 x2={width - PAD.right}
                 y1={y(goal)}
                 y2={y(goal)}

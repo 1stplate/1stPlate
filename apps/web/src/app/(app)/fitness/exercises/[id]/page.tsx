@@ -12,7 +12,16 @@ import { useProfile } from "@/lib/profile";
 import { measure, RECORD_KINDS, RECORD_LABELS, type RecordKind } from "@/lib/records";
 import { LEVEL_NAMES } from "@/lib/strength";
 import { useStrength } from "@/lib/strength-api";
-import { distanceUnit, formatDistance, formatDuration, formatWeight, type UnitSystem, weightUnit } from "@/lib/units";
+import {
+  distanceScale,
+  distanceUnit,
+  formatDistance,
+  formatDuration,
+  formatWeight,
+  type UnitSystem,
+  weightScale,
+  weightUnit,
+} from "@/lib/units";
 
 type History = InferResponseType<(typeof api.exercises)[":id"]["history"]["$get"], 200>;
 type HistorySet = History["sessions"][number]["sets"][number];
@@ -160,6 +169,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
                 points={points}
                 title={`${RECORD_LABELS[kind]} per session`}
                 format={(v) => formatValue(kind, v, unit)}
+                scale={kind === "distance" ? distanceScale(unit) : kind === "reps" || kind === "duration" ? 1 : weightScale(unit)}
                 formatDate={(d) => short.format(d)}
               />
             )}
