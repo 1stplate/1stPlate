@@ -441,16 +441,16 @@ function FoodSearch({
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-medium">
         <button type="button" onClick={onQuick} className="text-accent">
           Quick add calories
         </button>
         <button type="button" onClick={onCreate} className="text-accent">
           New food
         </button>
-        <button type="button" onClick={onClose} className="ml-auto text-muted hover:text-foreground">
+        <Button type="button" onClick={onClose} className="ml-auto">
           Done
-        </button>
+        </Button>
       </div>
     </div>
   );

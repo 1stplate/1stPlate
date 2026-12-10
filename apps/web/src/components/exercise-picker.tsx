@@ -36,7 +36,7 @@ export function ExercisePicker({
     <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-medium">{single ? "Choose an exercise" : "Add exercises"}</h3>
-        <Button type="button" variant="secondary" onClick={onDone}>
+        <Button type="button" variant={!single && added > 0 ? "primary" : "secondary"} onClick={onDone}>
           {single ? "Cancel" : <>Done{added > 0 && ` (${added} added)`}</>}
         </Button>
       </div>
