@@ -56,7 +56,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   show on the dashboard timeline as
   upcoming, due, past due, done or missed, and the Dashboard tab shows how many
   are due. Finishing a workout started from a routine ticks off its template.
-  Reminders are in-app only for now.
+  Push reminders can be turned on per device on the profile page.
 - Nutrition has a food diary: search 10,000 built-in foods, scan barcodes, add
   custom foods or quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams
