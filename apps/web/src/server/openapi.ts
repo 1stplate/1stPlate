@@ -17,6 +17,7 @@ const DOCS: Record<string, Doc> = {
   "PATCH /profile": { summary: "Change profile fields" },
 
   "GET /exercises": { summary: "The whole exercise library (built-in and your own)" },
+  "GET /exercises/recent": { summary: "Ids of the exercises in your latest workouts, most recent first" },
   "GET /exercises/{id}": { summary: "One exercise" },
   "GET /exercises/{id}/history": { summary: "Your sets of an exercise over time, with records" },
   "POST /exercises": { summary: "Create a custom exercise" },
