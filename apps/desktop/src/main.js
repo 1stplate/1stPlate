@@ -100,9 +100,9 @@ if (!app.requestSingleInstanceLock()) {
     showWindow();
     try {
       host = await startHost({
-        dataDir: process.env.DATA_DIR ?? path.join(app.getPath("userData"), "data"),
-        port: Number(process.env.PORT ?? 3210),
-        host: process.env.HOST,
+        dataDir: process.env.FIRSTPLATE_DATA_DIR ?? path.join(app.getPath("userData"), "data"),
+        port: Number(process.env.FIRSTPLATE_PORT ?? 3210),
+        host: process.env.FIRSTPLATE_HOST,
         // Packaged, the server and Postgres sit in the app's Resources folder.
         ...(app.isPackaged && {
           serverDir: path.join(process.resourcesPath, "server"),

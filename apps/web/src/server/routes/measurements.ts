@@ -77,7 +77,9 @@ export const measurementRoutes = new Hono<AuthEnv>()
         recordedAt: body.recordedAt ? new Date(body.recordedAt) : new Date(),
         source: "manual",
       })
+      .onConflictDoNothing()
       .returning(columns);
+    if (!row) return c.json({ error: "id_conflict" }, 409);
     return c.json(row, 201);
   })
   // Soft delete, e.g. to undo a drink logged by mistake.
