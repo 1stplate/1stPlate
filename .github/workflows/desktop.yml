@@ -50,9 +50,9 @@ jobs:
           && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]'
           || '[{"name":"macOS (Apple Silicon)","os":"macos-latest"},{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
@@ -72,7 +72,7 @@ jobs:
         run: npm pkg set "version=$VERSION"
       - name: Package
         run: pnpm --filter @1stplate/desktop dist
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: 1stplate-${{ runner.os }}
           path: |

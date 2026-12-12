@@ -91,7 +91,9 @@ profile page and the "coming soon" pages use too; the website has its own
 copy in `src/data/links.ts`. If the invite is ever replaced, change both.
 
 Self-hosters leave all three unset: sign-up works without confirmation, password
-reset is unavailable, and emails are written to the log instead.
+reset is unavailable, and emails are written to the log instead. Without
+confirmation, sign-up shows whether an address already has an account; that
+can't be hidden when anyone can sign up straight away.
 
 ## Account deletion and purge
 

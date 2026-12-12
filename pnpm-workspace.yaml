@@ -10,8 +10,11 @@ ignoredBuiltDependencies:
 overrides:
   # drizzle-kit's loader still asks for esbuild 0.18 (GHSA-67mh-4wv8-2f99).
   "@esbuild-kit/core-utils>esbuild": ^0.25.0
-  # electron-builder (GHSA-g3hv-75wg-m249).
-  "minimatch@>=7.0.0 <11.0.1": ^11.0.1
+  # electron-builder (GHSA-g3hv-75wg-m249 and later).
+  "minimatch@>=7.0.0 <11.0.10": ^11.0.10
+  # electron-builder: Windows command injection advisories. Its tar 7 (8 is a
+  # new API) and glob 7 wait for electron-builder itself (#136).
+  "cross-spawn@>=7.0.0 <7.1.1": ^7.1.1
 onlyBuiltDependencies:
   - electron
   - esbuild

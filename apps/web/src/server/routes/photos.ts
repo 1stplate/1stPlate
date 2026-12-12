@@ -9,6 +9,7 @@ import { db } from "../db";
 import { mediaScanner } from "../media-scan";
 import { mediaStorage } from "../media-storage";
 import {
+  Busy,
   CONTENT_TYPE,
   deletePhotoFiles,
   fullKey,
@@ -128,6 +129,7 @@ export const photoRoutes = new Hono<AuthEnv>()
       image = await processImage(new Uint8Array(await file.arrayBuffer()));
     } catch (err) {
       if (err instanceof NotAnImage) return c.json({ error: "not_an_image" }, 400);
+      if (err instanceof Busy) return c.json({ error: "busy" }, 503, { "Retry-After": "5" });
       throw err;
     }
 

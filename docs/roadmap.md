@@ -30,7 +30,7 @@ The guiding order of work: each phase ends with something usable every day.
 Training first, then nutrition, then one dashboard across everything, then
 mobile, then recovery. Paid add-ons are optional and never gate the core.
 
-## Where things stand (2 December 2026)
+## Where things stand (12 December 2026)
 
 - Live at https://app.1stplate.com (see [operations.md](operations.md)).
 - Working: accounts, profile settings (units, time zone, colour finish,

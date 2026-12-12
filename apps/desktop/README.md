@@ -63,9 +63,20 @@ breaks its download button.
   outputs in `build/` and `assets/tray/` are committed; rerun it after
   changing the drawing.
 
+## Security
+
+- Electron fuses (`electronFuses` in `package.json`) turn off running as
+  plain Node, `NODE_OPTIONS` and the inspector, and check the app's archive.
+- The server answers only to `localhost` and `127.0.0.1` (`ALLOWED_HOSTS`), so
+  a web page can't reach it by pointing its own name at this computer.
+- The data folder and the Postgres log are readable by this user only.
+- Each release has signed build provenance:
+  `gh attestation verify 1stplate-mac-arm64.dmg -R 1stplate/1stPlate`.
+
 ## Not done
 
 - Code signing: the Mac build is ad-hoc signed and the Windows build is
-  unsigned, so both operating systems warn or refuse on other people's machines.
+  unsigned, so both operating systems warn or refuse on other people's machines
+  (#142). The hardened runtime comes with it, since it matters for notarizing.
 - Auto-update, backups, access from other devices on the network.
 - Intel Mac and ARM Linux builds.

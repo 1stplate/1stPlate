@@ -21,6 +21,7 @@ export function usePhotos() {
 const uploadErrors: Record<string, string> = {
   limit_reached: "You've reached today's photo limit.",
   not_an_image: "That file isn't a photo we can read.",
+  busy: "Lots of photos are being uploaded right now. Try again in a moment.",
   body_too_large: "That photo is too large (15 MB at most).",
   uploads_unavailable: "Photo uploads aren't available here yet.",
 };
