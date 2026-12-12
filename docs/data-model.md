@@ -291,6 +291,12 @@ carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
   and word order don't matter. Barcodes are 13-digit GTINs.
 - `food_serving`: named masses of a food. `ownerId` null came with the food;
   otherwise a user added it.
+- A recipe is a custom `food` with `recipe_servings` set (and `recipe_mass_kg`
+  when weighed once cooked). `recipe_ingredient` lists its foods in order,
+  each with a mass and, if entered that way, a serving name and count. Saving
+  the recipe works out its per-100 g nutrients and its one serving
+  ("serving", the total weight divided by the servings), so it logs like any
+  food. An optional nutrient is left null if any ingredient lacks it.
 - `meal`: a user's meals, in order. The first read creates Breakfast, Lunch,
   Dinner and Snacks. Removing one soft-deletes it; its entries keep it.
 - `food_log_entry`: food eaten, on a `day` and under a meal. The name and
@@ -299,7 +305,7 @@ carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
 
 ## Planned
 
-- **Nutrition:** `recipe`. Trend weight and energy expenditure are derived
+- **Nutrition:** trend weight and energy expenditure, derived
   from `food_log_entry` and `body_mass` measurements.
 - **Biomarkers (Recovery):** lab results (lipids, glucose, HbA1c, ferritin,
   vitamin D...) as measurements with a `lab:` metric prefix, plus reference

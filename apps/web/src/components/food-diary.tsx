@@ -422,7 +422,7 @@ function FoodSearch({
               <button type="button" onClick={() => onPick(f)} className="flex w-full items-center gap-3 py-2 text-left hover:bg-surface">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{f.name}</span>
-                  <span className="block truncate text-xs text-muted">{foodNote(f) || "Per 100 g"}</span>
+                  <span className="block truncate text-xs text-muted">{[f.recipe && "Recipe", foodNote(f) || "Per 100 g"].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="shrink-0 font-mono text-xs text-muted">
                   {formatKcal(f.servings[0] ? (f.energyKcal * f.servings[0].massKg) / 0.1 : f.energyKcal)} kcal

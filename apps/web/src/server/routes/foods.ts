@@ -50,7 +50,7 @@ const searchQuery = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(25),
 });
 
-const columns = {
+export const foodColumns = {
   id: food.id,
   name: food.name,
   brand: food.brand,
@@ -64,8 +64,9 @@ const columns = {
   sugarKg: food.sugarKg,
   saturatedFatKg: food.saturatedFatKg,
   sodiumKg: food.sodiumKg,
+  recipeServings: food.recipeServings,
 };
-type Row = Pick<typeof food.$inferSelect, keyof typeof columns>;
+type Row = Pick<typeof food.$inferSelect, keyof typeof foodColumns>;
 
 /** Built-in foods plus the user's own, excluding deleted ones. */
 export const visibleTo = (userId: string) => and(isNull(food.deletedAt), or(isNull(food.ownerId), eq(food.ownerId, userId)));
@@ -87,9 +88,11 @@ export async function withServings(tx: Tx | typeof db, userId: string, rows: Row
         )
         .orderBy(asc(foodServing.position), asc(foodServing.createdAt))
     : [];
-  return rows.map(({ ownerId, ...f }) => ({
+  return rows.map(({ ownerId, recipeServings, ...f }) => ({
     ...f,
     custom: ownerId !== null,
+    /** Made from other foods; edit it through /recipes. */
+    recipe: recipeServings !== null,
     servings: servings
       .filter((s) => s.foodId === f.id)
       .map((s) => ({ id: s.id, name: s.name, massKg: s.massKg, custom: s.ownerId !== null })),
@@ -97,7 +100,7 @@ export async function withServings(tx: Tx | typeof db, userId: string, rows: Row
 }
 
 async function one(userId: string, id: string) {
-  const [row] = await db.select(columns).from(food).where(and(eq(food.id, id), visibleTo(userId)));
+  const [row] = await db.select(foodColumns).from(food).where(and(eq(food.id, id), visibleTo(userId)));
   return row ? (await withServings(db, userId, [row]))[0]! : null;
 }
 
@@ -127,7 +130,7 @@ export const foodRoutes = new Hono<AuthEnv>()
     let rows: Row[];
     if (barcode) {
       rows = await db
-        .select(columns)
+        .select(foodColumns)
         .from(food)
         .where(and(visibleTo(userId), arrayContains(food.barcodes, [barcode])))
         .orderBy(sql`${food.ownerId} is null`, asc(food.rank))
@@ -138,7 +141,7 @@ export const foodRoutes = new Hono<AuthEnv>()
       rows = await db.transaction(async (tx) => {
         await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true)`);
         return tx
-          .select(columns)
+          .select(foodColumns)
           .from(food)
           .where(and(visibleTo(userId), sql`${query} <% ${food.search}`))
           .orderBy(desc(sql`word_similarity(${query}, ${food.search}) - coalesce(${food.rank}, 0) / 10000.0 * 0.3`))
@@ -152,7 +155,7 @@ export const foodRoutes = new Hono<AuthEnv>()
         .groupBy(foodLogEntry.foodId)
         .as("recent");
       rows = await db
-        .select(columns)
+        .select(foodColumns)
         .from(food)
         .innerJoin(recent, eq(recent.foodId, food.id))
         .where(visibleTo(userId))
@@ -181,13 +184,17 @@ export const foodRoutes = new Hono<AuthEnv>()
     });
     return c.json((await one(userId, id))!, 201);
   })
-  // Replace a custom food, servings included.
+  // Replace a custom food, servings included. A recipe changes through /recipes.
   .put("/:id", zValidator("param", idParam), zValidator("json", foodBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
     await db.transaction(async (tx) => {
-      const [row] = await tx.update(food).set(values(body)).where(ownedBy(userId, id)).returning({ id: food.id });
+      const [row] = await tx
+        .update(food)
+        .set(values(body))
+        .where(and(ownedBy(userId, id), isNull(food.recipeServings)))
+        .returning({ id: food.id });
       if (!row) throw new ApiError(404, "not_found");
       await replaceServings(tx, userId, id, body.servings);
     });

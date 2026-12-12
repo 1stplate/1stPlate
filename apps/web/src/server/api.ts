@@ -18,6 +18,7 @@ import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
 import { moodRoutes } from "./routes/mood";
 import { stressRoutes } from "./routes/stress";
+import { recipeRoutes } from "./routes/recipes";
 import { notificationRoutes } from "./routes/notifications";
 import { nutritionRoutes } from "./routes/nutrition";
 import { planRoutes } from "./routes/plan";
@@ -79,6 +80,7 @@ export const api = new Hono()
   .route("/goals", goalRoutes)
   .route("/nutrition", nutritionRoutes)
   .route("/foods", foodRoutes)
+  .route("/recipes", recipeRoutes)
   .route("/meals", mealRoutes)
   .route("/food-log", foodLogRoutes)
   .route("/supplements", supplementRoutes)

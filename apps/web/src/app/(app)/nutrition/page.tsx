@@ -2,6 +2,7 @@
 
 import { FoodDiary } from "@/components/food-diary";
 import { PrimaryAction } from "@/components/primary-action";
+import { RecipesCard } from "@/components/recipe-editor";
 import { SupplementsCard } from "@/components/supplements-card";
 import { TargetsSection } from "@/components/targets-section";
 import { ErrorText, PageHeader } from "@/components/ui";
@@ -24,6 +25,7 @@ export default function NutritionPage() {
       {profile.data && target.data && (
         <>
           <FoodDiary unit={profile.data.unitSystem} timeZone={profile.data.timezone} target={target.data} />
+          <RecipesCard />
           <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
           <SupplementsCard timeZone={profile.data.timezone} />
           <TargetsSection target={target.data} unit={profile.data.unitSystem} />
