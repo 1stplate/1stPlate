@@ -18,11 +18,11 @@ export const formatMood = (score: number, digits = 0) => {
 export const moodLabel = (score: number) => MOODS.find((m) => m.score === score)?.label ?? "";
 
 export const STRESS = [
-  { score: 1, label: "Very low" },
-  { score: 2, label: "Low" },
-  { score: 3, label: "Moderate" },
-  { score: 4, label: "High" },
-  { score: 5, label: "Very high" },
+  { score: -2, label: "Very low" },
+  { score: -1, label: "Low" },
+  { score: 0, label: "Moderate" },
+  { score: 1, label: "High" },
+  { score: 2, label: "Very high" },
 ] as const;
 
 /** A daily check-in: one score a day with an optional note. */
@@ -35,15 +35,16 @@ export const CHECK_INS = {
     options: MOODS,
     format: formatMood,
     /** Mood runs from bad (−2) through okay (0) to good (2). */
-    diverging: true,
+    higherIsBetter: true,
     question: (today: boolean) => (today ? "How are you feeling?" : "How were you feeling?"),
     answer: (label: string) => `Feeling ${label.toLowerCase()}`,
   },
   stress: {
     title: "Stress",
     options: STRESS,
-    format: (score: number, digits = 0) => score.toFixed(digits),
-    diverging: false,
+    format: formatMood,
+    /** Stress runs from very low (−2) through moderate (0) to very high (2). */
+    higherIsBetter: false,
     question: (today: boolean) => (today ? "How stressed are you?" : "How stressed were you?"),
     answer: (label: string) => `${label} stress`,
   },
