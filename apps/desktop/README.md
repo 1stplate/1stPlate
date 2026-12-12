@@ -15,7 +15,8 @@ pnpm --filter @1stplate/desktop smoke             # end-to-end test of the host 
 pnpm --filter @1stplate/desktop dist              # installers for this platform, in apps/desktop/dist
 ```
 
-`PORT` (default 3210), `HOST` (default 127.0.0.1) and `DATA_DIR` override the
+`FIRSTPLATE_PORT` (default 3210), `FIRSTPLATE_HOST` (default 127.0.0.1) and
+`FIRSTPLATE_DATA_DIR` override the
 defaults. Data lives in Electron's user-data folder under `data/`: the Postgres
 cluster and its log, its generated password and the auth secret.
 

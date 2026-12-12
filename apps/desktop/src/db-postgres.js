@@ -89,7 +89,9 @@ export async function startPostgres({ dataDir, port, postgresDir }) {
   // it. pg_ctl returns once the server accepts connections and leaves it
   // running on its own, so `stop` and the stale check above are what end it.
   const logFile = path.join(dataDir, "postgres.log");
+  // Created here so only this user can read it; error lines can quote data.
   rmSync(logFile, { force: true });
+  writeFileSync(logFile, "", { mode: 0o600 });
   try {
     await quiet(bin("pg_ctl"), [
       "start", "-D", clusterDir, "-w", "-t", "30", "-l", logFile,

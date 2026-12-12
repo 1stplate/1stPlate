@@ -31,7 +31,10 @@ for (const [net, bits] of [
   ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24],
   ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
 ] as const) blocked.addSubnet(net, bits, "ipv4");
-for (const [net, bits] of [["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["2001:db8::", 32], ["64:ff9b::", 96]] as const)
+// ::/96 holds ::1 and the old IPv4-compatible form (::127.0.0.1); 2002::/16 and 2001::/32 are 6to4 and Teredo.
+for (const [net, bits] of [
+  ["::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["2001:db8::", 32], ["64:ff9b::", 96], ["2002::", 16], ["2001::", 32],
+] as const)
   blocked.addSubnet(net, bits, "ipv6");
 
 /** Whether an address is one webhooks must not reach (unless private targets are allowed). */
@@ -127,6 +130,10 @@ export async function ping(webhookId: string) {
 
 /** Send one delivery. Returns the status, or throws with a short reason. */
 async function send(url: string, secret: string, event: string, deliveryId: string, payload: unknown) {
+  // A URL with an IP address skips the DNS check below, so check it again here,
+  // in case it was saved while private addresses were allowed.
+  const problem = urlProblem(url);
+  if (problem) throw new Error(`URL ${problem}`);
   const body = JSON.stringify(payload);
   const response = await fetch(url, {
     method: "POST",

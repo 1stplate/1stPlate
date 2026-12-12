@@ -82,8 +82,14 @@ export const notificationRoutes = new Hono<AuthEnv>()
     const [row] = await db
       .insert(pushSubscription)
       .values({ userId, endpoint, p256dh: keys.p256dh, auth: keys.auth, label })
-      .onConflictDoUpdate({ target: pushSubscription.endpoint, set: { userId, p256dh: keys.p256dh, auth: keys.auth, label } })
+      // Only this account's own device; another account's push address is left alone.
+      .onConflictDoUpdate({
+        target: pushSubscription.endpoint,
+        set: { p256dh: keys.p256dh, auth: keys.auth, label },
+        setWhere: eq(pushSubscription.userId, userId),
+      })
       .returning({ id: pushSubscription.id });
+    if (!row) return c.json({ error: "endpoint_taken" }, 409);
     return c.json(row, 201);
   })
   // The browser gave this device a new push address. Moves the old one over, keeping its name.
@@ -98,7 +104,9 @@ export const notificationRoutes = new Hono<AuthEnv>()
         .where(and(eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, oldEndpoint)));
       if (!old) return false;
       // The new address may already be saved, e.g. from the Notifications page.
-      await tx.delete(pushSubscription).where(and(eq(pushSubscription.endpoint, endpoint), ne(pushSubscription.id, old.id)));
+      await tx
+        .delete(pushSubscription)
+        .where(and(eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, endpoint), ne(pushSubscription.id, old.id)));
       await tx.update(pushSubscription).set({ endpoint, p256dh: keys.p256dh, auth: keys.auth }).where(eq(pushSubscription.id, old.id));
       return true;
     });

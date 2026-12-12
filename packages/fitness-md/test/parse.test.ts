@@ -199,3 +199,17 @@ test("detects formats", () => {
   assert.equal(detect("Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps\n"), "strong");
   assert.equal(read("hello").format, null);
 });
+
+test("hostile input parses quickly", () => {
+  const head = "---\nformat: fitness.md/0.1\n---\n\n# 2026-11-20 Push\n## Bench Press\n";
+  const start = performance.now();
+  const long = parse(`${head}- 1${" ".repeat(200_000)}x\n`);
+  parse(`${head}${"<!--".repeat(100_000)}\n`);
+  assert.ok(performance.now() - start < 1000);
+  assert.ok(long.problems.some((p) => p.message.startsWith("Line is longer")));
+});
+
+test("comments are blanked, keeping line numbers; an unclosed one stays", () => {
+  const doc = parse("---\nformat: fitness.md/0.1\n---\n<!-- a\nb -->\n# nope <!--");
+  assert.ok(doc.problems.every((p) => p.line !== 4 && p.line !== 5));
+});

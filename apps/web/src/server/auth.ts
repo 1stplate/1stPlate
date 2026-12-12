@@ -9,6 +9,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { adminOrigin } from "@/lib/admin-origin";
 import { accountState, accountStateByEmail, accountStateById } from "./account-deletion";
 import { db } from "./db";
+import { limiter } from "./routes/_rate-limit";
 import { MCP_SCOPES, mcpResource } from "./mcp-config";
 import {
   emailEnabled,
@@ -53,6 +54,14 @@ const closedAccountBlocked = new Set([
   "/revoke-other-sessions",
   "/send-verification-email",
 ]);
+
+/**
+ * Sign-in attempts per email address, whatever address they come from, so a
+ * password can't be guessed by spreading requests over many IP addresses (or
+ * forged X-Forwarded-For values on a server with no proxy in front).
+ */
+const SIGN_IN_ATTEMPTS = 10;
+const signInsByEmail = limiter(SIGN_IN_ATTEMPTS, 15 * 60_000);
 
 const isGone = async (userId: string) => (await accountStateById(userId)) === "gone";
 
@@ -147,7 +156,16 @@ export const auth = betterAuth({
       if (ctx.path === "/sign-in/email") {
         // Before the password check, so a gone, unconfirmed account isn't sent a confirmation link either.
         const email: unknown = ctx.body?.email;
-        if (typeof email === "string" && (await accountStateByEmail(email)) === "gone") throw noSuchAccount();
+        if (typeof email !== "string") return;
+        if (signInsByEmail(email.trim().toLowerCase())) {
+          throw APIError.from("TOO_MANY_REQUESTS", { message: "Too many attempts. Try again later.", code: "TOO_MANY_ATTEMPTS" });
+        }
+        if ((await accountStateByEmail(email)) === "gone") {
+          // Hash anyway, as Better Auth does for an unknown address, so the answer takes as long.
+          const password: unknown = ctx.body?.password;
+          await ctx.context.password.hash(typeof password === "string" ? password : "");
+          throw noSuchAccount();
+        }
         return;
       }
       if (closedAccountBlocked.has(ctx.path)) {

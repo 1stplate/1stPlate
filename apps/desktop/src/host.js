@@ -2,7 +2,7 @@
 // unmodified Next.js standalone server pointed at it. main.js runs this
 // inside Electron; cli.js runs it under Node.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import path from "node:path";
 import { startPostgres } from "./db-postgres.js";
@@ -63,7 +63,9 @@ export async function startHost({
   if (!existsSync(serverJs)) {
     throw new Error("Server bundle missing. Run `pnpm build` then `pnpm --filter @1stplate/desktop prepare-server`.");
   }
-  mkdirSync(dataDir, { recursive: true });
+  // Private to this user: it holds the database log, secrets and photos.
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  chmodSync(dataDir, 0o700);
 
   const started = Date.now();
   const dbPort = await freePort();

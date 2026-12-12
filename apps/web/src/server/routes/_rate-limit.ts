@@ -22,7 +22,7 @@ const MAX_COUNTERS = 100_000;
 
 type Counter = { count: number; resetAt: number };
 
-function limiter(max: number) {
+export function limiter(max: number, windowMs = WINDOW_MS) {
   const counters = new Map<string, Counter>();
   let nextSweep = 0;
 
@@ -34,11 +34,11 @@ function limiter(max: number) {
         if (counters.size <= MAX_COUNTERS) break;
         counters.delete(k);
       }
-      nextSweep = now + WINDOW_MS;
+      nextSweep = now + windowMs;
     }
     let counter = counters.get(key);
     if (!counter || now >= counter.resetAt) {
-      counter = { count: 0, resetAt: now + WINDOW_MS };
+      counter = { count: 0, resetAt: now + windowMs };
       counters.set(key, counter);
     }
     counter.count += 1;

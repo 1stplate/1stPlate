@@ -18,6 +18,8 @@ export const FORMAT = "fitness.md/0.1";
 export const MAX_EXERCISES = 50;
 export const MAX_SETS = 50;
 const MAX_NAME = 120;
+/** Longer lines aren't read: no real line is near it, and it keeps matching fast. */
+export const MAX_LINE = 1000;
 
 const TYPES: Record<string, SetType> = { W: "warmup", D: "drop", F: "failure" };
 const HEADING = /^#\s+(\d{4})-(\d{2})-(\d{2})(?:(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?)?(?:\s+(.*))?$/;
@@ -32,8 +34,20 @@ type Section =
   | { kind: "measurements" }
   | { kind: "skip" };
 
-/** Blanks out HTML comments, keeping line numbers. */
-const stripComments = (text: string) => text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ""));
+/** Blanks out HTML comments, keeping line numbers. An unclosed one is left as text. */
+function stripComments(text: string) {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", at);
+    if (open < 0) return out + text.slice(at);
+    const close = text.indexOf("-->", open + 4);
+    if (close < 0) return out + text.slice(at);
+    const end = close + 3;
+    out += text.slice(at, open) + text.slice(open, end).replace(/[^\n]/g, "");
+    at = end;
+  }
+}
 
 function offsetToMinutes(offset: string) {
   if (offset === "Z") return 0;
@@ -47,6 +61,11 @@ export function parse(text: string, options: Options = {}): Document {
   const problems: Problem[] = [];
   const error = (line: number, message: string) => problems.push({ line, level: "error", message });
   const warn = (line: number, message: string) => problems.push({ line, level: "warning", message });
+  lines.forEach((line, n) => {
+    if (line.length <= MAX_LINE) return;
+    error(n + 1, `Line is longer than ${MAX_LINE} characters, skipped.`);
+    lines[n] = "";
+  });
   const doc: Document = { source: null, workouts: [], templates: [], measurements: [], problems };
   const units: Units = { weight: options.weightUnit ?? "kg", distance: options.distanceUnit ?? "km" };
   let timeZone = options.timeZone ?? "UTC";

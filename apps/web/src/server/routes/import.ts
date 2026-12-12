@@ -45,7 +45,7 @@ function words(name: string) {
       .split(/[^a-z0-9]+/)
       .filter(Boolean)
       .map((w) => (w.length > 2 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w))
-      .flatMap((w) => (ALIASES[w] ?? w).split(" ")),
+      .flatMap((w) => ((Object.hasOwn(ALIASES, w) ? ALIASES[w] : undefined) ?? w).split(" ")),
   );
 }
 
@@ -117,7 +117,7 @@ async function matchExercises(tx: Tx | typeof db, userId: string, doc: Document,
       how,
       match: match && { id: match.id, name: match.name, trackingType: match.trackingType },
     });
-    if (n.key in chosen) {
+    if (Object.hasOwn(chosen, n.key)) {
       const id = chosen[n.key];
       if (id === null) return result("new", null);
       const c = byId.get(id!);
