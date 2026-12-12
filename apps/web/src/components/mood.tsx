@@ -6,23 +6,37 @@ import { reveal, useLogRequest } from "@/lib/quick-log";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Textarea } from "@/components/ui";
 import { addDays, dayLabel } from "@/lib/schedule";
-import { formatMood, MOODS, moodLabel, useCheckIn, useMoodOn, useMoods, useToday } from "@/lib/mood";
+import {
+  CHECK_INS,
+  type CheckInKind,
+  moodLabel,
+  scoreLabel,
+  useCheckIn,
+  useMoods,
+  useSaveScore,
+  useScoreOn,
+  useScores,
+  useToday,
+} from "@/lib/mood";
 
-/** Five buttons, -2 (awful) to 2 (great). */
-export function MoodPicker({
+/** Five buttons for a check-in's scores: mood −2 (awful) to 2 (great), stress 1 (very low) to 5 (very high). */
+export function ScorePicker({
+  kind,
   value,
   disabled,
   onPick,
   compact = false,
 }: {
+  kind: CheckInKind;
   value: number | null;
   disabled?: boolean;
   onPick: (score: number) => void;
   compact?: boolean;
 }) {
+  const { title, options, format } = CHECK_INS[kind];
   return (
-    <div role="radiogroup" aria-label="Mood" className="grid grid-cols-5 gap-1.5">
-      {MOODS.map((m) => {
+    <div role="radiogroup" aria-label={title} className="grid grid-cols-5 gap-1.5">
+      {options.map((m) => {
         const selected = value === m.score;
         return (
           <button
@@ -36,8 +50,8 @@ export function MoodPicker({
               selected ? "border-accent bg-accent-soft text-accent" : "border-line hover:bg-raised"
             }`}
           >
-            <span className="font-mono text-base font-semibold">{formatMood(m.score)}</span>
-            <span className={`${compact ? "text-[0.625rem]" : "text-xs"} text-muted`}>{m.label}</span>
+            <span className="font-mono text-base font-semibold">{format(m.score)}</span>
+            <span className={`${compact ? "text-[0.625rem]" : "text-xs"} text-center leading-tight text-muted`}>{m.label}</span>
           </button>
         );
       })}
@@ -45,56 +59,72 @@ export function MoodPicker({
   );
 }
 
-const HISTORY_DAYS = 30;
+export const MoodPicker = (props: Omit<Parameters<typeof ScorePicker>[0], "kind">) => <ScorePicker kind="mood" {...props} />;
 
-/** Recovery page: a day's check-in with an optional note (today unless another day is picked), then the last 30 days. */
-export function MoodCard() {
+const HISTORY_DAYS = 30;
+const KINDS: CheckInKind[] = ["mood", "stress"];
+
+/** Recovery page: mood and stress for one day (today unless another is picked), then the last 30 days of each. */
+export function CheckIns() {
   const today = useToday();
-  const moods = useMoods(HISTORY_DAYS);
   const [picked, setPicked] = useState<string | null>(null);
   if (!today) return null;
   const day = picked ?? today;
+  const pick = (d: string) => setPicked(d === today ? null : d);
+  const step = "flex size-9 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30 disabled:hover:bg-transparent";
 
   return (
     <>
-      <DayCheckIn key={day} day={day} today={today} onDay={(d) => setPicked(d === today ? null : d)} />
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center gap-1">
+          <h2 className="flex-1 text-base font-semibold">{dayLabel(day, today)}</h2>
+          {day !== today && (
+            <button type="button" onClick={() => pick(today)} className="mr-1 text-sm font-medium text-accent">
+              Back to today
+            </button>
+          )}
+          <button type="button" aria-label="Previous day" onClick={() => pick(addDays(day, -1))} className={step}>
+            <Icon name="chevron" size={16} className="rotate-180" />
+          </button>
+          <button type="button" aria-label="Next day" disabled={day === today} onClick={() => pick(addDays(day, 1))} className={step}>
+            <Icon name="chevron" size={16} />
+          </button>
+        </div>
+        {KINDS.map((kind) => (
+          <DayCheckIn key={`${kind}-${day}`} kind={kind} day={day} today={today} />
+        ))}
+      </div>
+
       <section className="flex flex-col gap-3">
         <h2 className="label">Last {HISTORY_DAYS} days</h2>
-        <MoodHistory days={moods.data ?? []} today={today} selected={day} onPick={(d) => setPicked(d === today ? null : d)} />
-        <ErrorText>{moods.isError && "Could not load check-ins."}</ErrorText>
+        {KINDS.map((kind) => (
+          <History key={kind} kind={kind} today={today} selected={day} onPick={pick} />
+        ))}
+        <p className="text-xs text-muted">Tap a day to see or change it.</p>
       </section>
     </>
   );
 }
 
-/** The score and note for one day, with arrows to step to other days. */
-function DayCheckIn({ day, today, onDay }: { day: string; today: string; onDay: (day: string) => void }) {
-  const mood = useMoodOn(day);
-  const checkIn = useCheckIn();
-  const saved = mood.data ?? null;
+/** One check-in's score and note for a day. */
+function DayCheckIn({ kind, day, today }: { kind: CheckInKind; day: string; today: string }) {
+  const config = CHECK_INS[kind];
+  const saved = useScoreOn(kind, day);
+  const save = useSaveScore(kind);
+  const current = saved.data ?? null;
   const [note, setNote] = useState<string | null>(null);
-  const shownNote = note ?? saved?.note ?? "";
-  const isToday = day === today;
-  const save = (score: number) => checkIn.mutate({ day, score, note: shownNote.trim() || null });
-  const step = "flex size-9 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30 disabled:hover:bg-transparent";
+  const shownNote = note ?? current?.note ?? "";
+  const pick = (score: number) => save.mutate({ day, score, note: shownNote.trim() || null });
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
-      <div className="flex items-start gap-1">
-        <div className="flex flex-1 flex-col gap-1">
-          <h2 className="label">{dayLabel(day, today)}</h2>
-          <p className="text-base font-semibold">
-            {saved ? `Feeling ${moodLabel(saved.score).toLowerCase()}` : isToday ? "How are you feeling?" : "How were you feeling?"}
-          </p>
-        </div>
-        <button type="button" aria-label="Previous day" onClick={() => onDay(addDays(day, -1))} className={step}>
-          <Icon name="chevron" size={16} className="rotate-180" />
-        </button>
-        <button type="button" aria-label="Next day" disabled={isToday} onClick={() => onDay(addDays(day, 1))} className={step}>
-          <Icon name="chevron" size={16} />
-        </button>
+      <div className="flex flex-col gap-1">
+        <h3 className="label">{config.title}</h3>
+        <p className="text-base font-semibold">
+          {current ? config.answer(scoreLabel(kind, current.score)) : config.question(day === today)}
+        </p>
       </div>
-      <MoodPicker value={saved?.score ?? null} disabled={checkIn.isPending || mood.isPending} onPick={save} />
+      <ScorePicker kind={kind} value={current?.score ?? null} disabled={save.isPending || saved.isPending} onPick={pick} />
       <label className="flex flex-col gap-1 text-sm font-medium">
         Note
         <Textarea
@@ -105,67 +135,74 @@ function DayCheckIn({ day, today, onDay }: { day: string; today: string; onDay: 
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
-      {saved && note !== null && note !== (saved.note ?? "") && (
+      {current && note !== null && note !== (current.note ?? "") && (
         <div>
-          <Button type="button" variant="secondary" disabled={checkIn.isPending} onClick={() => save(saved.score)}>
-            {checkIn.isPending ? "Saving…" : "Save note"}
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => pick(current.score)}>
+            {save.isPending ? "Saving…" : "Save note"}
           </Button>
         </div>
       )}
-      {!isToday && (
-        <button type="button" onClick={() => onDay(today)} className="self-start text-sm font-medium text-accent">
-          Back to today
-        </button>
-      )}
-      <ErrorText>{(checkIn.isError && "Could not save. Try again.") || (mood.isError && "Could not load this day.")}</ErrorText>
+      <ErrorText>{(save.isError && "Could not save. Try again.") || (saved.isError && "Could not load this day.")}</ErrorText>
     </section>
   );
 }
 
-/** One bar per day from a 0 line: up for a good day, down for a bad one; empty days stay blank. Tap a day to check in for it. */
-function MoodHistory({
-  days,
+/**
+ * One bar per day. Mood grows from a 0 line, up for a good day and down for
+ * a bad one; stress grows from the bottom. Empty days stay blank.
+ */
+function History({
+  kind,
   today,
   selected,
   onPick,
 }: {
-  days: { day: string; score: number; note: string | null }[];
+  kind: CheckInKind;
   today: string;
   selected: string;
   onPick: (day: string) => void;
 }) {
+  const { title, format, diverging, options } = CHECK_INS[kind];
+  const scores = useScores(kind, HISTORY_DAYS);
+  const days = scores.data ?? [];
   const byDay = new Map(days.map((d) => [d.day, d]));
   const keys = Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, i - HISTORY_DAYS + 1));
   const label = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
   const scored = days.filter((d) => d.day >= keys[0]);
   const average = scored.length ? scored.reduce((n, d) => n + d.score, 0) / scored.length : null;
   const browsing = selected !== today;
+  const top = options.at(-1)!.score;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
-        <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${title}: ${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
+        <span className={`absolute inset-x-0 h-px bg-line ${diverging ? "top-1/2" : "bottom-0"}`} />
         {keys.map((k) => {
           const d = byDay.get(k);
-          const tall = d ? Math.max(4, (Math.abs(d.score) / 2) * 50) : 0;
           const on = browsing && selected === k;
+          const style = !d
+            ? undefined
+            : diverging
+              ? { [d.score < 0 ? "top" : "bottom"]: "50%", height: `${Math.max(4, (Math.abs(d.score) / top) * 50)}%` }
+              : { bottom: 0, height: `${(d.score / top) * 100}%` };
           return (
             <button
               key={k}
               type="button"
               aria-pressed={on}
-              aria-label={`${label.format(new Date(`${k}T00:00:00Z`))}: ${d ? `${formatMood(d.score)} ${moodLabel(d.score)}${d.note ? ", has a note" : ""}` : "no check-in"}`}
+              aria-label={`${label.format(new Date(`${k}T00:00:00Z`))}: ${d ? `${format(d.score)} ${scoreLabel(kind, d.score)}${d.note ? ", has a note" : ""}` : "no check-in"}`}
               onClick={() => onPick(k)}
               className={`relative flex-1 rounded-sm ${on ? "bg-raised ring-1 ring-accent" : "hover:bg-raised"}`}
             >
               {d && (
                 <span
-                  className={`absolute inset-x-0 rounded-sm ${d.score < 0 ? "bg-muted" : "bg-accent"} ${browsing && !on ? "opacity-40" : ""}`}
-                  style={d.score < 0 ? { top: "50%", height: `${tall}%` } : { bottom: "50%", height: `${tall}%` }}
+                  className={`absolute inset-x-0 rounded-sm ${diverging && d.score < 0 ? "bg-muted" : "bg-accent"} ${browsing && !on ? "opacity-40" : ""}`}
+                  style={style}
                 />
               )}
               {/* A dot marks days with a note. */}
-              {d?.note && <span className="absolute bottom-0 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/50" />}
+              {d?.note && <span className="absolute top-0 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/50" />}
             </button>
           );
         })}
@@ -173,9 +210,9 @@ function MoodHistory({
       <p className="font-mono text-xs text-muted">
         {average === null
           ? "No check-ins yet"
-          : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${formatMood(average, 1)} (${moodLabel(Math.round(average)).toLowerCase()})`}
+          : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${format(average, 1)} (${scoreLabel(kind, Math.round(average)).toLowerCase()})`}
       </p>
-      <p className="text-xs text-muted">Tap a day to see or change it.</p>
+      <ErrorText>{scores.isError && "Could not load check-ins."}</ErrorText>
     </div>
   );
 }

@@ -23,6 +23,8 @@ export const WEBHOOK_EVENTS = [
   { name: "nutrition_target.updated", label: "Nutrition targets changed" },
   { name: "mood.logged", label: "Mood logged" },
   { name: "mood.deleted", label: "Mood deleted" },
+  { name: "stress.logged", label: "Stress logged" },
+  { name: "stress.deleted", label: "Stress deleted" },
   { name: "exercise.created", label: "Custom exercise created" },
   { name: "exercise.updated", label: "Custom exercise changed" },
   { name: "exercise.deleted", label: "Custom exercise deleted" },
