@@ -194,13 +194,24 @@ export const exerciseRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "id_conflict" }, 409);
     return c.json({ ...row, custom: true }, 201);
   })
+  // What it tracks is fixed once sets are logged: old sets would stop making sense.
   .patch("/:id", zValidator("param", idParam), zValidator("json", patchBody), async (c) => {
     const userId = c.get("user").id;
-    const [row] = await db
-      .update(exercise)
-      .set(c.req.valid("json"))
-      .where(ownedBy(userId, c.req.valid("param").id))
-      .returning(detail);
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    if (body.trackingType) {
+      const [current] = await db.select({ trackingType: exercise.trackingType }).from(exercise).where(ownedBy(userId, id));
+      if (current && current.trackingType !== body.trackingType) {
+        const [used] = await db
+          .select({ id: workoutExercise.id })
+          .from(workoutExercise)
+          .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+          .where(and(eq(workoutExercise.exerciseId, id), eq(workout.userId, userId)))
+          .limit(1);
+        if (used) return c.json({ error: "tracking_type_locked" }, 409);
+      }
+    }
+    const [row] = await db.update(exercise).set(body).where(ownedBy(userId, id)).returning(detail);
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json({ ...row, custom: true }, 200);
   })

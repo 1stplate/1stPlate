@@ -21,7 +21,7 @@ const DOCS: Record<string, Doc> = {
   "GET /exercises/{id}": { summary: "One exercise" },
   "GET /exercises/{id}/history": { summary: "Your sets of an exercise over time, with records" },
   "POST /exercises": { summary: "Create a custom exercise" },
-  "PATCH /exercises/{id}": { summary: "Change a custom exercise" },
+  "PATCH /exercises/{id}": { summary: "Change a custom exercise", description: "`trackingType` is fixed once sets are logged (409)." },
   "DELETE /exercises/{id}": { summary: "Delete a custom exercise" },
 
   "GET /templates": { summary: "All workout templates and folders" },
