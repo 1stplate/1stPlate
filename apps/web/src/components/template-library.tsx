@@ -14,6 +14,8 @@ type Folder = Library["folders"][number];
 
 /** Drag data type for a template card; the value is the template id. */
 const DRAG_TYPE = "application/x-1stplate-template";
+/** Extra drag data type naming the card's folder, readable while dragging (unlike the value). */
+const fromType = (folderId: string | null) => `application/x-1stplate-from-${folderId ?? "none"}`;
 /** Name of the default section for templates outside any folder. */
 const DEFAULT_SECTION = "My Templates";
 
@@ -63,6 +65,22 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
     },
     onSettled: () => void refresh(),
   });
+  const order = useMutation({
+    mutationFn: async (ids: string[]) => ok(api.templates.order.$put({ json: { ids } })),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: templatesKey, exact: true });
+      queryClient.setQueryData<Library>(templatesKey, (old) =>
+        old && { ...old, templates: ids.flatMap((id) => old.templates.filter((t) => t.id === id)) },
+      );
+    },
+    onSettled: () => void refresh(),
+  });
+  /** Put one group's templates in this order. The others keep their places. */
+  const orderGroup = (ids: string[]) => {
+    const group = new Set(ids);
+    let i = 0;
+    order.mutate(templates.map((t) => (group.has(t.id) ? ids[i++] : t.id)));
+  };
   /** Swap a folder with its neighbour. */
   const shiftFolder = (index: number, by: -1 | 1) => {
     const ids = folders.map((f) => f.id);
@@ -127,6 +145,7 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
           (addFolder.isError && "Could not add the folder.") ||
           (move.isError && "Could not move the template. Try again.") ||
           (reorder.isError && "Could not reorder the folders. Try again.") ||
+          (order.isError && "Could not reorder the templates. Try again.") ||
           (start.isError &&
             (start.error instanceof WorkoutInProgress
               ? "A workout is already in progress."
@@ -153,6 +172,7 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
               starting={start.isPending}
               onStart={startable ? (t) => start.mutate({ templateId: t.id }) : undefined}
               onMove={(id, folderId) => move.mutate({ id, folderId })}
+              onOrder={orderGroup}
             />
           ))}
           <FolderSection
@@ -162,6 +182,7 @@ export function TemplateLibrary({ startable = true }: { startable?: boolean }) {
             starting={start.isPending}
             onStart={startable ? (t) => start.mutate({ templateId: t.id }) : undefined}
             onMove={(id, folderId) => move.mutate({ id, folderId })}
+            onOrder={orderGroup}
           />
         </>
       )}
@@ -177,6 +198,7 @@ function FolderSection({
   starting,
   onStart,
   onMove,
+  onOrder,
   onShift,
   first,
   last,
@@ -187,6 +209,8 @@ function FolderSection({
   starting: boolean;
   onStart?: (t: TemplateSummary) => void;
   onMove: (templateId: string, folderId: string | null) => void;
+  /** Save a new order for this folder's templates. */
+  onOrder: (ids: string[]) => void;
   /** Move the folder up (-1) or down (1) the list. */
   onShift?: (by: -1 | 1) => void;
   first?: boolean;
@@ -220,7 +244,8 @@ function FolderSection({
     <div
       className={`-m-2 flex flex-col gap-3 rounded-xl p-2 transition-colors ${dropping ? "bg-accent-soft ring-2 ring-accent" : ""}`}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+        // A card from this folder is reordered by dropping it on another card.
+        if (!e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes(fromType(folderId))) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
         setDropping(true);
@@ -309,30 +334,81 @@ function FolderSection({
             </Link>
           </p>
         ) : (
-          <Grid templates={templates} folders={folders} starting={starting} onStart={onStart} onMove={onMove} />
+          <Grid
+            folderId={folderId}
+            templates={templates}
+            folders={folders}
+            starting={starting}
+            onStart={onStart}
+            onMove={onMove}
+            onOrder={onOrder}
+          />
         ))}
     </div>
   );
 }
 
+/** One folder's cards. Dropping a card from this folder on another card moves it to that card's place. */
 function Grid({
+  folderId,
   templates,
   folders,
   starting,
   onStart,
   onMove,
+  onOrder,
 }: {
+  folderId: string | null;
   templates: TemplateSummary[];
   folders: Folder[];
   starting: boolean;
   onStart?: (t: TemplateSummary) => void;
   onMove: (templateId: string, folderId: string | null) => void;
+  onOrder: (ids: string[]) => void;
 }) {
+  const [overId, setOverId] = useState<string | null>(null);
+  /** Move template `id` to index `to`. */
+  const place = (id: string, to: number) => {
+    const ids = templates.map((t) => t.id).filter((x) => x !== id);
+    ids.splice(to, 0, id);
+    onOrder(ids);
+  };
+
   return (
-    <ul className="grid gap-3 sm:grid-cols-2">
-      {templates.map((t) => (
-        <li key={t.id}>
-          <TemplateCard template={t} folders={folders} starting={starting} onStart={onStart && (() => onStart(t))} onMove={(f) => onMove(t.id, f)} />
+    <ul className="grid gap-3 sm:grid-cols-2" onDragEnd={() => setOverId(null)}>
+      {templates.map((t, i) => (
+        <li
+          key={t.id}
+          className={`rounded-xl transition-shadow ${overId === t.id ? "ring-2 ring-accent" : ""}`}
+          onDragStart={(e) => e.dataTransfer.setData(fromType(folderId), "")}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(fromType(folderId))) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            setOverId(t.id);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverId((o) => (o === t.id ? null : o));
+          }}
+          onDrop={(e) => {
+            if (!e.dataTransfer.types.includes(fromType(folderId))) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setOverId(null);
+            const id = e.dataTransfer.getData(DRAG_TYPE);
+            if (id && id !== t.id) place(id, i);
+          }}
+        >
+          <TemplateCard
+            template={t}
+            folders={folders}
+            starting={starting}
+            onStart={onStart && (() => onStart(t))}
+            onMove={(f) => onMove(t.id, f)}
+            onShift={templates.length > 1 ? (by) => place(t.id, i + by) : undefined}
+            first={i === 0}
+            last={i === templates.length - 1}
+          />
         </li>
       ))}
     </ul>
@@ -345,12 +421,19 @@ function TemplateCard({
   starting,
   onStart,
   onMove,
+  onShift,
+  first,
+  last,
 }: {
   template: TemplateSummary;
   folders: Folder[];
   starting: boolean;
   onStart?: () => void;
   onMove: (folderId: string | null) => void;
+  /** Move the template up (-1) or down (1) within its folder. */
+  onShift?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState(false);
@@ -392,6 +475,16 @@ function TemplateCard({
           <button type="button" className={menuItem} disabled={copy.isPending} onClick={() => (setMenu(false), copy.mutate())}>
             Duplicate
           </button>
+          {onShift && (
+            <>
+              <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
+                Move up
+              </button>
+              <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
+                Move down
+              </button>
+            </>
+          )}
           {folders.length > 0 && (
             <>
               <span className="label block px-3 pt-2 pb-1">Move to</span>
