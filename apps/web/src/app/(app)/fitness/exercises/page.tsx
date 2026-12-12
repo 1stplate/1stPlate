@@ -1,15 +1,17 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { InferResponseType } from "hono/client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
+import { Button, ErrorText, Field, Input, Select, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { categoriesOf, exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
 import { capitalize, muscles, trackingTypeLabels } from "@/lib/labels";
 
 type TrackingType = keyof typeof trackingTypeLabels;
+type Detail = InferResponseType<(typeof api.exercises)[":id"]["$get"], 200>;
 
 export default function ExercisesPage() {
   const exercises = useExercises();
@@ -37,7 +39,7 @@ export default function ExercisesPage() {
         </Button>
       </div>
 
-      {creating && <NewExerciseForm onDone={() => setCreating(false)} />}
+      {creating && <ExerciseForm onDone={() => setCreating(false)} />}
 
       <div className="flex flex-wrap gap-2">
         <Input
@@ -159,6 +161,7 @@ function groupExercises<T extends { primaryMuscle: string | null; category: stri
 
 function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
   const detail = useQuery({
     queryKey: ["exercises", id],
     queryFn: async () => (await ok(api.exercises[":id"].$get({ param: { id } }))).json(),
@@ -175,6 +178,13 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
   if (detail.isPending) return <p className="bg-raised px-4 pb-3 text-sm text-muted">Loading…</p>;
   if (detail.isError) return <ErrorText>Could not load this exercise.</ErrorText>;
   const e = detail.data;
+  if (editing) {
+    return (
+      <div className="bg-raised px-4 pt-1 pb-4">
+        <ExerciseForm exercise={e} onDone={() => setEditing(false)} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2 bg-raised px-4 pt-1 pb-4 text-sm">
@@ -187,10 +197,15 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
         History and records →
       </Link>
       {e.custom && (
-        <div>
-          <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
-            Delete exercise
-          </Button>
+        <div className="flex flex-col gap-2">
+          <span className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Edit exercise
+            </Button>
+            <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              Delete exercise
+            </Button>
+          </span>
           <ErrorText>{remove.isError && "Could not delete. Try again."}</ErrorText>
         </div>
       )}
@@ -198,20 +213,29 @@ function ExerciseDetail({ id, onDeleted }: { id: string; onDeleted: () => void }
   );
 }
 
-function NewExerciseForm({ onDone }: { onDone: () => void }) {
+/** Create a custom exercise, or edit one when `exercise` is given. */
+function ExerciseForm({ exercise, onDone }: { exercise?: Detail; onDone: () => void }) {
   const queryClient = useQueryClient();
-  const create = useMutation({
-    mutationFn: (form: FormData) =>
-      ok(
-        api.exercises.$post({
-          json: {
-            name: String(form.get("name")),
-            trackingType: String(form.get("trackingType")) as TrackingType,
-            primaryMuscle: String(form.get("primaryMuscle")) || null,
-            equipment: String(form.get("equipment")).trim() || null,
-          },
-        }),
-      ),
+  const id = exercise?.id;
+  // What it tracks is fixed once sets are logged: old sets would stop making sense.
+  const history = useQuery({
+    queryKey: ["exercises", id, "history"],
+    queryFn: async () => (await ok(api.exercises[":id"].history.$get({ param: { id: id! } }))).json(),
+    enabled: Boolean(id),
+  });
+  const logged = (history.data?.sessions.length ?? 0) > 0;
+  const save = useMutation({
+    mutationFn: async (form: FormData) => {
+      const fields = {
+        name: String(form.get("name")),
+        primaryMuscle: String(form.get("primaryMuscle")) || null,
+        equipment: String(form.get("equipment")).trim() || null,
+        instructions: String(form.get("instructions") ?? "").trim() || null,
+        ...(form.has("trackingType") && { trackingType: String(form.get("trackingType")) as TrackingType }),
+      };
+      if (id) await ok(api.exercises[":id"].$patch({ param: { id }, json: fields }));
+      else await ok(api.exercises.$post({ json: fields }));
+    },
     onSuccess: () => {
       onDone();
       return queryClient.invalidateQueries({ queryKey: ["exercises"] });
@@ -219,16 +243,17 @@ function NewExerciseForm({ onDone }: { onDone: () => void }) {
   });
 
   return (
-    <form
-      action={(form) => create.mutate(form)}
-      className="flex flex-col gap-3 rounded-xl border border-line p-4"
-    >
+    <form action={(form) => save.mutate(form)} className="flex flex-col gap-3 rounded-xl border border-line p-4">
       <Field label="Name">
-        <Input name="name" required maxLength={120} autoFocus />
+        <Input name="name" required maxLength={120} autoFocus defaultValue={exercise?.name} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Tracks">
-          <Select name="trackingType" defaultValue="weight_reps">
+          <Select
+            name="trackingType"
+            defaultValue={exercise?.trackingType ?? "weight_reps"}
+            disabled={logged || (Boolean(id) && history.isPending)}
+          >
             {Object.entries(trackingTypeLabels).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -237,7 +262,7 @@ function NewExerciseForm({ onDone }: { onDone: () => void }) {
           </Select>
         </Field>
         <Field label="Primary muscle">
-          <Select name="primaryMuscle" defaultValue="">
+          <Select name="primaryMuscle" defaultValue={exercise?.primaryMuscle ?? ""}>
             <option value="">None</option>
             {muscles.map((m) => (
               <option key={m} value={m}>
@@ -247,14 +272,23 @@ function NewExerciseForm({ onDone }: { onDone: () => void }) {
           </Select>
         </Field>
         <Field label="Equipment">
-          <Input name="equipment" maxLength={60} placeholder="Optional" />
+          <Input name="equipment" maxLength={60} placeholder="Optional" defaultValue={exercise?.equipment ?? ""} />
         </Field>
       </div>
-      <ErrorText>{create.isError && "Could not save the exercise. Try again."}</ErrorText>
-      <div>
-        <Button type="submit" disabled={create.isPending}>
+      {logged && <p className="text-xs text-muted">What it tracks is fixed once sets are logged.</p>}
+      <Field label="Instructions">
+        <Textarea name="instructions" rows={3} maxLength={5000} placeholder="Optional" defaultValue={exercise?.instructions ?? ""} />
+      </Field>
+      <ErrorText>{save.isError && "Could not save the exercise. Try again."}</ErrorText>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={save.isPending}>
           Save exercise
         </Button>
+        {exercise && (
+          <Button type="button" variant="secondary" onClick={onDone}>
+            Cancel
+          </Button>
+        )}
       </div>
     </form>
   );

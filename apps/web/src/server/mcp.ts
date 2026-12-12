@@ -151,7 +151,7 @@ export function coachServer(user: User, origin: string) {
     "update_exercise",
     {
       title: "Update exercise",
-      description: "Change one of the person's custom exercises.",
+      description: "Change one of the person's custom exercises. What it tracks is fixed once sets are logged.",
       inputSchema: z.object({ id: z.uuid(), changes: exerciseInput.patch }),
       annotations: WRITE,
     },
