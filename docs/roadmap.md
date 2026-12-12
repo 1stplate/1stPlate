@@ -63,7 +63,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   reorder or remove. It counts against calorie and macro targets, set in grams
   or as calories and percentages. Calories burned in the day's workouts
   (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
-  mood (-2 to 2; 0 is okay) and stress (1 to 5) check-ins, each with a note,
+  mood (-2 to 2; 0 is okay) and stress (-2 to 2; 0 is moderate) check-ins, each with a note,
   for today or any past day. Mood also shows on the dashboard.
 - AI coaches: Claude or another MCP app can read and update workouts,
   templates, routines, supplements, food, goals, measurements, targets, mood and stress through

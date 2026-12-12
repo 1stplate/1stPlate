@@ -685,7 +685,7 @@ export function coachServer(user: User, origin: string) {
     "get_stress",
     {
       title: "Stress",
-      description: "Daily stress check-ins (1 to 5, with a note) between two days.",
+      description: "Daily stress check-ins (-2 to 2, with a note) between two days.",
       inputSchema: z.object({ from: stressInput.day, to: stressInput.day }),
       annotations: READ,
     },
@@ -696,7 +696,7 @@ export function coachServer(user: User, origin: string) {
     "log_stress",
     {
       title: "Log stress",
-      description: "Record the stress check-in for a day (1 = very low, 3 = moderate, 5 = very high).",
+      description: "Record the stress check-in for a day (-2 = very low, 0 = moderate, 2 = very high).",
       inputSchema: stressInput.checkIn.extend({ day: stressInput.day }),
       annotations: WRITE,
     },

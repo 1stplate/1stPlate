@@ -19,7 +19,7 @@ import {
   useToday,
 } from "@/lib/mood";
 
-/** Five buttons for a check-in's scores: mood −2 (awful) to 2 (great), stress 1 (very low) to 5 (very high). */
+/** Five buttons for a check-in's scores: mood −2 (awful) to 2 (great), stress −2 (very low) to 2 (very high). */
 export function ScorePicker({
   kind,
   value,
@@ -148,8 +148,8 @@ function DayCheckIn({ kind, day, today }: { kind: CheckInKind; day: string; toda
 }
 
 /**
- * One bar per day. Mood grows from a 0 line, up for a good day and down for
- * a bad one; stress grows from the bottom. Empty days stay blank.
+ * One bar per day. Bars grow from a 0 line, up or down. The bad side is grey:
+ * low mood, high stress. Empty days stay blank.
  */
 function History({
   kind,
@@ -162,7 +162,7 @@ function History({
   selected: string;
   onPick: (day: string) => void;
 }) {
-  const { title, format, diverging, options } = CHECK_INS[kind];
+  const { title, format, higherIsBetter, options } = CHECK_INS[kind];
   const scores = useScores(kind, HISTORY_DAYS);
   const days = scores.data ?? [];
   const byDay = new Map(days.map((d) => [d.day, d]));
@@ -177,15 +177,12 @@ function History({
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
       <h3 className="text-sm font-semibold">{title}</h3>
       <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${title}: ${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
-        <span className={`absolute inset-x-0 h-px bg-line ${diverging ? "top-1/2" : "bottom-0"}`} />
+        <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
         {keys.map((k) => {
           const d = byDay.get(k);
           const on = browsing && selected === k;
-          const style = !d
-            ? undefined
-            : diverging
-              ? { [d.score < 0 ? "top" : "bottom"]: "50%", height: `${Math.max(4, (Math.abs(d.score) / top) * 50)}%` }
-              : { bottom: 0, height: `${(d.score / top) * 100}%` };
+          const style = d && { [d.score < 0 ? "top" : "bottom"]: "50%", height: `${Math.max(4, (Math.abs(d.score) / top) * 50)}%` };
+          const bad = d && (higherIsBetter ? d.score < 0 : d.score > 0);
           return (
             <button
               key={k}
@@ -197,7 +194,7 @@ function History({
             >
               {d && (
                 <span
-                  className={`absolute inset-x-0 rounded-sm ${diverging && d.score < 0 ? "bg-muted" : "bg-accent"} ${browsing && !on ? "opacity-40" : ""}`}
+                  className={`absolute inset-x-0 rounded-sm ${bad ? "bg-muted" : "bg-accent"} ${browsing && !on ? "opacity-40" : ""}`}
                   style={style}
                 />
               )}
