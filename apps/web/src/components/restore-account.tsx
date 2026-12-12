@@ -58,6 +58,9 @@ function Restore() {
               Sign out
             </Button>
           </div>
+          <a href="/api/v1/account/export" download className="text-sm font-medium text-accent hover:underline">
+            Download my data
+          </a>
         </>
       )}
     </div>
