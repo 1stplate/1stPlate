@@ -47,13 +47,17 @@ function groupBy<T, K>(rows: T[], key: (row: T) => K) {
 }
 
 /**
- * Everything stored for one account, as one JSON-ready object, for an admin
- * to preserve or hand over. Soft-deleted rows are included (with their
- * `deletedAt`), since a legal hold is about what exists, not what the app
- * shows. Secrets are left out: no password hashes, OAuth tokens or session
- * tokens. Null when the account doesn't exist (never existed, or purged).
+ * Everything stored for one account, as one JSON-ready object. Soft-deleted
+ * rows are included (with their `deletedAt`): the export is about what
+ * exists, not what the app shows. Secrets are left out: no password hashes,
+ * OAuth tokens or session tokens. Null when the account doesn't exist (never
+ * existed, or purged).
+ *
+ * `admin` is for an admin to preserve or hand over. `owner` is the person's
+ * own download: it leaves out legal holds, the account audit log and which
+ * admin granted a plan or reviewed a lift.
  */
-export async function exportAccount(userId: string) {
+export async function exportAccount(userId: string, audience: "admin" | "owner" = "admin") {
   const [owner] = await db.select().from(user).where(eq(user.id, userId));
   if (!owner) return null;
 
@@ -223,14 +227,15 @@ export async function exportAccount(userId: string) {
   const setsOfWorkoutExercise = groupBy(workoutSets, (s) => s.workoutExerciseId);
   const exercisesOfWorkout = groupBy(workoutExercises, (e) => e.workoutId);
 
-  return {
+  const head = {
     format: "1stplate-account-export",
     version: 1,
     exportedAt: new Date().toISOString(),
     units: "SI: kilograms, metres, seconds, litres; body fat and macro shares as a ratio 0 to 1; energy in kcal; custom food nutrients per 100 g; timestamps in UTC",
+    deleted: "Rows with a deletedAt were deleted in the app; they are kept so other devices can sync the deletion.",
     user: owner,
-    legalHold: hold ?? null,
-    plan: currentPlan ?? null,
+  };
+  const body = {
     authAccounts: accounts,
     sessions,
     profile: prefs ?? null,
@@ -267,8 +272,24 @@ export async function exportAccount(userId: string) {
         sets: setsOfWorkoutExercise(e.id),
       })),
     })),
+    /** Details only; the images are on the Photos page. */
     progressPhotos: photos,
-    liftReviews,
-    auditLog,
+  };
+
+  if (audience === "admin") {
+    return { ...head, legalHold: hold ?? null, plan: currentPlan ?? null, ...body, liftReviews, auditLog };
+  }
+  const ownPlan = currentPlan && {
+    tier: currentPlan.tier,
+    source: currentPlan.source,
+    expiresAt: currentPlan.expiresAt,
+    createdAt: currentPlan.createdAt,
+    updatedAt: currentPlan.updatedAt,
+  };
+  return {
+    ...head,
+    plan: ownPlan ?? null,
+    ...body,
+    liftReviews: liftReviews.map((r) => ({ ...r, reviewedById: undefined, reviewedByEmail: undefined })),
   };
 }

@@ -97,6 +97,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   data as JSON; all of it is logged in an audit table that outlives the
   account ([data-model.md](data-model.md#account-deletion),
   [operations.md](operations.md#account-deletion-and-purge)).
+- Data export: Profile → Download my data saves everything in the account as
+  JSON, also while it is closed. It leaves out legal holds and the audit log.
 - The home page is the sign-in page, beside a bold brand panel; sign-up asks
   for the password twice.
 - Email through Resend (when `RESEND_API_KEY` is set): new accounts confirm

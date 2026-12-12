@@ -110,6 +110,7 @@ export default function ProfilePage() {
         <h2 className="label">Connections</h2>
         <LinkCard href="/profile/connections" icon="spark" title="AI coach, API and webhooks" note="Connect Claude, scripts and other apps" />
         <LinkCard href="/profile/import" icon="upload" title="Import history" note="From Strong, Hevy or a fitness.md file" />
+        <LinkCard href="/api/v1/account/export" download icon="download" title="Download my data" note="Everything in your account, as a JSON file" />
       </section>
 
       <section className="flex flex-col gap-3">
@@ -137,12 +138,15 @@ function LinkCard({
   title,
   note,
   external = false,
+  download = false,
 }: {
   href: string;
   icon: IconName;
   title: string;
   note: string;
   external?: boolean;
+  /** A file to save, so a plain link rather than a page change. */
+  download?: boolean;
 }) {
   const body = (
     <>
@@ -157,6 +161,13 @@ function LinkCard({
     </>
   );
   const className = "flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised";
+  if (download) {
+    return (
+      <a href={href} download className={className}>
+        {body}
+      </a>
+    );
+  }
   return external ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {body}

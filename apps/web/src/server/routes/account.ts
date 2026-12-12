@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { accountState, audit, GRACE_DAYS, purgeDate } from "../account-deletion";
+import { exportAccount } from "../account-export";
 import { isAdmin } from "../admin";
 import { auth } from "../auth";
 import { db } from "../db";
@@ -47,6 +48,15 @@ export const accountRoutes = new Hono<AuthEnv>()
       },
       200,
     );
+  })
+  // Everything stored for the account, as a JSON download. Works while the account is closed, too.
+  .get("/export", requireSession, sessionOnly, async (c) => {
+    const data = await exportAccount(c.get("user").id, "owner");
+    if (!data) return c.json({ error: "not_found" }, 404);
+    return c.json(data, 200, {
+      "Content-Disposition": `attachment; filename="1stplate-data-${data.exportedAt.slice(0, 10)}.json"`,
+      "Cache-Control": "no-store",
+    });
   })
   // Close the account now; it is purged after the grace period unless restored.
   .post("/delete", requireUser, sessionOnly, zValidator("json", deleteBody), async (c) => {
