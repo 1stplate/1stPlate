@@ -36,6 +36,16 @@ export function useMoods(days = 1) {
   });
 }
 
+/** One day's check-in, or null with none. */
+export function useMoodOn(day: string | undefined) {
+  return useQuery({
+    queryKey: [...moodKey, day, day],
+    queryFn: async () => (await ok(api.mood.$get({ query: { from: day!, to: day! } }))).json(),
+    enabled: Boolean(day),
+    select: (rows) => rows[0] ?? null,
+  });
+}
+
 export function useCheckIn() {
   const queryClient = useQueryClient();
   return useMutation({

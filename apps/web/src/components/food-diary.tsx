@@ -29,21 +29,12 @@ import {
 import { useRememberedOpen } from "@/lib/collapsed";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
-import { addDays, dayKey } from "@/lib/schedule";
+import { addDays, dayKey, dayLabel } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
 import type { NutritionTarget } from "@/lib/water";
 
 const OZ_KG = 0.028349523125;
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
-
-function dayLabel(day: string, today: string) {
-  if (day === today) return "Today";
-  if (day === addDays(today, -1)) return "Yesterday";
-  if (day === addDays(today, 1)) return "Tomorrow";
-  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
-    new Date(`${day}T12:00:00Z`),
-  );
-}
 
 /** Nutrition page: a day's food by meal, against the calorie and macro targets. */
 export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZone: string; target: NutritionTarget }) {
