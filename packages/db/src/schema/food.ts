@@ -7,6 +7,10 @@ import { id, syncColumns } from "./_shared.ts";
  * Food library. `ownerId` null = built-in food shared by everyone (seeded
  * from USDA and Open Food Facts); otherwise a user's custom food. Nutrients
  * are per 100 g of food: energy in kcal, everything else in kg.
+ *
+ * A recipe is a custom food with `recipeServings` set and its ingredients in
+ * `recipe_ingredient`. Its nutrients are worked out from the ingredients when
+ * it is saved, so it logs like any other food.
  */
 export const food = pgTable(
   "food",
@@ -34,6 +38,10 @@ export const food = pgTable(
     /** Provenance of built-in rows, e.g. "usda-fndds", plus that dataset's id. */
     source: text(),
     sourceId: text(),
+    /** How many servings a recipe makes. Null: not a recipe. */
+    recipeServings: integer(),
+    /** A recipe's weight once cooked. Null: the ingredients' total weight. */
+    recipeMassKg: numeric({ mode: "number" }),
     ...syncColumns,
   },
   (t) => [
@@ -59,6 +67,27 @@ export const foodServing = pgTable(
     ...syncColumns,
   },
   (t) => [index().on(t.foodId)],
+);
+
+/** One ingredient of a recipe (a `food` with `recipeServings`), in order. */
+export const recipeIngredient = pgTable(
+  "recipe_ingredient",
+  {
+    id: id(),
+    recipeId: uuid()
+      .notNull()
+      .references(() => food.id, { onDelete: "cascade" }),
+    foodId: uuid()
+      .notNull()
+      .references(() => food.id),
+    /** How much, as a count of `servingName`, or by mass alone when that is null. */
+    servingName: text(),
+    quantity: numeric({ mode: "number" }),
+    massKg: numeric({ mode: "number" }).notNull(),
+    position: integer().notNull(),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.recipeId)],
 );
 
 /** A meal the user logs food under. Each user starts with breakfast, lunch, dinner and snacks. */

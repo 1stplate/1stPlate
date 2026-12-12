@@ -14,6 +14,7 @@ const {
   supplementIntake,
   food,
   foodServing,
+  recipeIngredient,
   meal,
   foodLogEntry,
   goal,
@@ -166,6 +167,15 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     .from(exerciseAlias)
     .where(eq(exerciseAlias.userId, userId));
 
+  const recipeIds = customFoods.filter((f) => f.recipeServings !== null).map((f) => f.id);
+  const recipeIngredients = recipeIds.length
+    ? await db
+        .select()
+        .from(recipeIngredient)
+        .where(inArray(recipeIngredient.recipeId, recipeIds))
+        .orderBy(asc(recipeIngredient.position))
+    : [];
+
   const routineIds = routines.map((r) => r.id);
   const routineItems = routineIds.length
     ? await db
@@ -212,6 +222,14 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     : [];
 
   // Names of every exercise referenced, built-in or custom, so the file reads on its own.
+  const foodNames = new Map(
+    (recipeIngredients.length
+      ? await db.select({ id: food.id, name: food.name }).from(food).where(inArray(food.id, recipeIngredients.map((i) => i.foodId)))
+      : []
+    ).map((f) => [f.id, f.name]),
+  );
+  const ingredientsOf = groupBy(recipeIngredients, (i) => i.recipeId);
+
   const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes, ...aliases].map((e) => e.exerciseId))];
   const names = new Map(
     (exerciseIds.length
@@ -244,7 +262,10 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     nutritionTarget: targets ?? null,
     supplements,
     supplementIntakes,
-    customFoods,
+    /** Recipes are custom foods with `recipeServings`; their ingredients are listed with them. */
+    customFoods: customFoods.map((f) =>
+      f.recipeServings === null ? f : { ...f, ingredients: ingredientsOf(f.id).map((r) => ({ ...r, foodName: foodNames.get(r.foodId) ?? null })) },
+    ),
     customServings,
     meals,
     foodLog,

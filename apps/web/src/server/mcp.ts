@@ -7,6 +7,7 @@ import { asUser } from "./routes/_auth";
 import { exerciseInput } from "./routes/exercises";
 import { foodLogInput } from "./routes/food-log";
 import { foodInput } from "./routes/foods";
+import { recipeInput } from "./routes/recipes";
 import { goalInput } from "./routes/goals";
 import { importInput } from "./routes/import";
 import { measurementInput } from "./routes/measurements";
@@ -30,6 +31,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Supplements are scheduled only through routines. Find ids with list_supplements.
 - Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
 - Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
+- A recipe is a food made from other foods (create_recipe). It shows up in search_foods and logs by its "serving".
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
 
@@ -394,6 +396,47 @@ export function coachServer(user: User, origin: string) {
       annotations: WRITE,
     },
     async (args) => text(await call("POST", "/foods", args)),
+  );
+
+  tool(
+    "list_recipes",
+    { title: "Recipes", description: "The person's recipes, with nutrients per 100 g and the weight of one serving.", inputSchema: z.object({}), annotations: READ },
+    async () => text(await call("GET", "/recipes")),
+  );
+
+  tool(
+    "get_recipe",
+    { title: "Recipe", description: "A recipe with its ingredients and the amount of each.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => text(await call("GET", `/recipes/${id}`)),
+  );
+
+  tool(
+    "create_recipe",
+    {
+      title: "Create recipe",
+      description:
+        "Build a recipe from foods (ids from search_foods), each with an amount in kg and, if entered that way, a serving name and count. Nutrients are worked out from the ingredients. Log it with log_food by its serving.",
+      inputSchema: recipeInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/recipes", args)),
+  );
+
+  tool(
+    "update_recipe",
+    {
+      title: "Update recipe",
+      description: "Replace a recipe's name, servings, cooked weight and full ingredient list. Read it first and keep what shouldn't change.",
+      inputSchema: z.object({ id: z.uuid(), recipe: recipeInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, recipe }) => text(await call("PUT", `/recipes/${id}`, recipe)),
+  );
+
+  tool(
+    "delete_recipe",
+    { title: "Delete recipe", description: "Delete a recipe. Food already logged keeps its copy.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/recipes/${id}`)),
   );
 
   tool(

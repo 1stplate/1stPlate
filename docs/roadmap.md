@@ -58,7 +58,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   are due. Finishing a workout started from a routine ticks off its template.
   Push reminders can be turned on per device on the profile page.
 - Nutrition has a food diary: search 10,000 built-in foods, scan barcodes, add
-  custom foods or quick-add calories, logged under meals you can rename,
+  custom foods or recipes (built from other foods, logged by the serving) or
+  quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams
   or as calories and percentages. Calories burned in the day's workouts
   (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
