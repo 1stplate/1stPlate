@@ -543,7 +543,7 @@ export function WorkoutLogger({
   }
 
   return (
-    <div className="flex flex-col gap-4 pb-6">
+    <div className={`flex flex-col gap-4 ${restBar ? "pb-28" : "pb-6"}`}>
       <DurationSuggestions />
       {editingPast && (
         // Opaque backing so content scrolling under the sticky bar stays hidden.
@@ -608,14 +608,12 @@ export function WorkoutLogger({
         </div>
       </div>
 
-      <Textarea
-        aria-label="Workout notes"
+      <NoteField
+        label="Workout notes"
         placeholder="Workout notes"
         value={draft.notes ?? ""}
         maxLength={2000}
-        rows={1}
-        onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
-        className="field-sizing-content resize-none text-sm"
+        onChange={(notes) => update((d) => ({ ...d, notes }))}
       />
 
       <ol className="flex flex-col gap-3">
@@ -709,6 +707,8 @@ function SaveIndicator({ status }: { status: SaveStatus }) {
 
 const small =
   "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
+/** For actions that remove something. */
+const smallDanger = "rounded-md px-2 py-1 text-sm text-danger hover:bg-danger-soft disabled:opacity-30";
 
 type PreviousSet = Previous[string]["sets"][number];
 
@@ -754,8 +754,12 @@ function ExerciseCard({
   onRemove: () => void;
 }) {
   const [options, setOptions] = useState<string | null>(null);
-  const [notesOpen, setNotesOpen] = useState(false);
-  const showNotes = notesOpen || !!e.notes || !!sticky;
+  // Notes start open when there are any; the button hides them again.
+  const [showNotes, setShowNotes] = useState(() => !!e.notes || !!sticky);
+  // With a sticky note, this workout's note stays out of the way until asked for.
+  const [addingNote, setAddingNote] = useState(false);
+  const hasNotes = !!e.notes?.trim() || !!sticky.trim();
+  const showWorkoutNote = !sticky.trim() || !!e.notes || addingNote;
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
 
   const setSet = (id: string, patch: Partial<DraftSet>) =>
@@ -834,9 +838,11 @@ function ExerciseCard({
             type="button"
             className={`${small} ${showNotes ? "text-foreground" : ""}`}
             aria-expanded={showNotes}
-            onClick={() => setNotesOpen((o) => !o)}
+            title={showNotes ? "Hide notes" : "Show notes"}
+            onClick={() => setShowNotes((o) => !o)}
           >
             Notes
+            {hasNotes && !showNotes && <span aria-label="(has notes)" className="ml-1 inline-block size-1.5 rounded-full bg-amber-500 align-middle" />}
           </button>
           <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
             ↑
@@ -844,7 +850,7 @@ function ExerciseCard({
           <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${e.name} down`}>
             ↓
           </button>
-          <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
+          <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${e.name}`}>
             Remove
           </button>
         </div>
@@ -852,9 +858,17 @@ function ExerciseCard({
 
       {showNotes && (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 rounded-lg bg-amber-500/15 px-3 py-2">
-            <span className="text-xs font-medium text-amber-600">Sticky note · shows every time</span>
+          <div className="flex flex-col gap-1 rounded-lg bg-amber-500/15 px-3 py-2">
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-amber-600">Sticky note</span>
+              {sticky && (
+                <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => onSticky("")}>
+                  Clear
+                </button>
+              )}
+            </span>
             <textarea
+              aria-label={`Sticky note for ${e.name}`}
               value={sticky}
               maxLength={1000}
               rows={1}
@@ -862,16 +876,21 @@ function ExerciseCard({
               onChange={(ev) => onSticky(ev.target.value)}
               className="field-sizing-content resize-none bg-transparent text-sm outline-none placeholder:text-muted"
             />
-          </label>
-          <Textarea
-            aria-label={`Notes for ${e.name} in this workout`}
-            placeholder="Notes for this workout"
-            value={e.notes ?? ""}
-            maxLength={1000}
-            rows={1}
-            onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
-            className="field-sizing-content resize-none text-sm"
-          />
+          </div>
+          {showWorkoutNote ? (
+            <NoteField
+              label={`Notes for ${e.name} in this workout`}
+              placeholder="Notes for this workout"
+              value={e.notes ?? ""}
+              maxLength={1000}
+              autoFocus={addingNote && !e.notes}
+              onChange={(notes) => onChange((x) => ({ ...x, notes }))}
+            />
+          ) : (
+            <button type="button" className="self-start text-sm text-muted hover:text-foreground" onClick={() => setAddingNote(true)}>
+              + Note for this workout
+            </button>
+          )}
         </div>
       )}
 
@@ -972,7 +991,7 @@ function ExerciseCard({
                 <td className="py-1 text-right">
                   <button
                     type="button"
-                    className={small}
+                    className={smallDanger}
                     aria-label={`Remove set ${n + 1}`}
                     onClick={() => onChange((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
                   >
@@ -1019,7 +1038,10 @@ function ExerciseCard({
                             type="button"
                             aria-pressed={s.setType === t}
                             className={s.setType === t ? chip(true) : `${chip(false)} ${setTypeStyles[t].mark}`}
-                            onClick={() => setSet(s.id, { setType: t })}
+                            onClick={() => {
+                              setSet(s.id, { setType: t });
+                              setOptions(null);
+                            }}
                           >
                             {setTypeLabels[t]}
                           </button>
@@ -1096,6 +1118,47 @@ function ExerciseCard({
   );
 }
 
+/** A note that grows with its text, with a button to clear it. */
+function NoteField({
+  label,
+  placeholder,
+  value,
+  maxLength,
+  autoFocus,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  maxLength: number;
+  autoFocus?: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="relative">
+      <Textarea
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        maxLength={maxLength}
+        rows={1}
+        autoFocus={autoFocus}
+        onChange={(ev) => onChange(ev.target.value)}
+        className={`field-sizing-content resize-none text-sm ${value ? "pr-14" : ""}`}
+      />
+      {value && (
+        <button
+          type="button"
+          className="absolute top-1.5 right-1.5 rounded-md px-2 py-1 text-xs text-muted hover:bg-raised hover:text-foreground"
+          onClick={() => onChange("")}
+        >
+          Clear
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RestBar({
   rest,
   onAdjust,
@@ -1130,9 +1193,9 @@ function RestBar({
   }
 
   return (
-    // Opaque backing so content scrolling under the sticky bar stays hidden.
-    <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+    // Floats above the tab bar so it never moves the page when it appears.
+    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
+      <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-line bg-surface shadow-lg shadow-black/20">
         <div
           className="h-1 bg-accent transition-[width] duration-200"
           style={{ width: `${Math.min(100, (left / rest.total) * 100)}%` }}

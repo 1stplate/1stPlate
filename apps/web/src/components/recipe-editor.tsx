@@ -133,7 +133,7 @@ export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
                   type="button"
                   aria-label={`Remove ${item.food.name}`}
                   onClick={() => setItems((all) => all.filter((it) => it.key !== item.key))}
-                  className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-foreground"
+                  className="flex size-8 items-center justify-center rounded-md text-danger hover:bg-danger-soft"
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -203,7 +203,7 @@ export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
               </Button>
             </span>
           ) : (
-            <Button type="button" variant="secondary" onClick={() => setConfirmingDelete(true)} className="ml-auto">
+            <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)} className="ml-auto">
               Delete
             </Button>
           ))}

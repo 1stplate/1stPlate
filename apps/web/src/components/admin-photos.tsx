@@ -114,7 +114,7 @@ function PhotoRow({ photo, userId }: { photo: AdminPhoto; userId: string }) {
           )}
           {!form && !deleted && photo.status === "ready" && (
             <>
-              <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setForm("remove")}>
+              <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={() => setForm("remove")}>
                 Remove
               </Button>
               <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={() => setForm("quarantine")}>
