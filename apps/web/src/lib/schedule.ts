@@ -18,6 +18,16 @@ export function addDays(key: string, n: number) {
 /** 0 = Monday to 6 = Sunday. */
 export const weekdayOf = (key: string) => (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7;
 
+/** "Today", "Yesterday", "Tomorrow", else e.g. "Mon, Dec 7". */
+export function dayLabel(day: string, today: string) {
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(
+    new Date(`${day}T12:00:00Z`),
+  );
+}
+
 export const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
