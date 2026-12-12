@@ -114,14 +114,15 @@ function GoalItem({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; time
         actions={
           mode === "view" && (
             <>
+              {/* Log on the outside, nearest the thumb. */}
+              <button type="button" className={smallAction} onClick={() => setMode("edit")}>
+                Edit
+              </button>
               {goal.kind === "measurement" && (
                 <button type="button" className={smallAction} onClick={() => setMode("log")}>
                   Log
                 </button>
               )}
-              <button type="button" className={smallAction} onClick={() => setMode("edit")}>
-                Edit
-              </button>
             </>
           )
         }

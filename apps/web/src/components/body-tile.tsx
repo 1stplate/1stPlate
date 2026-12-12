@@ -10,7 +10,7 @@ import { formatWeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 const DAY = 86_400_000;
 
-/** Dashboard tile: latest weight and body fat, the 30-day change, and a quick weigh-in. */
+/** Dashboard tile: latest weight and body fat, the change over the last 30 days (or since the first weigh-in), and a quick weigh-in. */
 export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className?: string }) {
   const weights = useMeasurements("body_mass", 60);
   const fat = useMeasurements("body_fat", 1);
@@ -28,6 +28,8 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
   const month = (weights.data ?? []).filter((w) => Date.parse(w.recordedAt) >= since);
   const oldest = month.at(-1);
   const change = latest && oldest && oldest.id !== latest.id ? latest.value - oldest.value : null;
+  // The days the change covers: fewer than 30 when weigh-ins started more recently.
+  const days = latest && oldest ? Math.max(1, Math.round((Date.parse(latest.recordedAt) - Date.parse(oldest.recordedAt)) / DAY)) : 0;
   const points = [...month].reverse();
   const u = weightUnit(unit);
 
@@ -72,7 +74,7 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
           <span className="font-mono text-xs text-muted">
             {change === null
               ? "One weigh-in in the last 30 days"
-              : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${formatWeight(Math.abs(change), unit)} ${u} in 30 days`}
+              : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${formatWeight(Math.abs(change), unit)} ${u} in ${days} ${days === 1 ? "day" : "days"}`}
           </span>
         </>
       )}

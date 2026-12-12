@@ -27,12 +27,12 @@ const daysBetween = (from: string, to: string) =>
 const span = (days: number) => (days < 14 ? `${days} ${days === 1 ? "day" : "days"}` : `${Math.round(days / 7)} weeks`);
 
 /**
- * How the plan compares with what the weigh-ins show, in the goal's direction:
- * within 15% of the plan counts as on plan.
+ * How the trend compares with the plan, in the goal's direction: within 15%
+ * of the plan counts as on plan.
  */
 function versusPlan(planPerWeek: number, trendPerWeek: number) {
   const ratio = trendPerWeek / planPerWeek;
-  return ratio > 1.15 ? "ahead of plan" : ratio < 0.85 ? "behind plan" : "on plan";
+  return ratio > 1.15 ? "Ahead of plan" : ratio < 0.85 ? "Behind plan" : "On plan";
 }
 
 /** The projected day, when there is one still ahead. */
@@ -43,46 +43,45 @@ function projectedDay(goal: Goal, timeZone: string) {
   return daysBetween(dayIn(timeZone, new Date()), day) > 0 ? day : null;
 }
 
-/**
- * Where the goal is heading, e.g. "Projected 14 Mar 2027 · planned 0.9
- * kg/week, trending 0.6 kg/week · behind plan · 3 weeks after your target
- * date". Before there is a trend, the date comes from the plan alone. Null
- * when there is neither.
- */
-function projectionText(goal: Goal, unit: UnitSystem, timeZone: string) {
-  const p = goal.projection;
-  if (!p) return null;
-  const subject = subjectOf(goal);
-  const plan = goal.plan;
-  const planned = plan && `${plan.source === "chosen" ? "planned" : "your date needs"} ${formatRate(subject, plan.perWeek, unit)}`;
-  if (p.trend === "away") return ["Recent trend is moving away from the target", planned].filter(Boolean).join(" · ");
-  if (p.trend === "flat" || !p.projectedAt)
-    return ["Recent trend is flat, so no projected date yet", planned].filter(Boolean).join(" · ");
-  const day = dayIn(timeZone, new Date(p.projectedAt));
-  if (daysBetween(dayIn(timeZone, new Date()), day) <= 0) return "On pace to reach it any day now";
+/** The weekly change beside the values, e.g. "−2.33 lb/week": the trend once there is one, else the plan. Body measurements only. */
+function rateText(goal: Goal, unit: UnitSystem) {
+  if (goal.kind !== "measurement" || goal.achieved) return null;
+  const perWeek = goal.projection?.trendPerWeek ?? goal.plan?.perWeek ?? null;
+  if (!perWeek) return null;
+  return `${perWeek < 0 ? "−" : "+"}${formatRate(subjectOf(goal), perWeek, unit)}`;
+}
 
-  // `rate` follows the date ("Projected 14 Mar 2027 · 0.9 kg/week"); `comparison` is its own part.
-  let rate: string | null = null;
-  let comparison: string | null = null;
-  if (plan && p.trendPerWeek === null) {
-    // Nothing to read yet: the date is the plan's (held to a healthy pace if the date asks for more).
-    rate = formatRate(subject, p.perWeek, unit);
-  } else if (plan && p.trendPerWeek !== null) {
-    comparison = `${planned}, trending ${formatRate(subject, p.trendPerWeek, unit)} · ${versusPlan(plan.perWeek, p.trendPerWeek)}`;
-  } else if (goal.kind === "measurement") {
-    // A weekly rate reads well for body measurements; lift records move in steps, so leave it out there.
-    rate = formatRate(subject, p.perWeek, unit);
+/** One line: "By Feb 21, 2027 · 10 weeks left · 22 lb to go". The target date, else the projected one. */
+function timelineText(goal: Goal, unit: UnitSystem, timeZone: string) {
+  const day = goal.targetDate ?? projectedDay(goal, timeZone);
+  const parts: string[] = [];
+  if (day) {
+    const days = daysBetween(dayIn(timeZone, new Date()), day);
+    parts.push(`${goal.targetDate ? "By" : "Projected"} ${formatDay(day)}`);
+    parts.push(days < 0 ? "past" : days === 0 ? "today" : `${span(days)} left`);
   }
-  const late = goal.targetDate ? daysBetween(goal.targetDate, day) : null;
-  const versus =
-    late === null
-      ? null
-      : late > 0
-        ? `${span(late)} after your target date`
-        : late < 0
-          ? `${span(-late)} ahead of your target date`
-          : "right on your target date";
-  return [`Projected ${formatDay(day)}`, rate, comparison, versus].filter(Boolean).join(" · ");
+  if (goal.current === null) parts.push(goal.kind === "lift" ? "Not logged yet" : "Nothing logged yet");
+  else parts.push(remainingText(goal, unit) ?? "");
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** On, ahead of or behind plan; null with nothing to compare yet. */
+function statusOf(goal: Goal, unit: UnitSystem, timeZone: string): { text: string; good: boolean } | null {
+  const p = goal.projection;
+  if (goal.achieved || !p) return null;
+  if (p.trend === "away") return { text: "Moving away from the target", good: false };
+  if (p.trend === "flat") return { text: "No progress lately", good: false };
+  if (goal.plan) {
+    // Until there is a trend, the date comes from the plan alone: nothing to compare.
+    if (p.trendPerWeek === null) return null;
+    const text = versusPlan(goal.plan.perWeek, p.trendPerWeek);
+    return { text: `${text} · plan ${formatRate(subjectOf(goal), goal.plan.perWeek, unit)}`, good: text !== "Behind plan" };
+  }
+  const projected = projectedDay(goal, timeZone);
+  if (!goal.targetDate || !projected) return null;
+  const late = daysBetween(goal.targetDate, projected);
+  if (late > 7) return { text: `Behind plan · projected ${formatDay(projected)}`, good: false };
+  return { text: late < -7 ? "Ahead of plan" : "On plan", good: true };
 }
 
 /** A target date that asks for more than is healthy, said once beside the goal. */
@@ -92,18 +91,7 @@ function paceWarning(goal: Goal) {
   return `Your target date needs ${formatPace(plan.pace)} of body weight a week, faster than is healthy. Consider a later date.`;
 }
 
-/** "by 1 Mar 2027 · 13 weeks left", counted from today in the user's time zone. */
-function deadline(iso: string, timeZone: string, achieved: boolean) {
-  const days = daysBetween(dayIn(timeZone, new Date()), iso);
-  const by = `by ${formatDay(iso)}`;
-  if (achieved) return by;
-  if (days < 0) return `${by} · past`;
-  if (days === 0) return `${by} · today`;
-  if (days < 14) return `${by} · ${days} ${days === 1 ? "day" : "days"} left`;
-  return `${by} · ${Math.round(days / 7)} weeks left`;
-}
-
-/** One goal: where it started, where it is, how far to go. */
+/** One goal: its values and weekly rate, progress, the date and what's left, and how it's going against the plan. */
 export function GoalProgress({
   goal,
   unit,
@@ -123,19 +111,17 @@ export function GoalProgress({
 }) {
   const subject = subjectOf(goal);
   const progress = progressOf(goal);
-  const detail = [goalDetail(goal), goal.targetDate && deadline(goal.targetDate, timeZone, goal.achieved)]
-    .filter(Boolean)
-    .join(" · ");
-  const remaining = remainingText(goal, unit);
-  const projection = projectionText(goal, unit, timeZone);
+  const detail = goalDetail(goal);
+  const rate = rateText(goal, unit);
+  const status = statusOf(goal, unit, timeZone);
   const warning = paceWarning(goal);
   const projected = projectedDay(goal, timeZone);
   const canUse = onUseProjection && !goal.achieved && projected && projected !== goal.targetDate;
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex min-w-0 items-baseline gap-2">
           {link ? (
             <Link href={`/profile/goals/${goal.id}`} className="truncate text-sm font-semibold hover:underline">
               {goalTitle(goal)} <span className="text-muted">›</span>
@@ -143,20 +129,15 @@ export function GoalProgress({
           ) : (
             <span className="truncate text-sm font-semibold">{goalTitle(goal)}</span>
           )}
-          {detail && <span className="text-xs text-muted">{detail}</span>}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span className="font-mono text-sm whitespace-nowrap">
-            {goal.current === null ? (
-              <span className="text-muted">–</span>
-            ) : (
-              formatGoalValue(subject, goal.current, unit)
-            )}
-            <span className="text-muted"> → {formatGoalValue(subject, goal.target, unit)}</span>
-          </span>
-          {actions}
-        </div>
+          {detail && <span className="truncate text-xs text-muted">{detail}</span>}
+        </span>
+        {actions && <span className="flex shrink-0 items-center gap-1">{actions}</span>}
       </div>
+      <span className="font-mono text-sm whitespace-nowrap">
+        {goal.current === null ? <span className="text-muted">–</span> : formatGoalValue(subject, goal.current, unit)}
+        <span className="text-muted"> → {formatGoalValue(subject, goal.target, unit)}</span>
+        {rate && <span className="text-xs text-muted"> · {rate}</span>}
+      </span>
       <div
         className="h-1.5 overflow-hidden rounded-full bg-raised"
         role="progressbar"
@@ -167,26 +148,18 @@ export function GoalProgress({
       >
         <div className="h-full rounded-full bg-accent" style={{ width: `${(progress ?? 0) * 100}%` }} />
       </div>
-      <span className="font-mono text-xs text-muted">
-        {goal.achieved ? (
-          <span className="font-semibold text-accent">Reached</span>
-        ) : goal.current === null ? (
-          goal.kind === "lift" ? "Not logged yet" : "Nothing logged yet"
-        ) : (
-          remaining
-        )}
-      </span>
-      {projection && (
+      {goal.achieved ? (
+        <span className="text-xs font-semibold text-accent">Reached</span>
+      ) : (
+        <span className="truncate text-xs whitespace-nowrap text-muted">{timelineText(goal, unit, timeZone)}</span>
+      )}
+      {status && <span className={`text-xs font-medium ${status.good ? "text-accent" : "text-foreground"}`}>{status.text}</span>}
+      {canUse && (
         <span className="text-xs text-muted">
-          {projection}
-          {canUse && (
-            <>
-              {" · "}
-              <button type="button" onClick={() => onUseProjection(projected)} className="font-medium text-accent hover:underline">
-                Use as target date
-              </button>
-            </>
-          )}
+          {goal.targetDate && `Projected ${formatDay(projected)} · `}
+          <button type="button" onClick={() => onUseProjection(projected)} className="font-medium text-accent hover:underline">
+            Use as target date
+          </button>
         </span>
       )}
       {warning && <span className="text-xs text-danger">{warning}</span>}
