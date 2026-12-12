@@ -458,6 +458,8 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
 
 const small =
   "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
+/** For actions that remove something. */
+const smallDanger = "rounded-md px-2 py-1 text-sm text-danger hover:bg-danger-soft disabled:opacity-30";
 
 function TemplateCard({
   item,
@@ -490,7 +492,7 @@ function TemplateCard({
         <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${item.name} down`}>
           ↓
         </button>
-        <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${item.name}`}>
+        <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${item.name}`}>
           Remove
         </button>
       </div>
@@ -530,7 +532,7 @@ function ItemCard({
         <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${name} down`}>
           ↓
         </button>
-        <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${name}`}>
+        <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${name}`}>
           Remove
         </button>
       </div>
@@ -633,7 +635,7 @@ function TaskCard({
           <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${label} down`}>
             ↓
           </button>
-          <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${label}`}>
+          <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${label}`}>
             Remove
           </button>
         </div>

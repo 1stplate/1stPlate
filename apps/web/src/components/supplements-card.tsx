@@ -103,7 +103,7 @@ export function SupplementsCard({ timeZone }: { timeZone: string }) {
                               aria-label={`Remove the ${s.name} taken at ${time.format(new Date(i.takenAt))}`}
                               disabled={removeIntake.isPending}
                               onClick={() => removeIntake.mutate(i.id)}
-                              className="flex size-5 items-center justify-center rounded-full hover:bg-surface"
+                              className="flex size-5 items-center justify-center rounded-full text-danger hover:bg-surface"
                             >
                               <Icon name="close" size={10} />
                             </button>

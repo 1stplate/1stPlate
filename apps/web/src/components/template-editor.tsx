@@ -398,6 +398,8 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
 
 const small =
   "rounded-md px-2 py-1 text-sm text-muted hover:bg-raised hover:text-foreground disabled:opacity-30";
+/** For actions that remove something. */
+const smallDanger = "rounded-md px-2 py-1 text-sm text-danger hover:bg-danger-soft disabled:opacity-30";
 
 function ExerciseCard({
   exercise: e,
@@ -479,7 +481,7 @@ function ExerciseCard({
           <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${e.name} down`}>
             ↓
           </button>
-          <button type="button" className={small} onClick={onRemove} aria-label={`Remove ${e.name}`}>
+          <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${e.name}`}>
             Remove
           </button>
         </div>
@@ -560,7 +562,7 @@ function ExerciseCard({
                 <td className="py-1 text-right">
                   <button
                     type="button"
-                    className={small}
+                    className={smallDanger}
                     aria-label={`Remove set ${n + 1}`}
                     onClick={() => onChange((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
                   >
