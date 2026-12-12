@@ -2,14 +2,19 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
-import { exerciseSubtitle, filterExercises, useExercises } from "@/lib/exercises";
+import { exerciseSubtitle, filterExercises, useExercises, useRecentExercises } from "@/lib/exercises";
 import type { trackingTypeLabels } from "@/lib/labels";
 
 type TrackingType = keyof typeof trackingTypeLabels;
+type Exercise = NonNullable<ReturnType<typeof useExercises>["data"]>[number];
+
+/** How many recent exercises show before searching. */
+const RECENT = 8;
 
 /**
- * Search the library and add exercises one tap at a time. With `single`, a
- * pick is the whole job: the caller closes the picker in `onPick`.
+ * Search the library and add exercises one tap at a time, with the latest
+ * workouts' exercises ready before searching. With `single`, a pick is the
+ * whole job: the caller closes the picker in `onPick`.
  */
 export function ExercisePicker({
   onPick,
@@ -21,6 +26,7 @@ export function ExercisePicker({
   single?: boolean;
 }) {
   const exercises = useExercises();
+  const recentIds = useRecentExercises();
   const [search, setSearch] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
   const [added, setAdded] = useState(0);
@@ -30,6 +36,34 @@ export function ExercisePicker({
   const matches = useMemo(
     () => filterExercises(exercises.data ?? [], search).slice(0, 30),
     [exercises.data, search],
+  );
+  const recent = useMemo(() => {
+    const byId = new Map((exercises.data ?? []).map((x) => [x.id, x]));
+    return (recentIds.data ?? []).flatMap((id) => byId.get(id) ?? []).slice(0, RECENT);
+  }, [exercises.data, recentIds.data]);
+
+  const row = (x: Exercise) => (
+    <li key={x.id}>
+      <button
+        type="button"
+        className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
+        onClick={() => {
+          onPick(x);
+          setAdded((n) => n + 1);
+          // Ready for the next search without deleting the last one.
+          if (search) {
+            setSearch("");
+            searchBox.current?.focus();
+          }
+        }}
+      >
+        <span>
+          <span className="text-sm font-medium">{x.name}</span>
+          <span className="block text-xs text-muted">{exerciseSubtitle(x)}</span>
+        </span>
+        <span className="text-sm text-muted">{single ? "Choose" : "Add"}</span>
+      </button>
+    </li>
   );
 
   return (
@@ -50,41 +84,27 @@ export function ExercisePicker({
       />
       <ErrorText>{exercises.isError && "Could not load exercises."}</ErrorText>
       {!listOpen ? (
-        <button
-          type="button"
-          className="self-start text-sm font-medium text-accent hover:underline"
-          onClick={() => setBrowsing(true)}
-        >
-          Browse all exercises
-        </button>
+        <>
+          {recent.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <h4 className="label">Recent</h4>
+              <ul className="divide-y divide-line">{recent.map(row)}</ul>
+            </div>
+          )}
+          <button
+            type="button"
+            className="self-start text-sm font-medium text-accent hover:underline"
+            onClick={() => setBrowsing(true)}
+          >
+            Browse all exercises
+          </button>
+        </>
       ) : (
         <>
           {exercises.isPending && <p className="text-sm text-muted">Loading exercises…</p>}
           {exercises.isSuccess && matches.length === 0 && <p className="text-sm text-muted">No exercises match.</p>}
           <ul className="max-h-80 divide-y divide-line overflow-y-auto">
-            {matches.map((x) => (
-              <li key={x.id}>
-                <button
-                  type="button"
-                  className="flex w-full items-center justify-between gap-3 py-2 text-left hover:bg-surface"
-                  onClick={() => {
-                    onPick(x);
-                    setAdded((n) => n + 1);
-                    // Ready for the next search without deleting the last one.
-                    if (search) {
-                      setSearch("");
-                      searchBox.current?.focus();
-                    }
-                  }}
-                >
-                  <span>
-                    <span className="text-sm font-medium">{x.name}</span>
-                    <span className="block text-xs text-muted">{exerciseSubtitle(x)}</span>
-                  </span>
-                  <span className="text-sm text-muted">{single ? "Choose" : "Add"}</span>
-                </button>
-              </li>
-            ))}
+            {matches.map(row)}
           </ul>
           {browsing && !search.trim() && (
             <button

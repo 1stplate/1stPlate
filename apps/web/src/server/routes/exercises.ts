@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, asc, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, max, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
@@ -72,6 +72,21 @@ export const exerciseRoutes = new Hono<AuthEnv>()
       .where(visibleTo(userId))
       .orderBy(asc(exercise.name));
     return c.json(rows.map(({ ownerId, ...row }) => ({ ...row, custom: ownerId !== null })), 200);
+  })
+  // Ids of the exercises in the user's latest workouts, most recent first.
+  .get("/recent", async (c) => {
+    const userId = c.get("user").id;
+    const last = max(workout.startedAt);
+    const rows = await db
+      .select({ id: workoutExercise.exerciseId })
+      .from(workoutExercise)
+      .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+      .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
+      .where(and(eq(workout.userId, userId), isNull(workout.deletedAt), isNull(workoutExercise.deletedAt), visibleTo(userId)))
+      .groupBy(workoutExercise.exerciseId)
+      .orderBy(desc(last))
+      .limit(10);
+    return c.json(rows.map((r) => r.id), 200);
   })
   .get("/:id", zValidator("param", idParam), async (c) => {
     const userId = c.get("user").id;

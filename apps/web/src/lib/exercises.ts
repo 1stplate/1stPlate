@@ -11,6 +11,14 @@ export function useExercises() {
   });
 }
 
+/** Ids of the exercises in the user's latest workouts, most recent first. */
+export function useRecentExercises() {
+  return useQuery({
+    queryKey: ["exercises", "recent"],
+    queryFn: async () => (await ok(api.exercises.recent.$get())).json(),
+  });
+}
+
 /** The categories in use ("strength", "outdoor", "water sports", ...), sorted, for a filter. */
 export const categoriesOf = (exercises: { category: string | null }[]) =>
   [...new Set(exercises.flatMap((e) => (e.category ? [e.category] : [])))].sort();
