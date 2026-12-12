@@ -30,6 +30,8 @@ const RULES: [method: string, path: RegExp, event: WebhookEvent, key?: "id" | "d
   ["PUT", /^\/nutrition\/target$/, "nutrition_target.updated"],
   ["PUT", new RegExp(`^/mood/${DAY}$`), "mood.logged"],
   ["DELETE", new RegExp(`^/mood/${DAY}$`), "mood.deleted", "day"],
+  ["PUT", new RegExp(`^/stress/${DAY}$`), "stress.logged"],
+  ["DELETE", new RegExp(`^/stress/${DAY}$`), "stress.deleted", "day"],
   ["POST", /^\/exercises$/, "exercise.created"],
   ["PATCH", new RegExp(`^/exercises/${ID}$`), "exercise.updated"],
   ["DELETE", new RegExp(`^/exercises/${ID}$`), "exercise.deleted", "id"],

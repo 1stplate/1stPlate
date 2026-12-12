@@ -11,6 +11,7 @@ import { goalInput } from "./routes/goals";
 import { importInput } from "./routes/import";
 import { measurementInput } from "./routes/measurements";
 import { moodInput } from "./routes/mood";
+import { stressInput } from "./routes/stress";
 import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
 import { routineInput } from "./routes/routines";
@@ -635,6 +636,34 @@ export function coachServer(user: User, origin: string) {
     "delete_mood",
     { title: "Delete mood", description: "Delete a day's mood check-in.", inputSchema: z.object({ day: moodInput.day }), annotations: DELETE },
     async ({ day }) => text(await call("DELETE", `/mood/${day}`)),
+  );
+
+  tool(
+    "get_stress",
+    {
+      title: "Stress",
+      description: "Daily stress check-ins (1 to 5, with a note) between two days.",
+      inputSchema: z.object({ from: stressInput.day, to: stressInput.day }),
+      annotations: READ,
+    },
+    async ({ from, to }) => text(await call("GET", `/stress${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_stress",
+    {
+      title: "Log stress",
+      description: "Record the stress check-in for a day (1 = very low, 3 = moderate, 5 = very high).",
+      inputSchema: stressInput.checkIn.extend({ day: stressInput.day }),
+      annotations: WRITE,
+    },
+    async ({ day, ...body }) => text(await call("PUT", `/stress/${day}`, body)),
+  );
+
+  tool(
+    "delete_stress",
+    { title: "Delete stress", description: "Delete a day's stress check-in.", inputSchema: z.object({ day: stressInput.day }), annotations: DELETE },
+    async ({ day }) => text(await call("DELETE", `/stress/${day}`)),
   );
 
   return server;

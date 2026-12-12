@@ -61,10 +61,11 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   custom foods or quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams
   or as calories and percentages. Calories burned in the day's workouts
-  (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has a daily
-  mood check-in (-2 to 2 with a note; 0 is okay). Both show on the dashboard.
+  (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
+  mood (-2 to 2; 0 is okay) and stress (1 to 5) check-ins, each with a note,
+  for today or any past day. Mood also shows on the dashboard.
 - AI coaches: Claude or another MCP app can read and update workouts,
-  templates, routines, supplements, food, goals, measurements, targets and mood through
+  templates, routines, supplements, food, goals, measurements, targets, mood and stress through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
   connect by signing in (OAuth) or with a personal access token from Profile →
   Connections; tokens also work on the API. Pro and up on the hosted instance,

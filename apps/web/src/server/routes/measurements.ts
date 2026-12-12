@@ -27,8 +27,8 @@ const createBody = z
     value: z.number(),
     recordedAt: z.iso.datetime({ offset: true }).optional(),
   })
-  // Mood is one a day, so it goes through /mood.
-  .refine((b) => b.metric !== "mood", { message: "use /mood", path: ["metric"] })
+  // Mood and stress are one a day, so they go through /mood and /stress.
+  .refine((b) => b.metric !== "mood" && b.metric !== "stress", { message: "use /mood or /stress", path: ["metric"] })
   .refine((b) => inRange(b.metric, b.value), {
     message: "value out of range",
     path: ["value"],
