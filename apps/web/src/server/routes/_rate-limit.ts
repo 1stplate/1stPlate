@@ -58,16 +58,16 @@ const tooMany = (c: Context, retryAfter: number) =>
  * neither can be trusted; a made-up bucket shared by everyone would let one
  * visitor use up the limit for all.
  */
-function clientAddress(c: Context) {
+export function clientAddress(headers: Headers) {
   const named = process.env.CLIENT_IP_HEADER?.trim().toLowerCase();
-  const value = c.req.header(named || "x-forwarded-for")?.trim();
+  const value = headers.get(named || "x-forwarded-for")?.trim();
   if (!value || value.includes(",") || value.length > 64) return undefined;
   return value;
 }
 
 /** Limits requests per client address. Skipped when the address is unknown. */
 export const limitByAddress = createMiddleware(async (c, next) => {
-  const address = clientAddress(c);
+  const address = clientAddress(c.req.raw.headers);
   const wait = address ? byAddress(address) : 0;
   if (wait) return tooMany(c, wait);
   await next();

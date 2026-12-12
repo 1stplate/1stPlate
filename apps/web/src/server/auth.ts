@@ -8,8 +8,9 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { adminOrigin } from "@/lib/admin-origin";
 import { accountState, accountStateByEmail, accountStateById } from "./account-deletion";
+import { revokeAllAccess } from "./api-tokens";
 import { db } from "./db";
-import { limiter } from "./routes/_rate-limit";
+import { clientAddress, limiter } from "./routes/_rate-limit";
 import { MCP_SCOPES, mcpResource } from "./mcp-config";
 import {
   emailEnabled,
@@ -109,7 +110,11 @@ export const auth = betterAuth({
           if (!(await isGone(user.id))) sendPasswordResetEmail(user.email, user.name, url);
         }
       : undefined,
-    onPasswordReset: async ({ user }) => sendPasswordChangedEmail(user.email, user.name, appUrl("/sign-in")),
+    // Whoever knew the old password may have made tokens or connected an app; those go too.
+    onPasswordReset: async ({ user }) => {
+      await revokeAllAccess(user.id);
+      sendPasswordChangedEmail(user.email, user.name, appUrl("/sign-in"));
+    },
     // Sign-up answers the same for a taken address, so tell the owner instead.
     onExistingUserSignUp: async ({ user }) => {
       if (!(await isGone(user.id))) sendExistingAccountEmail(user.email, user.name, appUrl("/sign-in"));
@@ -183,6 +188,13 @@ export const auth = betterAuth({
   // holds a single value; otherwise every visitor shares one bucket and a few
   // requests lock sign-in for everybody. CLIENT_IP_HEADER names a header the
   // proxy itself sets, e.g. "fly-client-ip" on Fly.io.
+  // With no usable address (no proxy in front, nothing in the header), Better
+  // Auth would put every visitor in one shared bucket, so a few requests from
+  // anyone would lock sign-in for all. Skip its limit then; sign-in is still
+  // limited per email address above.
+  rateLimit: {
+    customRules: { "/**": (request, current) => (clientAddress(request.headers) ? current : false) },
+  },
   advanced: {
     ipAddress: {
       ipAddressHeaders: [process.env.CLIENT_IP_HEADER?.trim().toLowerCase() || "x-forwarded-for"],

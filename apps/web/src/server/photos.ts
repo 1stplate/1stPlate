@@ -58,8 +58,41 @@ export class NotAnImage extends Error {}
  * only pixels survive, so nothing hidden in the original file is kept.
  */
 export async function processImage(input: Uint8Array) {
+  if (processing >= MAX_PROCESSING + MAX_WAITING) throw new Busy();
+  processing++;
+  try {
+    while (running >= MAX_PROCESSING) await new Promise<void>((resolve) => waiting.push(resolve));
+    running++;
+    try {
+      return await decodeAndEncode(input);
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  } finally {
+    processing--;
+  }
+}
+
+/**
+ * Decoding a large photo takes a lot of memory, so only a few are processed at
+ * once across the server, and only a few more may wait; past that, uploads are
+ * turned away until it catches up.
+ */
+const MAX_PROCESSING = 2;
+const MAX_WAITING = 6;
+let running = 0;
+let processing = 0;
+const waiting: (() => void)[] = [];
+
+/** Too many uploads are being processed; try again shortly. */
+export class Busy extends Error {}
+
+async function decodeAndEncode(input: Uint8Array) {
   // Loaded on first upload, so a broken native install can't stop the server starting.
   const { default: sharp } = await import("sharp");
+  // No cache of decoded images between uploads: memory goes back as soon as each one is done.
+  sharp.cache(false);
   let meta: Metadata;
   try {
     meta = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();

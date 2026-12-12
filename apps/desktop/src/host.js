@@ -88,6 +88,8 @@ export async function startHost({
       MEDIA_DIR: path.join(dataDir, "media"),
       // One person's own computer: webhooks may call apps on it or the local network.
       WEBHOOKS_ALLOW_PRIVATE: "1",
+      // Only requests addressed to this computer, so a web page can't rebind its own name to it.
+      ...(host === "127.0.0.1" && { ALLOWED_HOSTS: `localhost:${port},127.0.0.1:${port}` }),
     },
   });
   child.on("exit", () => {

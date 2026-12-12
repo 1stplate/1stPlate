@@ -4,7 +4,20 @@ import { schema } from "@1stplate/db";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { db } from "./db";
 
-const { apiToken, user } = schema;
+const { apiToken, oauthAccessToken, oauthConsent, oauthRefreshToken, user } = schema;
+
+/**
+ * Cut off every personal access token and connected app of an account, e.g.
+ * after a password reset, when whoever had the old password may have made some.
+ */
+export async function revokeAllAccess(userId: string) {
+  await db.transaction(async (tx) => {
+    await tx.delete(apiToken).where(eq(apiToken.userId, userId));
+    await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
+    await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
+    await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+  });
+}
 
 /** Every personal access token starts with this, so secret scanners and our middleware can spot one. */
 export const TOKEN_PREFIX = "1sp_";

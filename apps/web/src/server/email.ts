@@ -141,6 +141,7 @@ export function sendPasswordChangedEmail(to: string, name: string, signInUrl: st
       heading: "Your password was changed",
       lines: [
         `Hi ${displayName(name)}, the password for your 1stPlate account was just changed and you've been signed out on your other devices.`,
+        "Your access tokens and connected apps were removed too. Make new ones under Profile → Connections.",
         "If this was you, there's nothing else to do.",
       ],
       action: { label: "Sign in", url: signInUrl },
