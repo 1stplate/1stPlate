@@ -1,4 +1,4 @@
-import { boolean, date, numeric, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, integer, numeric, pgEnum, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 
 export const unitSystem = pgEnum("unit_system", ["metric", "imperial"]);
@@ -22,6 +22,8 @@ export const profile = pgTable("profile", {
   heightM: numeric({ mode: "number" }),
   birthDate: date({ mode: "string" }),
   sex: sex(),
+  /** Weekday of the weekly check-in, 0 = Monday. Sunday by default. */
+  checkInDay: integer().notNull().default(6),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true })
     .notNull()

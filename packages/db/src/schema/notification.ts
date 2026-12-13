@@ -13,6 +13,8 @@ export const notificationSetting = pgTable("notification_setting", {
   routineReminders: boolean().notNull().default(true),
   /** Send the reminder this many minutes before the routine's time. */
   leadMinutes: integer().notNull().default(0),
+  /** Remind on the weekly check-in day until it's done. */
+  checkInReminders: boolean().notNull().default(true),
   /** Local clock times ("22:00", "07:00"). Nothing is sent between them; both null means no quiet hours. */
   quietFrom: text(),
   quietTo: text(),
@@ -54,4 +56,17 @@ export const routineReminder = pgTable(
     sentAt: ts().notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.routineId, t.day] })],
+);
+
+/** A weekly check-in reminder already sent for one day, so each goes out once. Kept a week. */
+export const checkInReminder = pgTable(
+  "check_in_reminder",
+  {
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date({ mode: "string" }).notNull(),
+    sentAt: ts().notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
 );

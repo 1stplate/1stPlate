@@ -12,6 +12,7 @@ import { RoutineStatus } from "@/components/routine-status";
 import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterTile } from "@/components/water-card";
+import { CheckInDueCard } from "@/components/weekly-check-in";
 import { workoutLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
@@ -77,6 +78,7 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
 
   return (
     <>
+      <CheckInDueCard />
       <TodayRoutines today={today} unit={unit} />
       <GoalsCard unit={unit} timeZone={timeZone} />
 

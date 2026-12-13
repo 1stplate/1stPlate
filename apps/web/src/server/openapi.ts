@@ -109,6 +109,9 @@ const DOCS: Record<string, Doc> = {
   "GET /stress": { summary: "Stress check-ins between two days" },
   "PUT /stress/{day}": { summary: "Record a day's stress (-2 to 2)" },
   "DELETE /stress/{day}": { summary: "Delete a day's stress" },
+  "GET /weekly-check-ins": { summary: "Weekly check-ins between two days" },
+  "PUT /weekly-check-ins/{day}": { summary: "Record a weekly check-in (1 to 10 per area)" },
+  "DELETE /weekly-check-ins/{day}": { summary: "Delete a weekly check-in" },
 
   "GET /photos": { summary: "Progress photos" },
   "POST /photos": { summary: "Upload a progress photo (multipart form)" },
@@ -254,7 +257,7 @@ export function openApiSpec(routes: Route[], serverUrl: string) {
                       id: { type: "string", format: "uuid", description: "Same as 1stPlate-Delivery; the same on retries." },
                       event: { type: "string", const: e.name },
                       createdAt: { type: "string", format: "date-time" },
-                      data: { description: "The API's response to the change, or `{ id }` (`{ day }` for mood and stress) for deletions." },
+                      data: { description: "The API's response to the change, or `{ id }` (`{ day }` for mood, stress and weekly check-ins) for deletions." },
                     },
                   },
                 },

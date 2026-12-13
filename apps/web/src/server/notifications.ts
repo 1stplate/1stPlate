@@ -1,10 +1,11 @@
 import { schema } from "@1stplate/db";
-import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, like, lt, sql } from "drizzle-orm";
 import { sendNotification, WebPushError } from "web-push";
+import { checkInDue } from "@/lib/life-areas";
 import { addDays, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { db } from "./db";
 
-const { notificationSetting, profile, pushSubscription, routine, routineCheck, routineItem, routineReminder } = schema;
+const { checkInReminder, measurement, notificationSetting, profile, pushSubscription, routine, routineCheck, routineItem, routineReminder } = schema;
 
 /**
  * Push notifications through the browser Push API. Off unless the server has
@@ -159,15 +160,68 @@ export async function sendDueReminders(now = new Date()) {
   }
 }
 
+/** Local time the weekly check-in reminder goes out. */
+const CHECK_IN_TIME = "09:00";
+
+/** The day of the user's latest weekly check-in, if any. */
+async function latestCheckIn(userId: string) {
+  const [row] = await db
+    .select({ sourceId: measurement.sourceId })
+    .from(measurement)
+    .where(and(eq(measurement.userId, userId), eq(measurement.source, "manual"), like(measurement.sourceId, "life:%"), isNull(measurement.deletedAt)))
+    .orderBy(desc(measurement.sourceId))
+    .limit(1);
+  return row?.sourceId?.slice(5, 15) ?? null;
+}
+
+/** Sends each weekly check-in reminder that has come due and isn't done yet, once. */
+export async function sendDueCheckInReminders(now = new Date()) {
+  if (!vapid()) return;
+  const rows = await db
+    .select({
+      userId: pushSubscription.userId,
+      checkInDay: profile.checkInDay,
+      timeZone: profile.timezone,
+      on: notificationSetting.checkInReminders,
+      quietFrom: notificationSetting.quietFrom,
+      quietTo: notificationSetting.quietTo,
+    })
+    .from(pushSubscription)
+    .innerJoin(profile, eq(profile.userId, pushSubscription.userId))
+    .leftJoin(notificationSetting, eq(notificationSetting.userId, pushSubscription.userId))
+    .groupBy(pushSubscription.userId, profile.userId, notificationSetting.userId);
+
+  for (const r of rows) {
+    if (r.on === false) continue;
+    const due = dueDays(
+      { days: [r.checkInDay], time: CHECK_IN_TIME, timeZone: r.timeZone, lead: 0, quietFrom: r.quietFrom ?? null, quietTo: r.quietTo ?? null },
+      now,
+    );
+    for (const day of due) {
+      if (!checkInDue(day, r.checkInDay, await latestCheckIn(r.userId)).due) continue;
+      const claimed = await db.insert(checkInReminder).values({ userId: r.userId, day }).onConflictDoNothing().returning();
+      if (claimed.length === 0) continue;
+      await sendPush(
+        r.userId,
+        { title: "Weekly check-in", body: "How did this week go?", url: "/recovery/weekly", tag: "weekly-check-in" },
+        LATE_MS / 1000,
+      );
+    }
+  }
+}
+
 /** Checks for due reminders every minute while the server runs. */
 export function startReminderSchedule() {
   if (!vapid()) return;
-  const run = () => void sendDueReminders().catch((e) => console.error("reminders failed", e));
+  const run = () => {
+    void sendDueReminders().catch((e) => console.error("reminders failed", e));
+    void sendDueCheckInReminders().catch((e) => console.error("check-in reminders failed", e));
+  };
   const prune = () =>
-    db
-      .delete(routineReminder)
-      .where(lt(routineReminder.sentAt, new Date(Date.now() - 7 * 86_400_000)))
-      .catch((e) => console.error("reminder prune failed", e));
+    Promise.all([
+      db.delete(routineReminder).where(lt(routineReminder.sentAt, new Date(Date.now() - 7 * 86_400_000))),
+      db.delete(checkInReminder).where(lt(checkInReminder.sentAt, new Date(Date.now() - 7 * 86_400_000))),
+    ]).catch((e) => console.error("reminder prune failed", e));
   setInterval(run, 60_000).unref();
   setInterval(prune, 86_400_000).unref();
   run();

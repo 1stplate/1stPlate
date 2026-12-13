@@ -13,6 +13,7 @@ import { importInput } from "./routes/import";
 import { measurementInput } from "./routes/measurements";
 import { moodInput } from "./routes/mood";
 import { stressInput } from "./routes/stress";
+import { LIFE_AREAS_TEXT, weeklyCheckInInput } from "./routes/weekly-check-ins";
 import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
 import { routineInput } from "./routes/routines";
@@ -28,6 +29,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Days are "YYYY-MM-DD" in the person's time zone (get_profile). Times are ISO 8601 with an offset.
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
+- A weekly check-in scores health, finance, connection and pursuit 1 to 10, each directly or through its sub-areas (then the area is their average). The day it's due is checkInDay in get_profile (0 = Monday).
 - Supplements are scheduled only through routines. Find ids with list_supplements.
 - Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
 - Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
@@ -97,7 +99,7 @@ export function coachServer(user: User, origin: string) {
     },
   );
 
-  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date and sex.", annotations: READ }, async () =>
+  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date, sex and weekly check-in day.", annotations: READ }, async () =>
     text(await call("GET", "/profile")),
   );
 
@@ -707,6 +709,39 @@ export function coachServer(user: User, origin: string) {
     "delete_stress",
     { title: "Delete stress", description: "Delete a day's stress check-in.", inputSchema: z.object({ day: stressInput.day }), annotations: DELETE },
     async ({ day }) => text(await call("DELETE", `/stress/${day}`)),
+  );
+
+  tool(
+    "get_weekly_check_ins",
+    {
+      title: "Weekly check-ins",
+      description: "Weekly check-ins between two days, oldest first. Each area has a score (1 to 10) and any sub-area scores.",
+      inputSchema: z.object({ from: weeklyCheckInInput.day, to: weeklyCheckInInput.day }),
+      annotations: READ,
+    },
+    async ({ from, to }) => text(await call("GET", `/weekly-check-ins${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_weekly_check_in",
+    {
+      title: "Log weekly check-in",
+      description: `Record a weekly check-in for a day, replacing any that day. Score each area 1 to 10 with \`score\`, or its sub-areas with \`parts\`, not both. Areas: ${LIFE_AREAS_TEXT}.`,
+      inputSchema: z.object({ day: weeklyCheckInInput.day, areas: weeklyCheckInInput.checkIn }),
+      annotations: WRITE,
+    },
+    async ({ day, areas }) => text(await call("PUT", `/weekly-check-ins/${day}`, areas)),
+  );
+
+  tool(
+    "delete_weekly_check_in",
+    {
+      title: "Delete weekly check-in",
+      description: "Delete a day's weekly check-in.",
+      inputSchema: z.object({ day: weeklyCheckInInput.day }),
+      annotations: DELETE,
+    },
+    async ({ day }) => text(await call("DELETE", `/weekly-check-ins/${day}`)),
   );
 
   return server;

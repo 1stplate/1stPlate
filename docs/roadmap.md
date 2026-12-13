@@ -64,16 +64,18 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   or as calories and percentages. Calories burned in the day's workouts
   (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
   mood (-2 to 2; 0 is okay) and stress (-2 to 2; 0 is moderate) check-ins, each with a note,
-  for today or any past day. Mood also shows on the dashboard.
+  for today or any past day. Mood also shows on the dashboard. A weekly
+  check-in scores health, finance, connection and pursuit 1 to 10 (or their
+  sub-areas) on a chosen day, with a spider chart and week-over-week changes.
 - AI coaches: Claude or another MCP app can read and update workouts,
-  templates, routines, supplements, food, goals, measurements, targets, mood and stress through
+  templates, routines, supplements, food, goals, measurements, targets, mood, stress and weekly check-ins through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
   connect by signing in (OAuth) or with a personal access token from Profile →
   Connections; tokens also work on the API. Pro and up on the hosted instance,
   free everywhere else.
 - A documented API (OpenAPI at `/api/v1/openapi.json`, rendered at
   https://www.1stplate.com/developers) with personal access tokens and signed
-  webhooks for 23 events ([#27](https://github.com/1stplate/1stplate/issues/27)).
+  webhooks for 30 events ([#27](https://github.com/1stplate/1stplate/issues/27)).
 - The exercise library also holds 111 whole-session activities (outdoor,
   water and winter sports, team sports, classes), covering every Apple
   Fitness workout type, and the list filters by type

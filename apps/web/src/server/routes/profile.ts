@@ -29,6 +29,8 @@ const patchBody = z.object({
     .nullable()
     .optional(),
   sex: z.enum(profile.sex.enumValues).nullable().optional(),
+  /** Weekly check-in day, 0 = Monday. */
+  checkInDay: z.number().int().min(0).max(6).optional(),
 });
 
 const columns = {
@@ -39,6 +41,7 @@ const columns = {
   heightM: profile.heightM,
   birthDate: profile.birthDate,
   sex: profile.sex,
+  checkInDay: profile.checkInDay,
 };
 
 export const profileRoutes = new Hono<AuthEnv>()
