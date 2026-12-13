@@ -172,14 +172,18 @@ function SettingsSection({ settings }: { settings: Settings }) {
   return (
     <section className="flex flex-col gap-4">
       <SectionHeading
-        title="Routine reminders"
+        title="Reminders"
         description={
           <>
             Sent for{" "}
             <Link href="/dashboard/routines" className="font-medium text-accent">
               routines
             </Link>{" "}
-            that have days and a time set.
+            with days and a time, and at 9:00 on your{" "}
+            <Link href="/recovery/weekly" className="font-medium text-accent">
+              weekly check-in
+            </Link>{" "}
+            day.
           </>
         }
         onEdit={editing ? undefined : edit}
@@ -191,6 +195,7 @@ function SettingsSection({ settings }: { settings: Settings }) {
             e.preventDefault();
             save.mutate({
               routineReminders: draft.routineReminders,
+              checkInReminders: draft.checkInReminders,
               leadMinutes: draft.leadMinutes,
               quietFrom: quiet ? (draft.quietFrom ?? "22:00") : null,
               quietTo: quiet ? (draft.quietTo ?? "07:00") : null,
@@ -198,7 +203,7 @@ function SettingsSection({ settings }: { settings: Settings }) {
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Reminders">
+            <Field label="Routines">
               <Select value={draft.routineReminders ? "on" : "off"} onChange={(e) => setDraft({ ...draft, routineReminders: e.target.value === "on" })}>
                 <option value="on">On</option>
                 <option value="off">Off</option>
@@ -211,6 +216,12 @@ function SettingsSection({ settings }: { settings: Settings }) {
                     {leadLabel(n)}
                   </option>
                 ))}
+              </Select>
+            </Field>
+            <Field label="Weekly check-in">
+              <Select value={draft.checkInReminders ? "on" : "off"} onChange={(e) => setDraft({ ...draft, checkInReminders: e.target.value === "on" })}>
+                <option value="on">On</option>
+                <option value="off">Off</option>
               </Select>
             </Field>
           </div>
@@ -241,8 +252,9 @@ function SettingsSection({ settings }: { settings: Settings }) {
       ) : (
         <DetailList
           items={[
-            { label: "Reminders", value: settings.routineReminders ? "On" : "Off" },
+            { label: "Routines", value: settings.routineReminders ? "On" : "Off" },
             { label: "When", value: leadLabel(settings.leadMinutes) },
+            { label: "Weekly check-in", value: settings.checkInReminders ? "On" : "Off" },
             { label: "Quiet hours", value: quietHours },
           ]}
         />

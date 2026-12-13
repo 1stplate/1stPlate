@@ -225,6 +225,13 @@
       "when": 1797119676264,
       "tag": "0031_stress_centered",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797178349974,
+      "tag": "0032_weekly_check_in",
+      "breakpoints": true
     }
   ]
 }

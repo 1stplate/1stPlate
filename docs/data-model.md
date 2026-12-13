@@ -30,7 +30,8 @@ all trigger them.
 `push_subscription` is one device that gets push notifications, removed when
 the push service says it's gone. `notification_setting` holds when to send
 them (no row means the defaults). `routine_reminder` records each reminder
-sent, so it goes out once, and is kept a week.
+sent, so it goes out once, and is kept a week; `check_in_reminder` does the
+same for weekly check-ins.
 
 ## Account deletion
 
@@ -227,6 +228,7 @@ Initial metric names and canonical units:
 | `water` | `L` (one drink) | point |
 | `mood` | `score` (-2 to 2, 0 is okay); one a day, `source_id` `day:<date>` | point |
 | `stress` | `score` (-2 to 2, 0 is moderate); one a day, `source_id` `stress:<date>` | point |
+| `life_<area>`, `life_<area>_<part>` | `score` (1 to 10); a weekly check-in, `source_id` `life:<date>:<metric>`. Areas: `health` (`body`, `mind`, `soul`), `finance` (`spending`, `savings`, `investments`), `connection` (`friendship`, `family`, `romance`), `pursuit` (`career`, `creativity`, `joy`). An area scored by its parts has no row; its score is their average. | point |
 | `neck_circumference`, `shoulder_circumference`, `chest_circumference`, `waist_circumference`, `hip_circumference`, `bicep_circumference`, `forearm_circumference`, `thigh_circumference`, `calf_circumference` | `m` | point |
 
 The metrics that can be logged by hand, with their allowed ranges, are listed

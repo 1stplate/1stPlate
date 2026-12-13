@@ -20,6 +20,7 @@ const clockTime = z.string().regex(CLOCK_TIME);
 const settingsBody = z
   .object({
     routineReminders: z.boolean().optional(),
+    checkInReminders: z.boolean().optional(),
     leadMinutes: z
       .number()
       .int()
@@ -43,10 +44,11 @@ const idParam = z.object({ id: z.uuid() });
 const settingColumns = {
   routineReminders: notificationSetting.routineReminders,
   leadMinutes: notificationSetting.leadMinutes,
+  checkInReminders: notificationSetting.checkInReminders,
   quietFrom: notificationSetting.quietFrom,
   quietTo: notificationSetting.quietTo,
 };
-const defaults = { routineReminders: true, leadMinutes: 0, quietFrom: null, quietTo: null };
+const defaults = { routineReminders: true, leadMinutes: 0, checkInReminders: true, quietFrom: null, quietTo: null };
 
 /** Push notifications: when to send them and which devices get them. */
 export const notificationRoutes = new Hono<AuthEnv>()
