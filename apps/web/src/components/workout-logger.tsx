@@ -6,8 +6,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExercisePicker } from "@/components/exercise-picker";
+import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/components/interval-timer";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { carriesLoad } from "@/lib/energy";
 import { RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
 import {
@@ -48,6 +50,8 @@ type DraftExercise = {
   exerciseId: string;
   name: string;
   trackingType: TrackingType;
+  /** Logged with the weight carried, like rucking. */
+  loaded: boolean;
   supersetGroup: number | null;
   restSeconds: number | null;
   notes: string | null;
@@ -69,6 +73,10 @@ const FIELDS: Record<TrackingType, Field[]> = {
   duration: ["duration"],
   distance_duration: ["distance", "duration"],
 };
+
+/** The fields shown for an exercise: a carried load adds weight. */
+const fieldsOf = (e: { trackingType: TrackingType; loaded: boolean }): Field[] =>
+  e.loaded ? ["weight", ...FIELDS[e.trackingType]] : FIELDS[e.trackingType];
 
 /** The fields a set needs before it can be ticked done. */
 const REQUIRED: Record<TrackingType, Field[]> = {
@@ -125,6 +133,7 @@ function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
       exerciseId: e.exerciseId,
       name: e.exercise.name,
       trackingType: e.exercise.trackingType,
+      loaded: carriesLoad(e.exercise.sourceId),
       supersetGroup: e.supersetGroup,
       restSeconds: e.restSeconds,
       notes: e.notes,
@@ -293,6 +302,8 @@ export function WorkoutLogger({
   const [ending, setEnding] = useState<"finish" | "discard" | null>(null);
   const [minimized, setMinimized] = useState(false);
   const timer = useRestTimer(workout.id);
+  const intervals = useIntervals(workout.id);
+  const { markLogged } = intervals;
   const [sticky, setSticky] = useState<Record<string, string>>(workout.stickyNotes ?? {});
   const stickyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
@@ -364,9 +375,9 @@ export function WorkoutLogger({
     const filled = { ...set };
     if (before) {
       const text = fieldText(before, unit);
-      for (const f of FIELDS[e.trackingType]) if (!filled[f].trim()) filled[f] = text[f];
+      for (const f of fieldsOf(e)) if (!filled[f].trim()) filled[f] = text[f];
     }
-    const bad = FIELDS[e.trackingType].filter((f) => parseField(f, filled[f], unit) === undefined);
+    const bad = fieldsOf(e).filter((f) => parseField(f, filled[f], unit) === undefined);
     const missing = REQUIRED[e.trackingType].filter((f) => !filled[f].trim());
     const problems = [...bad, ...(e.trackingType === "distance_duration" && missing.length < 2 ? [] : missing)];
     if (problems.length > 0) {
@@ -385,8 +396,47 @@ export function WorkoutLogger({
     // In a superset, rest comes after the last exercise of the round.
     const next = draft.exercises[index + 1];
     const midSuperset = e.supersetGroup !== null && next?.supersetGroup === e.supersetGroup;
-    if (!midSuperset) timer.start(e.restSeconds ?? DEFAULT_REST);
+    if (!midSuperset && !intervals.intervals) timer.start(e.restSeconds ?? DEFAULT_REST);
   }
+
+  function startIntervals(e: DraftExercise, plan: IntervalPlan) {
+    timer.stop();
+    intervals.start(e.id, e.name, plan);
+  }
+
+  /** Ticks a set for each finished work round: the next open sets first, then copies of the last. */
+  const loggedTo = useRef<{ id: string; n: number } | null>(null);
+  const logRounds = useCallback(
+    (done: number) => {
+      const iv = intervals.intervals;
+      if (!iv) return;
+      // Guards against the same rounds being logged twice before state catches up.
+      const from = loggedTo.current?.id === iv.id ? Math.max(iv.logged, loggedTo.current.n) : iv.logged;
+      if (done <= from) return;
+      loggedTo.current = { id: iv.id, n: done };
+      const count = done - from;
+      markLogged(done);
+      const at = new Date().toISOString();
+      const duration = formatDuration(iv.work);
+      setDraft((d) => ({
+        ...d,
+        exercises: d.exercises.map((x) => {
+          if (x.id !== iv.rowId) return x;
+          const sets = [...x.sets];
+          for (let i = 0; i < count; i++) {
+            const open = sets.findIndex((s) => !s.completedAt);
+            if (open >= 0) sets[open] = { ...sets[open], duration, completedAt: at };
+            else {
+              const prev = sets.at(-1);
+              sets.push({ ...(prev ?? emptySet()), id: crypto.randomUUID(), duration, rpe: null, completedAt: at });
+            }
+          }
+          return { ...x, sets };
+        }),
+      }));
+    },
+    [intervals.intervals, markLogged],
+  );
 
   const finish = useMutation({
     mutationFn: async () => {
@@ -397,6 +447,7 @@ export function WorkoutLogger({
     },
     onSuccess: () => {
       timer.stop();
+      intervals.stop();
       queryClient.setQueryData(currentWorkoutKey, null);
       void queryClient.invalidateQueries({ queryKey: ["workouts"] });
     },
@@ -406,6 +457,7 @@ export function WorkoutLogger({
     mutationFn: () => ok(api.workouts[":id"].$delete({ param: { id: workout.id } })),
     onSuccess: () => {
       timer.stop();
+      intervals.stop();
       if (finished) {
         queryClient.removeQueries({ queryKey: ["workouts", workout.id] });
         void queryClient.invalidateQueries({ queryKey: ["workouts"] });
@@ -466,8 +518,18 @@ export function WorkoutLogger({
     });
   }
 
-  const restBar = timer.rest && !finished && (
-    <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />
+  const intervalRow = intervals.intervals && draft.exercises.some((e) => e.id === intervals.intervals!.rowId);
+  const restBar = finished ? null : intervalRow ? (
+    <IntervalBar
+      intervals={intervals.intervals!}
+      onRounds={logRounds}
+      onPause={intervals.pause}
+      onResume={intervals.resume}
+      onSkip={intervals.skip}
+      onStop={intervals.stop}
+    />
+  ) : (
+    timer.rest && <RestBar rest={timer.rest} onAdjust={timer.adjust} onStop={timer.stop} />
   );
 
   const endPanel = ending && (
@@ -633,12 +695,17 @@ export function WorkoutLogger({
               invalid={invalid}
               records={records}
               finished={finished}
+              intervalsRunning={!!intervals.intervals}
+              onIntervals={(plan) => startIntervals(e, plan)}
               sticky={sticky[e.exerciseId] ?? ""}
               onSticky={(note) => changeSticky(e.exerciseId, note)}
               onChange={(change) => updateExercise(e.id, change)}
               onToggle={(s) => toggleDone(i, s)}
               onMove={(by) => move(i, by)}
-              onRemove={() => update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }))}
+              onRemove={() => {
+                if (intervals.intervals?.rowId === e.id) intervals.stop();
+                update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }));
+              }}
             />
           </li>
         ))}
@@ -656,6 +723,7 @@ export function WorkoutLogger({
                   exerciseId: x.id,
                   name: x.name,
                   trackingType: x.trackingType,
+                  loaded: carriesLoad(x.sourceId),
                   supersetGroup: null,
                   restSeconds: null,
                   notes: null,
@@ -729,6 +797,8 @@ function ExerciseCard({
   invalid,
   records,
   finished,
+  intervalsRunning,
+  onIntervals,
   sticky,
   onSticky,
   onChange,
@@ -745,6 +815,8 @@ function ExerciseCard({
   invalid: Set<string>;
   records: Map<string, RecordKind[]>;
   finished: boolean;
+  intervalsRunning: boolean;
+  onIntervals: (plan: IntervalPlan) => void;
   /** The user's note on this exercise, kept between workouts. */
   sticky: string;
   onSticky: (note: string) => void;
@@ -761,6 +833,8 @@ function ExerciseCard({
   const hasNotes = !!e.notes?.trim() || !!sticky.trim();
   const showWorkoutNote = !sticky.trim() || !!e.notes || addingNote;
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
+  const [settingUp, setSettingUp] = useState(false);
+  const timed = e.trackingType === "duration" || e.trackingType === "distance_duration";
 
   const setSet = (id: string, patch: Partial<DraftSet>) =>
     onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
@@ -779,12 +853,12 @@ function ExerciseCard({
     });
 
   const labels: Record<Field, string> = {
-    weight: weightUnit(unit),
+    weight: e.loaded ? `Pack ${weightUnit(unit)}` : weightUnit(unit),
     reps: "Reps",
     duration: "Time",
     distance: distanceUnit(unit),
   };
-  const fields = FIELDS[e.trackingType];
+  const fields = fieldsOf(e);
   const columns = fields.length + 4;
 
   const describe = (p: PreviousSet) => {
@@ -800,7 +874,10 @@ function ExerciseCard({
       case "duration":
         return t.duration || "–";
       case "distance_duration":
-        return [t.distance && `${t.distance} ${labels.distance}`, t.duration].filter(Boolean).join(" in ") || "–";
+        return (
+          ([t.distance && `${t.distance} ${labels.distance}`, t.duration].filter(Boolean).join(" in ") || "–") +
+          (t.weight && Number(t.weight) !== 0 ? `, ${t.weight} ${weightUnit(unit)} pack` : "")
+        );
     }
   };
 
@@ -1113,7 +1190,28 @@ function ExerciseCard({
           </Select>
         </label>
         )}
+        {!finished && timed && !settingUp && (
+          <button
+            type="button"
+            className="text-muted hover:text-foreground disabled:opacity-30"
+            disabled={intervalsRunning}
+            title={intervalsRunning ? "An interval timer is already running" : undefined}
+            onClick={() => setSettingUp(true)}
+          >
+            Intervals
+          </button>
+        )}
       </div>
+      {settingUp && !finished && (
+        <IntervalSetup
+          exerciseId={e.exerciseId}
+          onCancel={() => setSettingUp(false)}
+          onStart={(plan) => {
+            setSettingUp(false);
+            onIntervals(plan);
+          }}
+        />
+      )}
     </div>
   );
 }

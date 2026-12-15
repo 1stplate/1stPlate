@@ -27,6 +27,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 
 - Units are SI: kilograms, metres, seconds, litres. Convert from what the person says, and check get_profile for their unit preference when talking back.
 - Days are "YYYY-MM-DD" in the person's time zone (get_profile). Times are ISO 8601 with an offset.
+- On a rucking set, weightKg is the pack's weight.
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
 - A weekly check-in scores health, finance, connection and pursuit 1 to 10, each directly or through its sub-areas (then the area is their average). The day it's due is checkInDay in get_profile (0 = Monday).

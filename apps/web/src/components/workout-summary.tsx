@@ -35,7 +35,7 @@ function describeSet(tracking: Exercise["exercise"]["trackingType"], s: SetRow, 
         ]
           .filter(Boolean)
           .join(" in ") || "–"
-      );
+      ) + (s.weightKg ? `, ${formatWeight(s.weightKg, unit)} ${weightUnit(unit)} pack` : "");
   }
 }
 

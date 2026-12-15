@@ -21,7 +21,7 @@ const setBody = z.object({
   /** Clients may supply ids for every row so workouts can be logged offline. */
   id: z.uuid().optional(),
   setType: z.enum(workoutSet.setType.enumValues).default("working"),
-  /** On a bodyweight set, weight added (+) or assistance (-). */
+  /** On a bodyweight set, weight added (+) or assistance (-). On a ruck, the pack. */
   weightKg: z.number().min(-500).max(9999).nullable().default(null),
   reps: count(1000),
   durationS: count(86_400),
@@ -397,6 +397,7 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
       exercise: {
         name: exercise.name,
         trackingType: exercise.trackingType,
+        sourceId: exercise.sourceId,
         primaryMuscle: exercise.primaryMuscle,
         equipment: exercise.equipment,
       },
