@@ -21,7 +21,7 @@ export function ExercisePicker({
   onDone,
   single = false,
 }: {
-  onPick: (e: { id: string; name: string; trackingType: TrackingType }) => void;
+  onPick: (e: { id: string; name: string; trackingType: TrackingType; sourceId: string | null }) => void;
   onDone: () => void;
   single?: boolean;
 }) {

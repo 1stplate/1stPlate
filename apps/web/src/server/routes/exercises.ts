@@ -42,6 +42,8 @@ const summary = {
   id: exercise.id,
   name: exercise.name,
   trackingType: exercise.trackingType,
+  /** The built-in library's id; null for custom exercises. */
+  sourceId: exercise.sourceId,
   category: exercise.category,
   primaryMuscle: exercise.primaryMuscle,
   equipment: exercise.equipment,

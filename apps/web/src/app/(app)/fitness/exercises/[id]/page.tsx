@@ -58,7 +58,7 @@ function describeSet(s: HistorySet, tracking: TrackingType, unit: UnitSystem) {
         [s.distanceM !== null && `${formatDistance(s.distanceM, unit)} ${distanceUnit(unit)}`, s.durationS !== null && formatDuration(s.durationS)]
           .filter(Boolean)
           .join(" in ") || "–"
-      );
+      ) + (s.weightKg ? `, ${formatWeight(s.weightKg, unit)} ${weightUnit(unit)} pack` : "");
   }
 }
 

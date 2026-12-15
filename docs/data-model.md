@@ -160,7 +160,8 @@ workout                       a performed session; ended_at null = in progress
 `exercise.tracking_type` says which fields a set records: `weight_reps`,
 `bodyweight_reps`, `duration`, `distance_duration`. Set types are `warmup`,
 `working`, `drop`, `failure`. On a `bodyweight_reps` set, `weight_kg` is
-weight added (+) or assistance (-), and is usually empty.
+weight added (+) or assistance (-), and is usually empty. On a rucking set,
+`weight_kg` is the pack, and it counts toward calories burned.
 
 Built-in rows come from two seed files (`packages/db/seed`): gym exercises
 from free-exercise-db, and 1stPlate's own whole-session activities (hiking,

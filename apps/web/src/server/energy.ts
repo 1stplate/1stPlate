@@ -55,7 +55,7 @@ export async function burnedFor(tx: Db, userId: string, heads: Head[], bodyweigh
     rows.length === 0
       ? []
       : await tx
-          .select({ workoutExerciseId: workoutSet.workoutExerciseId, durationS: workoutSet.durationS, distanceM: workoutSet.distanceM })
+          .select({ workoutExerciseId: workoutSet.workoutExerciseId, durationS: workoutSet.durationS, distanceM: workoutSet.distanceM, weightKg: workoutSet.weightKg })
           .from(workoutSet)
           .where(and(inArray(workoutSet.workoutExerciseId, rows.map((r) => r.id)), isNull(workoutSet.deletedAt)));
 

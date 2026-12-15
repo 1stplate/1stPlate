@@ -72,11 +72,15 @@ function interpolate(points: [number, number][], x: number) {
   return points[points.length - 1][1];
 }
 
+/** Activities logged with the weight carried (`weightKg` on a timed set), by seed id. */
+const LOADED = new Set(["rucking"]);
+export const carriesLoad = (sourceId: string | null | undefined) => !!sourceId && LOADED.has(sourceId);
+
 export type EnergyExercise = {
   sourceId: string | null;
   category: string | null;
   trackingType: "weight_reps" | "bodyweight_reps" | "duration" | "distance_duration";
-  sets: { durationS: number | null; distanceM: number | null }[];
+  sets: { durationS: number | null; distanceM: number | null; weightKg?: number | null }[];
 };
 
 const metOf = (e: EnergyExercise): number => (e.sourceId ? MET[e.sourceId] : undefined) ?? CATEGORY_MET[e.category ?? ""] ?? LIFTING_MET;
@@ -86,7 +90,8 @@ const MAX_HOURS = 4;
 
 /**
  * Estimated active kcal for a finished workout. Timed sets count for their
- * own time; lifting counts for the rest of the workout's length.
+ * own time; lifting counts for the rest of the workout's length. A carried
+ * load (rucking) is moved at the activity's MET along with the body.
  */
 export function estimateKcal(w: { startedAt: string | Date; endedAt: string | Date; exercises: EnergyExercise[] }, bodyweightKg: number) {
   let kcal = 0;
@@ -99,7 +104,8 @@ export function estimateKcal(w: { startedAt: string | Date; endedAt: string | Da
         if (!s.durationS) continue;
         const curve = e.sourceId ? BY_SPEED[e.sourceId] : undefined;
         const met = curve && s.distanceM ? interpolate(curve, (s.distanceM / s.durationS) * 3.6) : metOf(e);
-        kcal += (met - 1) * bodyweightKg * (s.durationS / 3600);
+        const loadKg = carriesLoad(e.sourceId) ? Math.max(0, s.weightKg ?? 0) : 0;
+        kcal += (met * (bodyweightKg + loadKg) - bodyweightKg) * (s.durationS / 3600);
         timedS += s.durationS;
       }
     } else if (e.sets.length > 0) {
