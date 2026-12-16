@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
+import { dayKey } from "@/lib/schedule";
 
 export type TemplateLibrary = InferResponseType<typeof api.templates.$get, 200>;
 export type TemplateSummary = TemplateLibrary["templates"][number];
@@ -31,9 +32,13 @@ export function useTemplate(id: string) {
   });
 }
 
-/** "Today", "Yesterday", "6 days ago", "3 weeks ago"... */
-export function agoLabel(iso: string, now = Date.now()) {
-  const days = Math.floor((now - Date.parse(iso)) / 86_400_000);
+/**
+ * "Today", "Yesterday", "6 days ago", "3 weeks ago"... Counts calendar days
+ * in `timeZone`, so last night's workout is "Yesterday" the next morning.
+ */
+export function agoLabel(iso: string, timeZone: string, now = Date.now()) {
+  const day = (t: number) => Date.parse(dayKey(new Date(t), timeZone));
+  const days = Math.round((day(now) - day(Date.parse(iso))) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 14) return `${days} days ago`;
