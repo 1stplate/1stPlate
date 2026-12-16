@@ -7,6 +7,7 @@ import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
+import { useProfile } from "@/lib/profile";
 import { agoLabel, TEMPLATES_PATH, type TemplateLibrary as Library, type TemplateSummary, templatesKey, useTemplates } from "@/lib/templates";
 import { useStartWorkout, WorkoutInProgress } from "@/lib/workouts";
 
@@ -436,6 +437,8 @@ function TemplateCard({
   last?: boolean;
 }) {
   const queryClient = useQueryClient();
+  // The profile's time zone decides the day; the device's until it loads.
+  const timeZone = useProfile().data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [menu, setMenu] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -528,7 +531,7 @@ function TemplateCard({
             {t.lastDoneAt && (
               <>
                 <Icon name="clock" size={13} />
-                {agoLabel(t.lastDoneAt)}
+                {agoLabel(t.lastDoneAt, timeZone)}
               </>
             )}
           </span>
