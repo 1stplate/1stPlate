@@ -19,14 +19,15 @@ export function useRoutines() {
   });
 }
 
-/** Scheduled routines from `daysBack` days ago through today, oldest first. */
-export function useSchedule(daysBack = 0) {
+/** Scheduled routines from `daysBack` days ago through `daysAhead` days from today, oldest first. */
+export function useSchedule(daysBack = 0, daysAhead = 0) {
   const timeZone = useProfile().data?.timezone;
   const today = timeZone ? dayKey(new Date(), timeZone) : undefined;
   const from = today && addDays(today, -daysBack);
+  const to = today && addDays(today, daysAhead);
   return useQuery({
-    queryKey: [...scheduleKey, from, today],
-    queryFn: async () => (await ok(api.routines.schedule.$get({ query: { from: from!, to: today! } }))).json(),
+    queryKey: [...scheduleKey, from, to],
+    queryFn: async () => (await ok(api.routines.schedule.$get({ query: { from: from!, to: to! } }))).json(),
     enabled: Boolean(today),
     refetchInterval: 5 * 60_000,
   });

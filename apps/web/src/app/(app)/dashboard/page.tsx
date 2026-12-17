@@ -15,7 +15,8 @@ import { WaterTile } from "@/components/water-card";
 import { CheckInDueCard } from "@/components/weekly-check-in";
 import { workoutLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
-import { type WidgetId, useDashboardWidgets } from "@/lib/dashboard";
+import { useRememberedOpen } from "@/lib/collapsed";
+import { TIMELINE_AHEAD, TIMELINE_BACK, type WidgetId, useDashboardWidgets, useTimelineRange } from "@/lib/dashboard";
 import { useProfile } from "@/lib/profile";
 import { type Occurrence, useSchedule } from "@/lib/routines";
 import { addDays, dayKey, formatClock, occurrenceStatus } from "@/lib/schedule";
@@ -34,7 +35,6 @@ type Summary = {
 };
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const TIMELINE_LENGTH = 12;
 
 export default function DashboardPage() {
   const profile = useProfile();
@@ -101,7 +101,7 @@ function Overview({
     <>
       {shows("check-in") && <CheckInDueCard />}
       {shows("routines") && <TodayRoutines today={today} unit={unit} />}
-      {shows("goals") && <GoalsCard unit={unit} timeZone={timeZone} />}
+      {shows("goals") && <GoalsCard unit={unit} timeZone={timeZone} collapsible />}
 
       {tiles.length > 0 && (
         <section aria-label="Overview" className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3">
@@ -155,17 +155,7 @@ function Overview({
         </section>
       )}
 
-      {shows("timeline") && (
-        <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
-          <h2 className="text-base font-semibold">Timeline</h2>
-          <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
-          {workouts.length > TIMELINE_LENGTH && (
-            <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
-              All workouts →
-            </Link>
-          )}
-        </section>
-      )}
+      {shows("timeline") && <TimelineSection workouts={workouts} timeZone={timeZone} today={today} />}
 
       {nothing && (
         <p className="text-sm text-muted">
@@ -208,11 +198,78 @@ function Tile({
 
 type Entry = { at: string; day: string } & ({ kind: "workout"; workout: Summary } | { kind: "routine"; routine: Occurrence });
 
-/** Days of scheduled routines the timeline looks back over. */
-const ROUTINE_DAYS = 6;
+/** Recent workouts and routines, newest first, over a range the user picks. Collapses to its header. */
+function TimelineSection({ workouts, timeZone, today }: { workouts: Summary[]; timeZone: string; today: string }) {
+  const [open, toggle] = useRememberedOpen("1stplate:timeline-open");
+  const [range, setRange] = useTimelineRange();
+  const from = addDays(today, -range.back);
+  const shown = workouts.filter((w) => dayKey(new Date(w.endedAt ?? w.startedAt), timeZone) >= from);
+  const pick = "min-h-8 rounded-md border border-line bg-raised px-2 text-xs font-medium";
 
-function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone: string; today: string }) {
-  const schedule = useSchedule(ROUTINE_DAYS);
+  return (
+    <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${open ? "" : "pb-3 md:pb-4"}`}>
+        <button type="button" aria-expanded={open} onClick={toggle} className="-my-1 flex min-h-8 flex-1 items-center gap-2 text-left">
+          <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+          <h2 className="text-base font-semibold">Timeline</h2>
+        </button>
+        {open && (
+          <span className="flex gap-1.5">
+            <select
+              aria-label="How far back"
+              value={range.back}
+              onChange={(e) => setRange({ back: Number(e.target.value) })}
+              className={pick}
+            >
+              {TIMELINE_BACK.map((o) => (
+                <option key={o.days} value={o.days}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="How far ahead"
+              value={range.ahead}
+              onChange={(e) => setRange({ ahead: Number(e.target.value) })}
+              className={pick}
+            >
+              {TIMELINE_AHEAD.map((o) => (
+                <option key={o.days} value={o.days}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </span>
+        )}
+      </div>
+      {open && (
+        <>
+          <Timeline workouts={shown} timeZone={timeZone} today={today} back={range.back} ahead={range.ahead} />
+          {workouts.length > 0 && (
+            <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
+              All workouts →
+            </Link>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function Timeline({
+  workouts,
+  timeZone,
+  today,
+  back,
+  ahead,
+}: {
+  workouts: Summary[];
+  timeZone: string;
+  today: string;
+  back: number;
+  ahead: number;
+}) {
+  const schedule = useSchedule(back, ahead);
   const now = useNow(60_000);
   // A workout done for a routine that's finished shows as that routine only.
   const doneRoutines = new Set((schedule.data ?? []).filter((o) => o.doneAt).map((o) => `${o.routineId}:${o.day}`));
@@ -231,21 +288,22 @@ function Timeline({ workouts, timeZone, today }: { workouts: Summary[]; timeZone
   if (entries.length === 0) {
     return (
       <p className="border-t border-line py-4 mt-3 text-sm text-muted">
-        Nothing here yet. Finished workouts and scheduled routines show up here, and meals, sleep and weigh-ins will
-        join them as those areas arrive.
+        Nothing in this range. Finished workouts and scheduled routines show up here.
       </p>
     );
   }
   const time = new Intl.DateTimeFormat(undefined, { timeZone, hour: "2-digit", minute: "2-digit" });
   const dayLabel = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
   const yesterday = addDays(today, -1);
+  const tomorrow = addDays(today, 1);
 
   const days: { key: string; label: string; items: Entry[] }[] = [];
   for (const e of entries) {
     const key = e.day;
     let day = days.at(-1);
     if (day?.key !== key) {
-      const label = key === today ? "Today" : key === yesterday ? "Yesterday" : dayLabel.format(new Date(e.at));
+      const label =
+        key === today ? "Today" : key === yesterday ? "Yesterday" : key === tomorrow ? "Tomorrow" : dayLabel.format(new Date(e.at));
       day = { key, label, items: [] };
       days.push(day);
     }

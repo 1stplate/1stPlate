@@ -73,17 +73,20 @@ function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
+        <div className="flex-1" />
+        {!onLogger && <ResumeCard />}
+        {/* Leaves the app, so it sits apart at the bottom with an arrow. */}
         <a
           href={ROADMAP_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="-mt-4 flex min-h-10 items-center gap-3 rounded-lg px-2.5 text-sm font-medium text-muted hover:text-foreground"
+          className="-mt-2 flex min-h-10 items-center gap-3 rounded-lg border-t border-line px-2.5 pt-2 text-sm font-medium text-muted hover:text-foreground"
         >
           <Icon name="map" size={18} />
-          Roadmap
+          <span className="flex-1">Roadmap</span>
+          <Icon name="external" size={14} />
+          <span className="sr-only">(opens in a new tab)</span>
         </a>
-        <div className="flex-1" />
-        {!onLogger && <ResumeCard />}
       </aside>
 
       <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">

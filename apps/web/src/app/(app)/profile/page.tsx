@@ -160,7 +160,14 @@ function LinkCard({
           <span className="text-xs text-muted">{note}</span>
         </span>
       </span>
-      <Icon name="chevron" size={16} className="text-muted" />
+      {external ? (
+        <>
+          <Icon name="external" size={16} className="text-muted" />
+          <span className="sr-only">(opens in a new tab)</span>
+        </>
+      ) : (
+        <Icon name="chevron" size={16} className="text-muted" />
+      )}
     </>
   );
   const className = "flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 hover:bg-raised";

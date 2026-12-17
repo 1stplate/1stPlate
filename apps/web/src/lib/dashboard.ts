@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
 
@@ -44,4 +45,43 @@ export function useSaveDashboard() {
     },
     onSuccess: (data) => queryClient.setQueryData(["profile"], data),
   });
+}
+
+/** How far back and ahead the dashboard timeline reaches, in days. */
+export const TIMELINE_BACK = [
+  { days: 0, label: "Today" },
+  { days: 2, label: "3 days" },
+  { days: 6, label: "Week" },
+  { days: 13, label: "2 weeks" },
+] as const;
+export const TIMELINE_AHEAD = [
+  { days: 0, label: "Nothing ahead" },
+  { days: 1, label: "Tomorrow" },
+  { days: 7, label: "Next week" },
+] as const;
+
+const RANGE_KEY = "1stplate:timeline-range";
+
+/** The timeline's range, remembered on this device. Starts at 3 days back, nothing ahead. */
+export function useTimelineRange() {
+  const [range, setRange] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RANGE_KEY) ?? "null");
+      const back = TIMELINE_BACK.find((o) => o.days === saved?.back)?.days;
+      const ahead = TIMELINE_AHEAD.find((o) => o.days === saved?.ahead)?.days;
+      return { back: back ?? 2, ahead: ahead ?? 0 };
+    } catch {
+      return { back: 2, ahead: 0 };
+    }
+  });
+  const change = (next: Partial<typeof range>) => {
+    const value = { ...range, ...next };
+    setRange(value);
+    try {
+      localStorage.setItem(RANGE_KEY, JSON.stringify(value));
+    } catch {
+      // Storage blocked: it just won't be remembered.
+    }
+  };
+  return [range, change] as const;
 }
