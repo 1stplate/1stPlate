@@ -24,6 +24,8 @@ export const profile = pgTable("profile", {
   sex: sex(),
   /** Weekday of the weekly check-in, 0 = Monday. Sunday by default. */
   checkInDay: integer().notNull().default(6),
+  /** Dashboard widgets the user turned off. New widgets show until turned off. */
+  dashboardHidden: text().array().notNull().default(["mood", "stress"]),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true })
     .notNull()

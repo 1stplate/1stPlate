@@ -91,6 +91,3 @@ export function useSaveScore(kind: CheckInKind) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keyOf(kind) }),
   });
 }
-
-export const useMoods = (days = 1) => useScores("mood", days);
-export const useCheckIn = () => useSaveScore("mood");

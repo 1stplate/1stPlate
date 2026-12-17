@@ -17,6 +17,21 @@ const isTimeZone = (tz: string) => {
   }
 };
 
+/** Widgets the dashboard can show or hide. */
+export const DASHBOARD_WIDGETS = [
+  "check-in",
+  "routines",
+  "goals",
+  "training",
+  "body",
+  "calories",
+  "water",
+  "mood",
+  "stress",
+  "recovery",
+  "timeline",
+] as const;
+
 const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
@@ -31,6 +46,8 @@ const patchBody = z.object({
   sex: z.enum(profile.sex.enumValues).nullable().optional(),
   /** Weekly check-in day, 0 = Monday. */
   checkInDay: z.number().int().min(0).max(6).optional(),
+  /** Dashboard widgets to hide. */
+  dashboardHidden: z.array(z.enum(DASHBOARD_WIDGETS)).max(DASHBOARD_WIDGETS.length).optional(),
 });
 
 const columns = {
@@ -42,6 +59,7 @@ const columns = {
   birthDate: profile.birthDate,
   sex: profile.sex,
   checkInDay: profile.checkInDay,
+  dashboardHidden: profile.dashboardHidden,
 };
 
 export const profileRoutes = new Hono<AuthEnv>()
@@ -55,7 +73,8 @@ export const profileRoutes = new Hono<AuthEnv>()
   })
   .patch("/", zValidator("json", patchBody), async (c) => {
     const userId = c.get("user").id;
-    const body = c.req.valid("json");
+    const { dashboardHidden, ...rest } = c.req.valid("json");
+    const body = { ...rest, ...(dashboardHidden && { dashboardHidden: [...new Set(dashboardHidden)] }) };
     const [row] = await db
       .insert(profile)
       .values({ userId, ...body })

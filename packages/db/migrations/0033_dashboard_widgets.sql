@@ -1,0 +1,1 @@
+ALTER TABLE "profile" ADD COLUMN "dashboard_hidden" text[] DEFAULT '{"mood","stress"}' NOT NULL;

@@ -13,7 +13,7 @@ const BASE = "/api/v1";
 const DOCS: Record<string, Doc> = {
   "GET /health": { summary: "Check the server is up" },
   "GET /me": { summary: "The account the token belongs to" },
-  "GET /profile": { summary: "Profile: units, time zone, height, birth date, sex" },
+  "GET /profile": { summary: "Profile: units, time zone, height, birth date, sex, hidden dashboard widgets" },
   "PATCH /profile": { summary: "Change profile fields" },
 
   "GET /exercises": { summary: "The whole exercise library (built-in and your own)" },
