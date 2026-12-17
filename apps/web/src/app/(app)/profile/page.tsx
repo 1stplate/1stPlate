@@ -5,6 +5,7 @@ import type { InferResponseType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DashboardSettings } from "@/components/dashboard-settings";
 import { DeleteAccountSection } from "@/components/delete-account";
 import { GoalsCard } from "@/components/goals-card";
 import { Icon, type IconName } from "@/components/icons";
@@ -96,6 +97,8 @@ export default function ProfilePage() {
             </Select>
           </Field>
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
+
+          <DashboardSettings hidden={profile.data.dashboardHidden} />
         </>
       )}
 

@@ -100,13 +100,13 @@ export function coachServer(user: User, origin: string) {
     },
   );
 
-  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date, sex and weekly check-in day.", annotations: READ }, async () =>
+  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date, sex, weekly check-in day and hidden dashboard widgets.", annotations: READ }, async () =>
     text(await call("GET", "/profile")),
   );
 
   tool(
     "update_profile",
-    { title: "Update profile", description: "Change height (m), birth date, sex, units or time zone.", inputSchema: profileInput.patch, annotations: WRITE },
+    { title: "Update profile", description: "Change height (m), birth date, sex, units, time zone or which dashboard widgets are hidden.", inputSchema: profileInput.patch, annotations: WRITE },
     async (args) => text(await call("PATCH", "/profile", args)),
   );
 

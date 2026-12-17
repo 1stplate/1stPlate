@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BodyTile } from "@/components/body-tile";
 import { CaloriesTile } from "@/components/calories-tile";
 import { GoalsCard } from "@/components/goals-card";
-import { MoodTile } from "@/components/mood";
+import { CheckInTile, RecoveryTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { LogMenu } from "@/components/log-menu";
 import { RoutineStatus } from "@/components/routine-status";
@@ -15,6 +15,7 @@ import { WaterTile } from "@/components/water-card";
 import { CheckInDueCard } from "@/components/weekly-check-in";
 import { workoutLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
+import { type WidgetId, useDashboardWidgets } from "@/lib/dashboard";
 import { useProfile } from "@/lib/profile";
 import { type Occurrence, useSchedule } from "@/lib/routines";
 import { addDays, dayKey, formatClock, occurrenceStatus } from "@/lib/schedule";
@@ -44,16 +45,23 @@ export default function DashboardPage() {
     queryFn: async () => (await ok(api.workouts.$get({ query: { limit: "100" } }))).json(),
   });
   const timeZone = profile.data?.timezone;
+  const shows = useDashboardWidgets();
 
   return (
     <div className="flex flex-col gap-7">
       <PageHeader title="Dashboard" eyebrow={timeZone && <TodayLabel timeZone={timeZone} />}>
-        <LogMenu workoutInProgress={Boolean(current.data)} />
+        <LogMenu
+          workoutInProgress={Boolean(current.data)}
+          weightOnPage={shows?.("body") ?? true}
+          moodOnPage={(shows?.("mood") || shows?.("recovery")) ?? true}
+        />
       </PageHeader>
 
       <ErrorText>{(workouts.isError || profile.isError) && "Could not load your dashboard. Reload to try again."}</ErrorText>
       {(workouts.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
-      {workouts.data && timeZone && <Overview workouts={workouts.data} timeZone={timeZone} unit={profile.data!.unitSystem} />}
+      {workouts.data && timeZone && shows && (
+        <Overview workouts={workouts.data} timeZone={timeZone} unit={profile.data!.unitSystem} shows={shows} />
+      )}
     </div>
   );
 }
@@ -64,7 +72,17 @@ function TodayLabel({ timeZone }: { timeZone: string }) {
   );
 }
 
-function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone: string; unit: UnitSystem }) {
+function Overview({
+  workouts,
+  timeZone,
+  unit,
+  shows,
+}: {
+  workouts: Summary[];
+  timeZone: string;
+  unit: UnitSystem;
+  shows: (id: WidgetId) => boolean;
+}) {
   const today = dayKey(new Date(), timeZone);
   const monday = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7));
   const week = WEEKDAYS.map((label, i) => {
@@ -76,59 +94,93 @@ function Overview({ workouts, timeZone, unit }: { workouts: Summary[]; timeZone:
   const weekCount = week.reduce((n, d) => n + d.count, 0);
   const weekSets = week.reduce((n, d) => n + d.sets, 0);
 
+  const tiles = TILES.filter(shows);
+  const nothing = !TILES.some(shows) && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline");
+
   return (
     <>
-      <CheckInDueCard />
-      <TodayRoutines today={today} unit={unit} />
-      <GoalsCard unit={unit} timeZone={timeZone} />
+      {shows("check-in") && <CheckInDueCard />}
+      {shows("routines") && <TodayRoutines today={today} unit={unit} />}
+      {shows("goals") && <GoalsCard unit={unit} timeZone={timeZone} />}
 
-      <section aria-label="Overview" className="grid grid-cols-6 gap-3 md:gap-4">
-        <Tile icon="fitness" label="Training · week" href="/fitness/history" className="col-span-6 lg:col-span-2">
-          <span className="flex items-baseline gap-2">
-            <span className="font-mono text-3xl font-medium tracking-tight">{weekCount}</span>
-            <span className="text-sm text-muted">{weekCount === 1 ? "workout" : "workouts"}</span>
-          </span>
-          <span className="grid grid-cols-7 gap-1.5">
-            {week.map((d) => (
-              <span key={d.key} className="flex flex-col items-center gap-1.5">
-                {/* Sets that day, inside the day's square. */}
-                <span
-                  className={`flex h-5 w-full items-center justify-center rounded border font-mono text-[0.625rem] font-semibold ${
-                    d.count > 0
-                      ? "border-accent bg-accent text-on-accent"
-                      : d.isToday
-                        ? "border-muted bg-raised"
-                        : "border-line bg-raised"
-                  }`}
-                >
-                  {d.sets > 0 && d.sets}
-                </span>
-                <span className="font-mono text-[0.625rem] text-muted">{d.label}</span>
-              </span>
-            ))}
-          </span>
-          <span className="font-mono text-xs text-muted">
-            {weekSets} {weekSets === 1 ? "set" : "sets"} this week
-          </span>
-        </Tile>
-        <BodyTile unit={unit} className="col-span-6 sm:col-span-3 lg:col-span-2" />
-        <CaloriesTile today={today} className="col-span-6 sm:col-span-3 lg:col-span-2" />
-        <WaterTile unit={unit} className="col-span-6 sm:col-span-3" />
-        <MoodTile className="col-span-6 sm:col-span-3" />
-      </section>
+      {tiles.length > 0 && (
+        <section aria-label="Overview" className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3">
+          {tiles.map((id) => {
+            switch (id) {
+              case "training":
+                return (
+                  <Tile key={id} icon="fitness" label="Training · week" href="/fitness/history">
+                    <span className="flex items-baseline gap-2">
+                      <span className="font-mono text-3xl font-medium tracking-tight">{weekCount}</span>
+                      <span className="text-sm text-muted">{weekCount === 1 ? "workout" : "workouts"}</span>
+                    </span>
+                    <span className="grid grid-cols-7 gap-1.5">
+                      {week.map((d) => (
+                        <span key={d.key} className="flex flex-col items-center gap-1.5">
+                          {/* Sets that day, inside the day's square. */}
+                          <span
+                            className={`flex h-5 w-full items-center justify-center rounded border font-mono text-[0.625rem] font-semibold ${
+                              d.count > 0
+                                ? "border-accent bg-accent text-on-accent"
+                                : d.isToday
+                                  ? "border-muted bg-raised"
+                                  : "border-line bg-raised"
+                            }`}
+                          >
+                            {d.sets > 0 && d.sets}
+                          </span>
+                          <span className="font-mono text-[0.625rem] text-muted">{d.label}</span>
+                        </span>
+                      ))}
+                    </span>
+                    <span className="font-mono text-xs text-muted">
+                      {weekSets} {weekSets === 1 ? "set" : "sets"} this week
+                    </span>
+                  </Tile>
+                );
+              case "body":
+                return <BodyTile key={id} unit={unit} />;
+              case "calories":
+                return <CaloriesTile key={id} today={today} />;
+              case "water":
+                return <WaterTile key={id} unit={unit} />;
+              case "mood":
+              case "stress":
+                return <CheckInTile key={id} kind={id} />;
+              case "recovery":
+                // Only one tile answers the Log menu's Mood.
+                return <RecoveryTile key={id} logMood={!shows("mood")} />;
+            }
+          })}
+        </section>
+      )}
 
-      <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
-        <h2 className="text-base font-semibold">Timeline</h2>
-        <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
-        {workouts.length > TIMELINE_LENGTH && (
-          <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
-            All workouts →
+      {shows("timeline") && (
+        <section aria-label="Timeline" className="min-w-0 rounded-xl border border-line bg-surface px-4 pt-4 pb-1 md:px-5.5 md:pt-5">
+          <h2 className="text-base font-semibold">Timeline</h2>
+          <Timeline workouts={workouts.slice(0, TIMELINE_LENGTH)} timeZone={timeZone} today={today} />
+          {workouts.length > TIMELINE_LENGTH && (
+            <Link href="/fitness/history" className="block border-t border-line py-3 text-sm font-medium text-accent">
+              All workouts →
+            </Link>
+          )}
+        </section>
+      )}
+
+      {nothing && (
+        <p className="text-sm text-muted">
+          Everything is turned off.{" "}
+          <Link href="/profile#dashboard" className="font-medium text-accent">
+            Choose what to show
           </Link>
-        )}
-      </section>
+        </p>
+      )}
     </>
   );
 }
+
+/** The tiles in the overview grid, in order. */
+const TILES = ["training", "body", "calories", "water", "mood", "stress", "recovery"] as const satisfies WidgetId[];
 
 function Tile({
   icon,

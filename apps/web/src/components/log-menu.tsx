@@ -12,8 +12,19 @@ const floating =
 
 type Item = { label: string; icon: IconName; href?: string; log?: QuickLog };
 
-/** Dashboard's main button: pick what to log. */
-export function LogMenu({ workoutInProgress }: { workoutInProgress: boolean }) {
+/**
+ * Dashboard's main button: pick what to log. Weight and mood open on the dashboard's tiles;
+ * with those tiles turned off they go to the profile and Recovery pages instead.
+ */
+export function LogMenu({
+  workoutInProgress,
+  weightOnPage = true,
+  moodOnPage = true,
+}: {
+  workoutInProgress: boolean;
+  weightOnPage?: boolean;
+  moodOnPage?: boolean;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -28,8 +39,8 @@ export function LogMenu({ workoutInProgress }: { workoutInProgress: boolean }) {
     { label: workoutInProgress ? "Resume workout" : "Workout", icon: "fitness", href: "/fitness/workout" },
     { label: "Food", icon: "nutrition", href: "/nutrition", log: "food" },
     { label: "Water", icon: "water", href: "/nutrition", log: "water" },
-    { label: "Weight", icon: "weight", log: "weight" },
-    { label: "Mood", icon: "recovery", log: "mood" },
+    weightOnPage ? { label: "Weight", icon: "weight", log: "weight" } : { label: "Weight", icon: "weight", href: "/profile" },
+    moodOnPage ? { label: "Mood", icon: "recovery", log: "mood" } : { label: "Mood", icon: "recovery", href: "/recovery" },
     { label: "Progress photo", icon: "camera", href: "/profile/photos" },
   ];
 

@@ -9,10 +9,7 @@ import { addDays, dayLabel } from "@/lib/schedule";
 import {
   CHECK_INS,
   type CheckInKind,
-  moodLabel,
   scoreLabel,
-  useCheckIn,
-  useMoods,
   useSaveScore,
   useScoreOn,
   useScores,
@@ -214,36 +211,85 @@ function History({
   );
 }
 
-/** Dashboard tile: asks how you're feeling until today's check-in is in. */
-export function MoodTile({ className = "" }: { className?: string }) {
-  const today = useToday();
-  const moods = useMoods(1);
-  const checkIn = useCheckIn();
-  const todays = moods.data?.find((m) => m.day === today) ?? null;
-  const ref = useRef<HTMLDivElement>(null);
-  useLogRequest("mood", () => reveal(ref.current));
+/** Today's score for one check-in, with a compact picker to set it. */
+function TodayScore({ kind, today, heading }: { kind: CheckInKind; today: string | undefined; heading?: boolean }) {
+  const config = CHECK_INS[kind];
+  const saved = useScoreOn(kind, today);
+  const save = useSaveScore(kind);
+  const current = saved.data ?? null;
   return (
-    <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
-      <Link href="/recovery" className="flex items-center gap-2 text-muted hover:text-foreground">
-        <Icon name="recovery" size={15} />
-        <span className="label">Mood</span>
-      </Link>
-      {moods.isPending ? (
+    <div className="flex flex-col gap-2">
+      {saved.isPending ? (
         <span className="text-sm text-muted">Loading…</span>
       ) : (
         <>
           <span className="text-sm font-medium">
-            {todays ? `Feeling ${moodLabel(todays.score).toLowerCase()} today` : "How are you feeling?"}
+            {heading && <span className="text-muted">{config.title} · </span>}
+            {current ? `${config.answer(scoreLabel(kind, current.score))} today` : config.question(true)}
           </span>
-          <MoodPicker
+          <ScorePicker
+            kind={kind}
             compact
-            value={todays?.score ?? null}
-            disabled={checkIn.isPending || !today}
-            onPick={(score) => checkIn.mutate({ day: today!, score, note: todays?.note ?? null })}
+            value={current?.score ?? null}
+            disabled={save.isPending || !today}
+            onPick={(score) => save.mutate({ day: today!, score, note: current?.note ?? null })}
           />
         </>
       )}
-      <ErrorText>{(checkIn.isError && "Could not save. Try again.") || (moods.isError && "Could not load mood.")}</ErrorText>
+      <ErrorText>{(save.isError && "Could not save. Try again.") || (saved.isError && `Could not load ${kind}.`)}</ErrorText>
     </div>
+  );
+}
+
+/** A dashboard tile with a link to the Recovery page as its label. */
+function RecoveryCard({
+  label,
+  className,
+  logMood,
+  children,
+}: {
+  label: string;
+  className: string;
+  /** Opens when Mood is picked from the Log menu. */
+  logMood: boolean;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
+      {logMood && <MoodLogTarget target={ref} />}
+      <Link href="/recovery" className="flex items-center gap-2 text-muted hover:text-foreground">
+        <Icon name="recovery" size={15} />
+        <span className="label">{label}</span>
+      </Link>
+      {children}
+    </div>
+  );
+}
+
+function MoodLogTarget({ target }: { target: React.RefObject<HTMLDivElement | null> }) {
+  useLogRequest("mood", () => reveal(target.current));
+  return null;
+}
+
+/** Dashboard tile: today's mood or stress. */
+export function CheckInTile({ kind, className = "" }: { kind: CheckInKind; className?: string }) {
+  const today = useToday();
+  return (
+    <RecoveryCard label={CHECK_INS[kind].title} className={className} logMood={kind === "mood"}>
+      <TodayScore kind={kind} today={today} />
+    </RecoveryCard>
+  );
+}
+
+/** Dashboard tile: today's mood and stress together. */
+export function RecoveryTile({ className = "", logMood = true }: { className?: string; logMood?: boolean }) {
+  const today = useToday();
+  return (
+    <RecoveryCard label="Recovery" className={className} logMood={logMood}>
+      {KINDS.map((kind) => (
+        <TodayScore key={kind} kind={kind} today={today} heading />
+      ))}
+    </RecoveryCard>
   );
 }

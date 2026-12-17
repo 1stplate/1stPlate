@@ -232,6 +232,13 @@
       "when": 1797178349974,
       "tag": "0032_weekly_check_in",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797466693596,
+      "tag": "0033_dashboard_widgets",
+      "breakpoints": true
     }
   ]
 }
