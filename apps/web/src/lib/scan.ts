@@ -55,4 +55,4 @@ export const useReadLabel = () => useScan<LabelDraft>("label");
 
 export type MealItem = { name: string; massKg: number; matches: Food[] };
 /** Read a meal photo into foods to log. */
-export const useReadMeal = () => useScan<{ items: MealItem[] }>("meal");
+export const useReadMeal = () => useScan<{ items: MealItem[]; label: LabelDraft | null }>("meal");

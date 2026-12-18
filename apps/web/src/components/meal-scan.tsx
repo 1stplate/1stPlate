@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PhotoButton, ScanOptIn } from "@/components/label-scan";
 import { Button, ErrorText, Input, Select, selectAll } from "@/components/ui";
 import { formatKcal, useLogFood } from "@/lib/food";
+import type { LabelDraft } from "@/lib/label";
 import { type MealItem, useReadMeal, useScanStatus } from "@/lib/scan";
 import type { UnitSystem } from "@/lib/units";
 
@@ -17,18 +18,22 @@ export function MealScan({
   day,
   unit,
   onAdded,
+  onLabel,
   onBack,
 }: {
   mealId: string;
   day: string;
   unit: UnitSystem;
   onAdded: (names: string) => void;
+  /** Save the label read from the photo as a new food. */
+  onLabel: (draft: LabelDraft) => void;
   onBack: () => void;
 }) {
   const status = useScanStatus();
   const read = useReadMeal();
   const log = useLogFood();
   const [rows, setRows] = useState<Row[]>();
+  const [label, setLabel] = useState<LabelDraft | null>(null);
   const [problem, setProblem] = useState<string>();
   const oz = unit === "imperial";
   const toAmount = (kg: number) => String(oz ? Math.round((kg / OZ_KG) * 10) / 10 : Math.round(kg * 1000));
@@ -36,17 +41,21 @@ export function MealScan({
 
   function photo(file: File) {
     setRows(undefined);
+    setLabel(null);
     read.mutate(file, {
-      onSuccess: ({ items }) =>
+      onSuccess: ({ items, label }) => {
+        setLabel(label);
         setRows(
           items.map((item) => ({
             name: item.name,
             matches: item.matches,
             foodId: item.matches[0]?.id ?? "",
             amount: toAmount(item.massKg),
-            on: item.matches.length > 0,
+            // With a label to go on, a search match is the weaker guess: left for the person to tick.
+            on: item.matches.length > 0 && !label,
           })),
-        ),
+        );
+      },
     });
   }
 
@@ -95,9 +104,26 @@ export function MealScan({
       <PhotoButton label={rows ? "Retake photo" : "Take a photo"} busy={read.isPending ? "Reading your meal…" : undefined} onPhoto={photo} />
       <ErrorText>{read.error?.message}</ErrorText>
 
-      {rows && (
+      {label && (
+        <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-sm">
+          <p>
+            <span className="font-medium">Nutrition label found</span>
+            <span className="text-muted">
+              {" · "}
+              {[label.name, label.serving.name, label.perServing.energyKcal !== null && `${formatKcal(label.perServing.energyKcal)} kcal`].filter(Boolean).join(" · ")}
+            </span>
+          </p>
+          <div>
+            <Button type="button" onClick={() => onLabel(label)}>
+              Save as a new food
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {rows && rows.length > 0 && (
         <>
-          <p className="text-sm text-muted">Weights are guesses. Check each food and amount before adding.</p>
+          <p className="text-sm text-muted">{label ? "Or pick from foods already in 1stPlate. " : ""}Weights are guesses. Check each food and amount before adding.</p>
           <ul className="flex flex-col divide-y divide-line">
             {rows.map((r, i) => (
               <li key={i} className="flex flex-col gap-2 py-3">
@@ -136,7 +162,7 @@ export function MealScan({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {rows && (
+        {rows && rows.length > 0 && (
           <Button type="button" disabled={log.isPending || chosen.length === 0} onClick={add}>
             {chosen.length === 1 ? "Add 1 food" : `Add ${chosen.length} foods`}
             {chosen.length > 0 && ` · ${formatKcal(chosen.reduce((t, r) => t + kcalOf(r), 0))} kcal`}

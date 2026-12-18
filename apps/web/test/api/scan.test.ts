@@ -112,6 +112,7 @@ test("meal scan: lists foods with a weight and matches to pick from", async (t) 
       { name: "Banana", search: "banana", grams: 118 },
       { name: "Qwzx", search: "qwzx", grams: 50 },
     ],
+    label: null,
   };
   const read = await me.call("POST", "/scan/meal", photo());
   assert.equal(read.status, 200, JSON.stringify(read.body));
@@ -120,7 +121,17 @@ test("meal scan: lists foods with a weight and matches to pick from", async (t) 
   assert.match(banana.matches[0].name, /banana/i);
   assert.ok(banana.matches.length <= 3);
   assert.deepEqual(unknown.matches, []);
+  assert.equal(read.body.label, null);
 
-  reply = { isFood: false, items: [] };
+  // A can held up to its label: the label comes back as a draft food.
+  const { isLabel: _, ...printed } = label;
+  reply = { isFood: true, items: [{ name: "Monster Energy Zero Sugar", search: "monster zero sugar", grams: 473 }], label: { ...printed, servingName: "1 can", servingGrams: null, energyKcal: 10 } };
+  const can = await me.call("POST", "/scan/meal", photo());
+  assert.equal(can.status, 200, JSON.stringify(can.body));
+  // The label gave no size, so the can's estimated mass stands in.
+  assert.deepEqual(can.body.label.serving, { name: "1 can", massKg: 0.475 });
+  assert.equal(can.body.label.perServing.energyKcal, 10);
+
+  reply = { isFood: false, items: [], label: null };
   assert.equal((await me.call("POST", "/scan/meal", photo())).body.error, "no_food");
 });
