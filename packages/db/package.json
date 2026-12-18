@@ -18,6 +18,7 @@
     "test": "node --test scripts/*.test.ts"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
     "drizzle-orm": "^0.45.4",
     "postgres": "^4.1.1"
   },

@@ -73,6 +73,8 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page
   ([#40](https://github.com/1stplate/1stplate/issues/40)).
+- Label scans: a photo of a nutrition label fills in a new food, read by a
+  vision model the person turns on first ([#165](https://github.com/1stplate/1stplate/issues/165)).
 - AI coaches: Claude or another MCP app can read and update workouts,
   templates, routines, supplements, food, goals, measurements, targets, mood, stress and weekly check-ins through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People

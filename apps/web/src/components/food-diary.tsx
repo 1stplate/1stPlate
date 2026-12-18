@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BarcodeScanner, expandUpcE } from "@/components/barcode-scanner";
 import { Icon } from "@/components/icons";
+import { LabelScan } from "@/components/label-scan";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import {
   type Entry,
@@ -27,6 +28,7 @@ import {
   useSaveMeals,
 } from "@/lib/food";
 import { useRememberedOpen } from "@/lib/collapsed";
+import type { LabelDraft } from "@/lib/label";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
 import { addDays, dayKey, dayLabel } from "@/lib/schedule";
@@ -577,12 +579,57 @@ function QuickAdd({ mealId, day, onAdded, onBack }: { mealId: string; day: strin
   );
 }
 
-/** A new custom food, entered the way a label shows it: per serving. */
+const EXTRAS = [
+  { key: "fiber", label: "Fiber (g)" },
+  { key: "sugar", label: "Sugar (g)" },
+  { key: "saturatedFat", label: "Sat. fat (g)" },
+  { key: "sodium", label: "Sodium (mg)" },
+] as const;
+
+/** A number for a form field: up to one decimal, or empty. */
+const field = (n: number | null) => (n === null ? "" : String(Math.round(n * 10) / 10));
+
+/** A new custom food, entered the way a label shows it: per serving. Or read off a photo of the label. */
 function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (food: Food) => void; onBack: () => void }) {
   const save = useSaveFood();
-  const [f, setF] = useState({ name: "", brand: "", barcode: barcode ?? "", serving: "1 serving", grams: "", kcal: "", protein: "", carbs: "", fat: "" });
+  const [f, setF] = useState({
+    name: "",
+    brand: "",
+    barcode: barcode ?? "",
+    serving: "1 serving",
+    grams: "",
+    kcal: "",
+    protein: "",
+    carbs: "",
+    fat: "",
+    fiber: "",
+    sugar: "",
+    saturatedFat: "",
+    sodium: "",
+  });
   const [problem, setProblem] = useState<string>();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+
+  function fill(d: LabelDraft) {
+    const g = (kg: number | null) => field(kg === null ? null : kg * 1000);
+    const p = d.perServing;
+    setF((f) => ({
+      name: d.name ?? f.name,
+      brand: d.brand ?? f.brand,
+      barcode: f.barcode || d.barcode || "",
+      serving: d.serving.name,
+      grams: g(d.serving.massKg),
+      kcal: field(p.energyKcal),
+      protein: g(p.proteinKg),
+      carbs: g(p.carbsKg),
+      fat: g(p.fatKg),
+      fiber: g(p.fiberKg),
+      sugar: g(p.sugarKg),
+      saturatedFat: g(p.saturatedFatKg),
+      sodium: field(p.sodiumKg === null ? null : p.sodiumKg * 1e6),
+    }));
+    setProblem(undefined);
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -590,7 +637,8 @@ function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (fo
     if (!f.name.trim()) return setProblem("Enter a name.");
     if (!(grams > 0)) return setProblem("Enter the serving size in grams.");
     if (!(num(f.kcal) >= 0)) return setProblem("Enter the calories per serving.");
-    const per100 = (text: string) => (num(text) >= 0 ? num(text) / grams / 10 : 0);
+    /** Grams (or `unit` of a gram) per serving to kg per 100 g. */
+    const per100 = (text: string, unit = 1) => (num(text) >= 0 ? (num(text) * unit) / grams / 10 : null);
     const code = f.barcode.replace(/\D/g, "");
     save.mutate(
       {
@@ -599,13 +647,13 @@ function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (fo
           brand: f.brand.trim() || null,
           barcodes: code.length >= 8 ? [code] : [],
           energyKcal: (num(f.kcal) / grams) * 100,
-          proteinKg: per100(f.protein),
-          carbsKg: per100(f.carbs),
-          fatKg: per100(f.fat),
-          fiberKg: null,
-          sugarKg: null,
-          saturatedFatKg: null,
-          sodiumKg: null,
+          proteinKg: per100(f.protein) ?? 0,
+          carbsKg: per100(f.carbs) ?? 0,
+          fatKg: per100(f.fat) ?? 0,
+          fiberKg: per100(f.fiber),
+          sugarKg: per100(f.sugar),
+          saturatedFatKg: per100(f.saturatedFat),
+          sodiumKg: per100(f.sodium, 0.001),
           servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }],
         },
       },
@@ -619,6 +667,7 @@ function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (fo
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <p className="font-medium">New food</p>
+      <LabelScan onRead={fill} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Name">
           <Input autoFocus value={f.name} onChange={set("name")} />
@@ -634,13 +683,18 @@ function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (fo
         </Field>
       </div>
       <p className="text-sm text-muted">Per serving:</p>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-4 items-end gap-3">
         <Field label="Calories">
           <Input inputMode="decimal" value={f.kcal} onChange={set("kcal")} />
         </Field>
         {MACROS.map((m) => (
           <Field key={m} label={`${macroLabels[m]} (g)`}>
             <Input inputMode="decimal" value={f[m]} onChange={set(m)} />
+          </Field>
+        ))}
+        {EXTRAS.map((x) => (
+          <Field key={x.key} label={x.label}>
+            <Input inputMode="decimal" value={f[x.key]} onChange={set(x.key)} placeholder="–" />
           </Field>
         ))}
       </div>

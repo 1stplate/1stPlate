@@ -26,6 +26,7 @@ import { planRoutes } from "./routes/plan";
 import { photoRoutes } from "./routes/photos";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
+import { scanRoutes } from "./routes/scan";
 import { supplementRoutes } from "./routes/supplements";
 import { strengthRoutes } from "./routes/strength";
 import { templateRoutes } from "./routes/templates";
@@ -50,12 +51,12 @@ export const api = new Hono()
   // Before anything reads a body or looks at the session.
   .use(sameOriginWrites)
   // The largest legitimate JSON request (a workout of 50 exercises with 50 sets each) is well under
-  // 2 MB. Photo uploads get room for a phone photo plus the form around it; lift videos are streamed.
+  // 2 MB. Photo uploads and scans get room for a phone photo plus the form around it; lift videos are streamed.
   // Imports get room for a 10 MB file once JSON has escaped it.
   .use((c, next) => {
     const post = c.req.method === "POST";
     const path = post ? c.req.path : "";
-    const limit = path === "/api/v1/photos" ? uploadLimit : path === "/api/v1/strength/reviews" ? videoLimit : path === "/api/v1/import" ? importLimit : jsonLimit;
+    const limit = path === "/api/v1/photos" || path.startsWith("/api/v1/scan/") ? uploadLimit : path === "/api/v1/strength/reviews" ? videoLimit : path === "/api/v1/import" ? importLimit : jsonLimit;
     return limit(c, next);
   })
   // Per address here; per account in `requireUser`.
@@ -89,6 +90,7 @@ export const api = new Hono()
   .route("/stress", stressRoutes)
   .route("/weekly-check-ins", weeklyCheckInRoutes)
   .route("/photos", photoRoutes)
+  .route("/scan", scanRoutes)
   .route("/strength", strengthRoutes)
   .route("/plan", planRoutes)
   .route("/connections", connectionRoutes)

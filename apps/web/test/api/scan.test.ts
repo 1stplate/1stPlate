@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { after, before, test } from "node:test";
+import { type Client, signUp } from "./client.ts";
+
+/**
+ * Label scans against a stand-in for the Anthropic API. The server under test
+ * must run with ANTHROPIC_API_KEY set and ANTHROPIC_BASE_URL pointing here
+ * (as CI does); without them these tests are skipped.
+ */
+const stubUrl = new URL(process.env.ANTHROPIC_BASE_URL ?? "http://127.0.0.1:4010");
+
+/** What the stub answers next, and the last request it was sent. */
+let reply: Record<string, unknown> = {};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- request bodies are checked with asserts
+let lastRequest: any;
+
+let stub: Server;
+let me: Client;
+let available = false;
+
+before(async () => {
+  stub = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      lastRequest = JSON.parse(body);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          id: "msg_stub",
+          type: "message",
+          role: "assistant",
+          model: lastRequest.model,
+          content: [{ type: "text", text: JSON.stringify(reply) }],
+          stop_reason: "end_turn",
+          stop_sequence: null,
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+      );
+    });
+  });
+  await new Promise<void>((resolve) => stub.listen(Number(stubUrl.port), stubUrl.hostname, resolve));
+  me = await signUp();
+  available = (await me.call("GET", "/scan")).body.available;
+});
+after(() => stub.close());
+
+/** A 1×1 PNG. */
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+const photo = (bytes: Uint8Array<ArrayBuffer> = PNG) => {
+  const form = new FormData();
+  form.set("file", new Blob([bytes]), "label.png");
+  return form;
+};
+
+const label = {
+  isLabel: true,
+  name: "Oat Cookies",
+  brand: "Acme",
+  barcode: "0 12345 67890 5",
+  servingName: "2 cookies",
+  servingGrams: 30,
+  basis: "serving",
+  energyKcal: 140,
+  energyKj: null,
+  proteinG: 2,
+  carbsG: 20,
+  fatG: 6,
+  fiberG: 1,
+  sugarG: 8,
+  saturatedFatG: 3,
+  sodiumMg: 95,
+};
+
+test("label scan: off until the person turns it on", async (t) => {
+  if (!available) return t.skip("no vision model set up on the server");
+  const status = await me.call("GET", "/scan");
+  assert.equal(status.body.enabled, false);
+  assert.equal((await me.call("POST", "/scan/label", photo())).body.error, "scans_off");
+});
+
+test("label scan: reads a label into a draft food", async (t) => {
+  if (!available) return t.skip("no vision model set up on the server");
+  assert.equal((await me.call("PATCH", "/profile", { aiPhotos: true })).status, 200);
+
+  assert.equal((await me.call("POST", "/scan/label", photo(new TextEncoder().encode("not a photo")))).body.error, "not_an_image");
+
+  reply = label;
+  const read = await me.call("POST", "/scan/label", photo());
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.equal(lastRequest.model, "claude-haiku-5-5");
+  assert.equal(lastRequest.messages[0].content[0].type, "image");
+  assert.equal(lastRequest.messages[0].content[0].source.media_type, "image/jpeg");
+  assert.deepEqual(read.body.serving, { name: "2 cookies", massKg: 0.03 });
+  assert.equal(read.body.barcode, "012345678905");
+  assert.equal(read.body.perServing.energyKcal, 140);
+  assert.equal(read.body.perServing.sodiumKg, 0.000095);
+
+  reply = { ...label, isLabel: false };
+  assert.equal((await me.call("POST", "/scan/label", photo())).body.error, "not_a_label");
+
+  // Both reads count; the photo that wasn't one didn't reach the model.
+  assert.equal((await me.call("GET", "/scan")).body.today.used, 2);
+});

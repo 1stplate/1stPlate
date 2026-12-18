@@ -26,6 +26,8 @@ export const profile = pgTable("profile", {
   checkInDay: integer().notNull().default(6),
   /** Dashboard widgets the user turned off. New widgets show until turned off, unless a migration hides them. */
   dashboardHidden: text().array().notNull().default(["mood", "stress", "calendar"]),
+  /** Whether the user agreed to send food photos to a vision model (label and meal scans). */
+  aiPhotos: boolean().notNull().default(false),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true })
     .notNull()

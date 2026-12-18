@@ -48,6 +48,10 @@ function HostedPlan({ plan }: { plan: Plan }) {
             note: plan.photoUploads ? undefined : "Coming soon",
           },
           {
+            label: "Food photo scans",
+            value: perDay(plan.limits.aiScansPerDay),
+          },
+          {
             label: "Strength score and age levels",
             value: plan.limits.strengthInsights ? "Included" : "Pro and up",
           },

@@ -38,6 +38,8 @@ const patchBody = z.object({
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
   theme: z.enum(profile.theme.enumValues).optional(),
   sectionsOpen: z.boolean().optional(),
+  /** Agree to send food photos to a vision model for label and meal scans. */
+  aiPhotos: z.boolean().optional(),
   heightM: z.number().min(0.5).max(2.75).nullable().optional(),
   birthDate: z.iso
     .date()
@@ -56,6 +58,7 @@ const columns = {
   timezone: profile.timezone,
   theme: profile.theme,
   sectionsOpen: profile.sectionsOpen,
+  aiPhotos: profile.aiPhotos,
   heightM: profile.heightM,
   birthDate: profile.birthDate,
   sex: profile.sex,
@@ -84,5 +87,5 @@ export const profileRoutes = new Hono<AuthEnv>()
     return c.json(row, 200);
   });
 
-/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
-export const profileInput = { patch: patchBody };
+/** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). Agreeing to photo scans is the person's own choice, so not for a coach. */
+export const profileInput = { patch: patchBody.omit({ aiPhotos: true }) };

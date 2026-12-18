@@ -38,6 +38,7 @@ const {
   liftReview,
   notificationSetting,
   pushSubscription,
+  aiScan,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -156,6 +157,12 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
       .where(eq(pushSubscription.userId, userId))
       .orderBy(asc(pushSubscription.createdAt)),
   ]);
+
+  const scans = await db
+    .select({ kind: aiScan.kind, model: aiScan.model, createdAt: aiScan.createdAt })
+    .from(aiScan)
+    .where(eq(aiScan.userId, userId))
+    .orderBy(asc(aiScan.createdAt));
 
   const notes = await db
     .select({ exerciseId: exerciseNote.exerciseId, note: exerciseNote.note, updatedAt: exerciseNote.updatedAt, deletedAt: exerciseNote.deletedAt })
@@ -295,6 +302,8 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     })),
     /** Details only; the images are on the Photos page. */
     progressPhotos: photos,
+    /** Food photos read by a vision model. The photos themselves were never kept. */
+    aiScans: scans,
   };
 
   if (audience === "admin") {
