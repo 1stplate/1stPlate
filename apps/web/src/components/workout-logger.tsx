@@ -1031,9 +1031,9 @@ function ExerciseCard({
                       <Input
                         aria-label={`Set ${n + 1} ${labels[f]}`}
                         aria-invalid={bad || undefined}
-                        inputMode={f === "reps" ? "numeric" : f === "duration" ? "text" : "decimal"}
+                        inputMode={f === "reps" ? "numeric" : "decimal"}
                         list={f === "duration" ? DURATION_LIST_ID : undefined}
-                        title={f === "duration" ? "Type 90, 1:30 or 1m 30s, or pick a time" : undefined}
+                        title={f === "duration" ? "Type 90, 1:30 or 1.30, or pick a time" : undefined}
                         placeholder={placeholder?.[f] || "–"}
                         value={s[f]}
                         enterKeyHint="done"
@@ -1151,7 +1151,7 @@ function ExerciseCard({
       {e.sets.some((s) => fields.some((f) => invalid.has(`${s.id}:${f}`) || parseField(f, s[f], unit) === undefined)) && (
         <p role="alert" className="text-sm text-danger">
           {fields.includes("duration")
-            ? "Fill in the highlighted fields. Times can be 90, 1:30 or 1m 30s."
+            ? "Fill in the highlighted fields. Times can be 90, 1:30 or 1.30."
             : "Fill in the highlighted fields."}
         </p>
       )}

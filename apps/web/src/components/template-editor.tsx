@@ -125,7 +125,7 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       const lowest = e.trackingType === "bodyweight_reps" ? -500 : 0;
       if (weight !== null && !(weight >= lowest)) return { error: `${where}: weight must be a number.` };
       const duration = s.duration.trim() ? parseDuration(s.duration) : null;
-      if (duration === undefined) return { error: `${where}: enter time as 90, 1:30 or 1m 30s.` };
+      if (duration === undefined) return { error: `${where}: enter time as 90, 1:30 or 1.30.` };
       const distance = s.distance.trim() ? Number(s.distance) : null;
       if (distance !== null && !(distance >= 0)) return { error: `${where}: distance must be a number.` };
       sets.push({
@@ -532,7 +532,7 @@ function ExerciseCard({
                   <td key={c.key} className="py-1 pr-2">
                     <Input
                       aria-label={`Set ${n + 1} ${c.label}`}
-                      inputMode={c.key === "reps" ? "numeric" : c.key === "duration" ? "text" : "decimal"}
+                      inputMode={c.key === "reps" ? "numeric" : "decimal"}
                       list={c.key === "duration" ? DURATION_LIST_ID : undefined}
                       placeholder={c.placeholder}
                       value={s[c.key]}

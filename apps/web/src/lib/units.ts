@@ -45,7 +45,10 @@ const UNIT_DURATION =
 export const parseDuration = (text: string) => {
   const t = text.trim().toLowerCase();
   if (!t) return undefined;
-  const parts = t.split(":");
+  // Phone number pads have no colon, so "1.30" or "1,30" means 1:30. Two digits after
+  // each dot, so "1.5" reads as a mistake rather than 1:05.
+  const colons = /^\d+([.,]\d\d){1,2}$/.test(t) ? t.replace(/[.,]/g, ":") : t;
+  const parts = colons.split(":");
   if (parts.length <= 3 && parts.every((p) => /^\d+$/.test(p))) {
     return parts.reduce((total, p) => total * 60 + Number(p), 0);
   }

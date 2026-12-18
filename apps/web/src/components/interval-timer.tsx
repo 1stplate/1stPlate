@@ -288,9 +288,9 @@ export function IntervalSetup({
       {label}
       <Input
         value={text[k]}
-        inputMode={k === "rounds" ? "numeric" : "text"}
+        inputMode={k === "rounds" ? "numeric" : "decimal"}
         list={k === "rounds" ? undefined : DURATION_LIST_ID}
-        title={k === "rounds" ? undefined : "Type 30, 1:30 or 1m 30s, or pick a time"}
+        title={k === "rounds" ? undefined : "Type 30, 1:30 or 1.30, or pick a time"}
         aria-invalid={!ok[k] || undefined}
         className={`w-24 px-2 py-1 text-sm tabular-nums ${ok[k] ? "" : "border-danger!"}`}
         onChange={(ev) => setText((t) => ({ ...t, [k]: ev.target.value }))}
