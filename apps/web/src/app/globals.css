@@ -145,6 +145,15 @@
     --tabbar-h: 0px;
   }
 }
+/* Phones, while the keyboard is up: the tab bar and floating buttons step aside so they don't cover the field. */
+@media (max-width: 47.99rem) {
+  :root[data-typing] {
+    --tabbar-h: 0px;
+  }
+  :root[data-typing] [data-floating] {
+    display: none !important;
+  }
+}
 
 @theme inline {
   --color-background: var(--t-bg);

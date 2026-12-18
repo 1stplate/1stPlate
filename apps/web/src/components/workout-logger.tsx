@@ -1292,7 +1292,7 @@ function RestBar({
 
   return (
     // Floats above the tab bar so it never moves the page when it appears.
-    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
+    <div data-floating className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
       <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-line bg-surface shadow-lg shadow-black/20">
         <div
           className="h-1 bg-accent transition-[width] duration-200"

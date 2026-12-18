@@ -194,7 +194,7 @@ export function IntervalBar({
   const label = { ready: "Get ready", work: "Work", rest: "Rest" }[s.phase];
   const working = s.phase === "work";
   return (
-    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
+    <div data-floating className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
       <div
         className={`mx-auto max-w-5xl overflow-hidden rounded-xl border shadow-lg shadow-black/20 ${
           working ? "border-accent bg-accent text-on-accent" : "border-line bg-surface"
