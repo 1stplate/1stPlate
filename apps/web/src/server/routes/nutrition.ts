@@ -6,7 +6,7 @@ import { z } from "zod";
 import { LIMITS } from "@/lib/nutrition";
 import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
-import { burnedOn } from "../energy";
+import { burnedOn, energyBalance } from "../energy";
 import { type AuthEnv, requireUser } from "./_auth";
 import { timeZoneOf } from "./_shared";
 
@@ -78,6 +78,11 @@ export const nutritionRoutes = new Hono<AuthEnv>()
   .get("/burned", zValidator("query", z.object({ day: z.string().regex(DAY_KEY) })), async (c) => {
     const userId = c.get("user").id;
     return c.json(await burnedOn(userId, c.req.valid("query").day, await timeZoneOf(userId)), 200);
+  })
+  // Trend weight and energy expenditure, from recent weigh-ins and food.
+  .get("/expenditure", async (c) => {
+    const userId = c.get("user").id;
+    return c.json(await energyBalance(userId, await timeZoneOf(userId)), 200);
   });
 
 /** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */

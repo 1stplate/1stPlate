@@ -1,5 +1,6 @@
 "use client";
 
+import { ExpenditureCard } from "@/components/expenditure-card";
 import { FoodDiary } from "@/components/food-diary";
 import { PrimaryAction } from "@/components/primary-action";
 import { RecipesCard } from "@/components/recipe-editor";
@@ -28,6 +29,7 @@ export default function NutritionPage() {
           <RecipesCard />
           <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
           <SupplementsCard timeZone={profile.data.timezone} />
+          <ExpenditureCard calorieTarget={target.data.energyKcal} />
           <TargetsSection target={target.data} unit={profile.data.unitSystem} />
         </>
       )}

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
+import { useExpenditure } from "@/lib/food";
 import { useGoals } from "@/lib/goals";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { reveal, useLogRequest } from "@/lib/quick-log";
@@ -14,6 +15,7 @@ const DAY = 86_400_000;
 export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className?: string }) {
   const weights = useMeasurements("body_mass", 60);
   const fat = useMeasurements("body_fat", 1);
+  const trend = useExpenditure().data?.trend;
   const goal = useGoals().data?.find((g) => g.kind === "measurement" && g.metric === "body_mass" && !g.achieved)?.target;
   const [logging, setLogging] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -76,6 +78,12 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
               ? "One weigh-in in the last 30 days"
               : `${change > 0 ? "+" : change < 0 ? "−" : "±"}${formatWeight(Math.abs(change), unit)} ${u} in ${days} ${days === 1 ? "day" : "days"}`}
           </span>
+          {trend && trend.weeklyKg !== null && (
+            <span className="-mt-2.5 font-mono text-xs text-muted" title="Weigh-ins smoothed, so daily swings don't hide the direction">
+              Trend {formatWeight(trend.kg, unit)} {u}, {trend.weeklyKg > 0 ? "+" : trend.weeklyKg < 0 ? "−" : "±"}
+              {formatWeight(Math.abs(trend.weeklyKg), unit)} {u} a week
+            </span>
+          )}
         </>
       )}
       <ErrorText>{weights.isError && "Could not load weigh-ins."}</ErrorText>

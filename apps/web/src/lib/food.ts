@@ -107,10 +107,20 @@ export function useBurned(day: string) {
   });
 }
 
+/** Trend weight and energy expenditure. Under "measurements" so a weigh-in refreshes it. */
+export const expenditureKey = ["measurements", "expenditure"] as const;
+export function useExpenditure() {
+  return useQuery({
+    queryKey: expenditureKey,
+    queryFn: async () => (await ok(api.nutrition.expenditure.$get())).json(),
+  });
+}
+
 function useInvalidateLog() {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: foodLogKey });
+    void queryClient.invalidateQueries({ queryKey: expenditureKey });
     // Recent foods change with every entry.
     void queryClient.invalidateQueries({ queryKey: [...foodsKey, "search", ""] });
   };
