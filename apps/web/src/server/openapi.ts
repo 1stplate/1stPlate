@@ -125,7 +125,7 @@ const DOCS: Record<string, Doc> = {
   "GET /photos/archive": { summary: "Every photo as a zip" },
   "GET /scan": { summary: "Whether food photo scans are on, and today's usage" },
   "POST /scan/label": { summary: "Read a nutrition label photo into a draft food (multipart form)" },
-  "POST /scan/meal": { summary: "Read a meal photo into foods to log (multipart form)", description: "Each item has a guessed mass and up to 3 foods that may match." },
+  "POST /scan/meal": { summary: "Read a meal photo into foods to log (multipart form)", description: "Each item has a guessed mass and up to 3 foods that may match. `label` is a draft food when a nutrition label could be read." },
 
   "GET /strength": { summary: "Personal records and strength levels" },
   "POST /strength/reviews": { summary: "Upload a lift video for review (video body)" },

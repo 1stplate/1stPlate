@@ -63,6 +63,7 @@ const LABEL_INSTRUCTIONS = `Read the nutrition label in this photo. Copy numbers
 - barcode: the digits under a barcode, if one shows.
 - basis: "serving" if you copy the per-serving column, "100g" for the per 100 g (or 100 ml) column. Prefer per serving when both are printed.
 - servingName and servingGrams: the serving as printed (e.g. "2 cookies", 30). For ml, use the ml number.
+- If the serving is only a count (e.g. "1 can"), take servingGrams from the net contents printed on the package (ml counts as g; 1 fl oz is 29.6 ml).
 - Energy: kcal if printed, else kJ. Sodium in mg; if only salt is printed, sodium is salt × 400 mg per g.
 - Use null for anything not printed.`;
 
@@ -72,9 +73,11 @@ export const readLabel = (image: ModelImage) => read(image, LABEL_INSTRUCTIONS, 
 const MEAL_INSTRUCTIONS = `List the foods in this photo so they can be logged.
 - isFood: false if the photo isn't of food or drink.
 - One item per separate food (e.g. rice, chicken, broccoli), not per ingredient of a mixed dish (a burrito is one item).
-- name: how a person would say it. search: one to three plain words to find it in a food database, most important first.
-- grams: your best estimate of the weight as served. Use the plate, cutlery and hands for scale.
-- Leave out drinks you can't see the size of, and anything you can't identify.`;
+- name: how a person would say it. For a packaged product with a visible brand, the brand and product, e.g. "Monster Energy Zero Sugar".
+- search: one to three plain words to find it in a food database, most important first. Include the brand for a branded product.
+- grams: your best estimate of the weight as served. Use the plate, cutlery and hands for scale. For a can or bottle, its contents.
+- Leave out drinks you can't see the size of, and anything you can't identify.
+- label: if a nutrition label can be read in the photo, read it: copy numbers exactly as printed, prefer the per-serving column, servingGrams from the net contents if the serving is only a count, kcal if printed (else kJ), sodium in mg, null for anything not printed. Otherwise null.`;
 
 /** Read the foods on a plate. */
 export const readMeal = (image: ModelImage) => read(image, MEAL_INSTRUCTIONS, mealRead);

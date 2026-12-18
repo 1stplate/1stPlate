@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { labelRead } from "./label.ts";
 
 /** What a vision model sees on a plate: each food and a guess at its weight. */
 export const mealRead = z.object({
@@ -14,6 +15,8 @@ export const mealRead = z.object({
       grams: z.number(),
     }),
   ),
+  /** A nutrition label in the photo, read as a label scan reads one. */
+  label: labelRead.omit({ isLabel: true }).nullable(),
 });
 export type MealRead = z.infer<typeof mealRead>;
 

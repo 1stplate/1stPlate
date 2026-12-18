@@ -83,7 +83,7 @@ export const scanRoutes = new Hono<AuthEnv>()
     const ready = await prepare(c, "meal");
     if ("response" in ready) return ready.response;
     const read = await readMeal(ready.image);
-    if (!read.isFood || read.items.length === 0) return c.json({ error: "no_food" }, 422);
+    if (!read.isFood || (read.items.length === 0 && !read.label)) return c.json({ error: "no_food" }, 422);
     const userId = c.get("user").id;
     const items = await Promise.all(
       read.items.slice(0, MAX_ITEMS).map(async (item) => ({
@@ -93,5 +93,9 @@ export const scanRoutes = new Hono<AuthEnv>()
         matches: await searchFoods(userId, item.search, 3),
       })),
     );
-    return c.json({ items }, 200);
+    // A label read is worth more than a guess: offered as a new food to save.
+    const label = read.label ? labelDraft({ ...read.label, isLabel: true }) : null;
+    // A label that only says "1 can": one item in the photo is that can, so its estimated mass is the serving.
+    if (label && label.serving.massKg === null && items.length === 1) label.serving.massKg = items[0]!.massKg;
+    return c.json({ items, label }, 200);
   });

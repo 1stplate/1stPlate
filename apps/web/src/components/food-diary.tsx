@@ -325,7 +325,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
   );
 }
 
-type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string } | { kind: "amount"; food: Food };
+type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string; draft?: LabelDraft } | { kind: "amount"; food: Food };
 
 /** Find a food (search, recent or barcode), pick an amount, add it. Or a quick add, or a new food. */
 function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: UnitSystem; onClose: () => void }) {
@@ -353,13 +353,23 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
     case "amount":
       return <AmountForm food={step.food} mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
     case "photo":
-      return <MealScan mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
+      return (
+        <MealScan
+          mealId={mealId}
+          day={day}
+          unit={unit}
+          onAdded={done}
+          onLabel={(draft) => setStep({ kind: "create", draft })}
+          onBack={() => setStep({ kind: "search" })}
+        />
+      );
     case "quick":
       return <QuickAdd mealId={mealId} day={day} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
     case "create":
       return (
         <FoodForm
           barcode={step.barcode}
+          draft={step.draft}
           onSaved={(food) => setStep({ kind: "amount", food })}
           onBack={() => setStep({ kind: "search" })}
         />
@@ -603,44 +613,54 @@ const EXTRAS = [
 const field = (n: number | null) => (n === null ? "" : String(Math.round(n * 10) / 10));
 
 /** A new custom food, entered the way a label shows it: per serving. Or read off a photo of the label. */
-function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (food: Food) => void; onBack: () => void }) {
+const blankFood = {
+  name: "",
+  brand: "",
+  barcode: "",
+  serving: "1 serving",
+  grams: "",
+  kcal: "",
+  protein: "",
+  carbs: "",
+  fat: "",
+  fiber: "",
+  sugar: "",
+  saturatedFat: "",
+  sodium: "",
+};
+
+/** Form fields filled from a label read, keeping what the label didn't say. */
+function fromDraft(d: LabelDraft, f: typeof blankFood): typeof blankFood {
+  const g = (kg: number | null) => field(kg === null ? null : kg * 1000);
+  const p = d.perServing;
+  return {
+    name: d.name ?? f.name,
+    brand: d.brand ?? f.brand,
+    barcode: f.barcode || d.barcode || "",
+    serving: d.serving.name,
+    grams: g(d.serving.massKg),
+    kcal: field(p.energyKcal),
+    protein: g(p.proteinKg),
+    carbs: g(p.carbsKg),
+    fat: g(p.fatKg),
+    fiber: g(p.fiberKg),
+    sugar: g(p.sugarKg),
+    saturatedFat: g(p.saturatedFatKg),
+    sodium: field(p.sodiumKg === null ? null : p.sodiumKg * 1e6),
+  };
+}
+
+function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft?: LabelDraft; onSaved: (food: Food) => void; onBack: () => void }) {
   const save = useSaveFood();
-  const [f, setF] = useState({
-    name: "",
-    brand: "",
-    barcode: barcode ?? "",
-    serving: "1 serving",
-    grams: "",
-    kcal: "",
-    protein: "",
-    carbs: "",
-    fat: "",
-    fiber: "",
-    sugar: "",
-    saturatedFat: "",
-    sodium: "",
+  const [f, setF] = useState(() => {
+    const start = { ...blankFood, barcode: barcode ?? "" };
+    return draft ? fromDraft(draft, start) : start;
   });
   const [problem, setProblem] = useState<string>();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   function fill(d: LabelDraft) {
-    const g = (kg: number | null) => field(kg === null ? null : kg * 1000);
-    const p = d.perServing;
-    setF((f) => ({
-      name: d.name ?? f.name,
-      brand: d.brand ?? f.brand,
-      barcode: f.barcode || d.barcode || "",
-      serving: d.serving.name,
-      grams: g(d.serving.massKg),
-      kcal: field(p.energyKcal),
-      protein: g(p.proteinKg),
-      carbs: g(p.carbsKg),
-      fat: g(p.fatKg),
-      fiber: g(p.fiberKg),
-      sugar: g(p.sugarKg),
-      saturatedFat: g(p.saturatedFatKg),
-      sodium: field(p.sodiumKg === null ? null : p.sodiumKg * 1e6),
-    }));
+    setF((f) => fromDraft(d, f));
     setProblem(undefined);
   }
 
@@ -680,7 +700,7 @@ function FoodForm({ barcode, onSaved, onBack }: { barcode?: string; onSaved: (fo
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <p className="font-medium">New food</p>
-      <LabelScan onRead={fill} />
+      {draft ? <p className="text-sm text-muted">Read from the label. Check the values before saving.</p> : <LabelScan onRead={fill} />}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Name">
           <Input autoFocus value={f.name} onChange={set("name")} />
