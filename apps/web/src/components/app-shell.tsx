@@ -195,8 +195,7 @@ function ResumeCard() {
   );
 }
 
-/** Mobile: the same, as the last slot of the tab bar, with the time so far. */
-/** Phones: a floating way back to the workout in progress, bottom left, clear of the page's own button. */
+/** Phones: a floating way back to the workout in progress, bottom left, clear of the page's own buttons and action bar. */
 function ResumeButton() {
   const clock = useWorkoutClock();
   if (!clock) return null;
@@ -205,7 +204,7 @@ function ResumeButton() {
       href="/fitness/workout"
       data-floating
       aria-label={`Resume ${clock.name}`}
-      className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
+      className="fixed bottom-[calc(var(--tabbar-h)+var(--action-bar-h,0px)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
     >
       <Icon name="fitness" size={20} />
       Resume

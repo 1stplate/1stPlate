@@ -1,12 +1,12 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import Link from "next/link";
 import { use, useState } from "react";
 import { ProgressChart } from "@/components/progress-chart";
-import { ErrorText, Select } from "@/components/ui";
-import { api } from "@/lib/api";
+import { Button, ErrorText, Select } from "@/components/ui";
+import { api, ok } from "@/lib/api";
 import { capitalize, setTypeMarks, trackingTypeLabels } from "@/lib/labels";
 import { useProfile } from "@/lib/profile";
 import { measure, RECORD_KINDS, RECORD_LABELS, type RecordKind } from "@/lib/records";
@@ -193,6 +193,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
               ))}
             </ul>
           </section>
+          <ResetHistory exerciseId={e.id} name={e.name} sessions={sessions.length} />
         </>
       )}
 
@@ -203,6 +204,48 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
         </details>
       )}
     </>
+  );
+}
+
+/** Clears every logged set of this exercise, after asking twice. */
+function ResetHistory({ exerciseId, name, sessions }: { exerciseId: string; name: string; sessions: number }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const reset = useMutation({
+    mutationFn: () => ok(api.exercises[":id"].history.$delete({ param: { id: exerciseId } })),
+    onSuccess: () => {
+      setConfirming(false);
+      void queryClient.invalidateQueries({ queryKey: ["exercises"] });
+      void queryClient.invalidateQueries({ queryKey: ["workouts"] });
+      void queryClient.invalidateQueries({ queryKey: ["strength"] });
+    },
+  });
+  return (
+    <section className="flex flex-col gap-2">
+      {confirming ? (
+        <>
+          <p className="text-sm">
+            Remove {name} from {sessions === 1 ? "1 workout" : `${sessions} workouts`}? Its sets and records go, and workouts with nothing else in them are deleted. This
+            can&apos;t be undone.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="danger" disabled={reset.isPending} onClick={() => reset.mutate()}>
+              Clear history
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
+              Keep
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div>
+          <Button type="button" variant="danger" onClick={() => setConfirming(true)}>
+            Clear history…
+          </Button>
+        </div>
+      )}
+      <ErrorText>{reset.isError && "Could not clear the history. Try again."}</ErrorText>
+    </section>
   );
 }
 

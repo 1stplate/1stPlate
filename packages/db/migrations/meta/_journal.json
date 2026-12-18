@@ -274,6 +274,20 @@
       "when": 1797626810089,
       "tag": "0038_food_mass_unknown",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797633443895,
+      "tag": "0039_workout_fixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797633444350,
+      "tag": "0040_rope_jumping_duration",
+      "breakpoints": true
     }
   ]
 }

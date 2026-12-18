@@ -1,10 +1,14 @@
 import { sql } from "drizzle-orm";
+
+/** An interval timer: work and rest in seconds, and how many rounds. */
+export type IntervalPlan = { work: number; rest: number; rounds: number };
 import {
   boolean,
   check,
   date,
   index,
   integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -143,6 +147,8 @@ export const templateExercise = pgTable(
     restSeconds: integer(),
     /** Auto progression: kilograms added to last time's weights when every working set hit its reps. Null = off. */
     progressionKg: numeric({ precision: 6, scale: 3, mode: "number" }),
+    /** Interval timer for this exercise: work and rest in seconds, and rounds. Null = none set. */
+    intervals: jsonb().$type<IntervalPlan>(),
     notes: text(),
     ...syncColumns,
   },
@@ -304,6 +310,8 @@ export const workoutExercise = pgTable(
     supersetGroup: integer(),
     /** Copied from the template; drives the rest timer. */
     restSeconds: integer(),
+    /** Copied from the template; fills in the interval timer. */
+    intervals: jsonb().$type<IntervalPlan>(),
     notes: text(),
     ...syncColumns,
   },

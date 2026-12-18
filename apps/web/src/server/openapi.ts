@@ -23,6 +23,7 @@ const DOCS: Record<string, Doc> = {
   "POST /exercises": { summary: "Create a custom exercise" },
   "PATCH /exercises/{id}": { summary: "Change a custom exercise", description: "`trackingType` is fixed once sets are logged (409)." },
   "DELETE /exercises/{id}": { summary: "Delete a custom exercise" },
+  "DELETE /exercises/{id}/history": { summary: "Clear an exercise's history", description: "Removes it from every finished workout, with its sets. Workouts left empty are deleted. The workout in progress is untouched." },
 
   "GET /templates": { summary: "All workout templates and folders" },
   "GET /templates/{id}": { summary: "A template with exercises and target sets" },

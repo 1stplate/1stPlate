@@ -40,6 +40,7 @@ const patchBody = z.object({
   sectionsOpen: z.boolean().optional(),
   /** Agree to send food photos to a vision model for label and meal scans. */
   aiPhotos: z.boolean().optional(),
+  supersetTickAll: z.boolean().optional(),
   heightM: z.number().min(0.5).max(2.75).nullable().optional(),
   birthDate: z.iso
     .date()
@@ -59,6 +60,7 @@ const columns = {
   theme: profile.theme,
   sectionsOpen: profile.sectionsOpen,
   aiPhotos: profile.aiPhotos,
+  supersetTickAll: profile.supersetTickAll,
   heightM: profile.heightM,
   birthDate: profile.birthDate,
   sex: profile.sex,

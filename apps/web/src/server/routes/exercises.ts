@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, asc, desc, eq, isNotNull, isNull, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, max, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
@@ -169,6 +169,52 @@ export const exerciseRoutes = new Hono<AuthEnv>()
     }
 
     return c.json({ exercise: { ...rest, custom: ownerId !== null, deleted: deletedAt !== null }, sessions, records }, 200);
+  })
+  // Reset: removes this exercise from every finished workout, with its sets.
+  // Workouts left with no exercises go too. The workout in progress is left alone.
+  .delete("/:id/history", zValidator("param", idParam), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const [row] = await db
+      .select({ id: exercise.id })
+      .from(exercise)
+      .where(and(eq(exercise.id, id), or(isNull(exercise.ownerId), eq(exercise.ownerId, userId))));
+    if (!row) return c.json({ error: "not_found" }, 404);
+
+    const result = await db.transaction(async (tx) => {
+      const now = new Date();
+      const removed = await tx
+        .update(workoutExercise)
+        .set({ deletedAt: now })
+        .where(
+          and(
+            eq(workoutExercise.exerciseId, id),
+            isNull(workoutExercise.deletedAt),
+            inArray(
+              workoutExercise.workoutId,
+              tx
+                .select({ id: workout.id })
+                .from(workout)
+                .where(and(eq(workout.userId, userId), isNotNull(workout.endedAt), isNull(workout.deletedAt))),
+            ),
+          ),
+        )
+        .returning({ id: workoutExercise.id, workoutId: workoutExercise.workoutId });
+      if (removed.length === 0) return { workouts: 0, emptied: 0 };
+      await tx
+        .update(workoutSet)
+        .set({ deletedAt: now })
+        .where(and(inArray(workoutSet.workoutExerciseId, removed.map((r) => r.id)), isNull(workoutSet.deletedAt)));
+      const touched = [...new Set(removed.map((r) => r.workoutId))];
+      const left = await tx
+        .selectDistinct({ workoutId: workoutExercise.workoutId })
+        .from(workoutExercise)
+        .where(and(inArray(workoutExercise.workoutId, touched), isNull(workoutExercise.deletedAt)));
+      const empty = touched.filter((w) => !left.some((l) => l.workoutId === w));
+      if (empty.length > 0) await tx.update(workout).set({ deletedAt: now }).where(inArray(workout.id, empty));
+      return { workouts: touched.length, emptied: empty.length };
+    });
+    return c.json(result, 200);
   })
   // The user's sticky note on any visible exercise, shown every time they do it.
   .put("/:id/note", zValidator("param", idParam), zValidator("json", noteBody), async (c) => {

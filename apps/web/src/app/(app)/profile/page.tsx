@@ -21,7 +21,7 @@ import { applyTheme, type Theme, THEMES } from "@/lib/theme";
 import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 type Profile = InferResponseType<typeof api.profile.$get, 200>;
-type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "aiPhotos" | "heightM" | "birthDate" | "sex">>;
+type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -101,6 +101,19 @@ export default function ProfilePage() {
               <option value="closed">Closed</option>
             </Select>
           </Field>
+          <div className="flex flex-col gap-1">
+            <Field label="Supersets">
+              <Select
+                value={profile.data.supersetTickAll ? "all" : "one"}
+                disabled={save.isPending}
+                onChange={(e) => save.mutate({ supersetTickAll: e.target.value === "all" })}
+              >
+                <option value="one">Tick each set</option>
+                <option value="all">Last exercise ticks the round</option>
+              </Select>
+            </Field>
+            <p className="text-sm text-muted">With the round setting, ticking a set of the last exercise in a superset ticks the same set of the others.</p>
+          </div>
           {scans.data?.available && (
             <div className="flex flex-col gap-1">
               <Field label="Food photo scans">
@@ -125,8 +138,9 @@ export default function ProfilePage() {
       <PlanSection />
 
       <section className="flex flex-col gap-3">
-        <h2 className="label">Notifications</h2>
+        <h2 className="label">This device</h2>
         <LinkCard href="/profile/notifications" icon="bell" title="Notifications" note="Routine reminders on this device" />
+        <LinkCard href="/profile/install" icon="download" title="Add to your phone" note="Put 1stPlate on your home screen" />
       </section>
 
       <section className="flex flex-col gap-3">
