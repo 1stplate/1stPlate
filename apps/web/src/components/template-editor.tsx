@@ -8,7 +8,7 @@ import { ExercisePicker } from "@/components/exercise-picker";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
-import { capitalize, RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
+import { capitalize, RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { TEMPLATES_PATH, type TemplateDetail, templatesKey, useTemplates } from "@/lib/templates";
 import {
   distanceUnit,
@@ -459,6 +459,11 @@ function ExerciseCard({
     ? [...REST_OPTIONS, e.restSeconds].sort((a, b) => a - b)
     : REST_OPTIONS;
 
+  // The set whose type and effort panel is open.
+  const [options, setOptions] = useState<string | null>(null);
+  const chip = (on: boolean) =>
+    `min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${on ? "border-accent bg-accent text-on-accent" : "border-line hover:bg-raised"}`;
+
   let working = 0;
 
   return (
@@ -490,16 +495,12 @@ function ExerciseCard({
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted">
           <tr>
-            <th className="w-10 pb-1 font-medium">Set</th>
-            <th className="pb-1 font-medium">Type</th>
+            <th className="w-12 pb-1 font-medium">Set</th>
             {columns.map((c) => (
               <th key={c.key} className="pb-1 font-medium">
                 {capitalize(c.label)}
               </th>
             ))}
-            <th className="w-16 pb-1 font-medium" title="Rate of perceived exertion: 10 is all-out">
-              RPE
-            </th>
             <th className="w-8" />
           </tr>
         </thead>
@@ -507,26 +508,20 @@ function ExerciseCard({
           {e.sets.map((s, n) => {
             const mark = setTypeMarks[s.setType] ?? String(++working);
             const style = setTypeStyles[s.setType];
-            return (
+            return [
               <tr key={s.id} className={style.row}>
-                <td className={`py-1 pl-1 ${style.stripe}`}>
-                  <span className={`inline-block w-7 rounded-md py-0.5 text-center font-medium tabular-nums ${style.mark}`}>
-                    {mark}
-                  </span>
-                </td>
-                <td className="py-1 pr-2">
-                  <Select
-                    aria-label={`Set ${n + 1} type`}
-                    value={s.setType}
-                    className="px-2 py-1 text-sm"
-                    onChange={(ev) => setSet(s.id, { setType: ev.target.value as SetType })}
+                <td className={`py-1 pr-2 pl-2 ${style.stripe}`}>
+                  <button
+                    type="button"
+                    className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
+                    title={`${setTypeLabels[s.setType]}${s.targetRpe ? `, RPE ${s.targetRpe}` : ""}. Tap for type and effort.`}
+                    aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type and effort`}
+                    aria-expanded={options === s.id}
+                    onClick={() => setOptions((o) => (o === s.id ? null : s.id))}
                   >
-                    {Object.entries(setTypeLabels).map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </Select>
+                    {mark}
+                    {s.targetRpe !== null && <span className="text-[10px] font-normal text-muted">@{s.targetRpe}</span>}
+                  </button>
                 </td>
                 {columns.map((c) => (
                   <td key={c.key} className="py-1 pr-2">
@@ -542,23 +537,6 @@ function ExerciseCard({
                     />
                   </td>
                 ))}
-                <td className="py-1 pr-2">
-                  <Select
-                    aria-label={`Set ${n + 1} RPE`}
-                    value={s.targetRpe ?? ""}
-                    className="px-2 py-1 text-sm"
-                    onChange={(ev) => setSet(s.id, { targetRpe: ev.target.value ? Number(ev.target.value) : null })}
-                  >
-                    <option value="">–</option>
-                    {[...new Set([...RPE_OPTIONS, ...(s.targetRpe === null ? [] : [s.targetRpe])])]
-                      .sort((a, b) => a - b)
-                      .map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                  </Select>
-                </td>
                 <td className="py-1 text-right">
                   <button
                     type="button"
@@ -569,8 +547,50 @@ function ExerciseCard({
                     ×
                   </button>
                 </td>
-              </tr>
-            );
+              </tr>,
+              options === s.id && (
+                <tr key={`${s.id}-options`}>
+                  <td colSpan={columns.length + 2} className="pb-2">
+                    <div className="flex flex-col gap-2 rounded-lg border border-line p-2">
+                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set type">
+                        {SET_TYPE_ORDER.map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            aria-pressed={s.setType === t}
+                            className={s.setType === t ? chip(true) : `${chip(false)} ${setTypeStyles[t].mark}`}
+                            onClick={() => {
+                              setSet(s.id, { setType: t });
+                              setOptions(null);
+                            }}
+                          >
+                            {setTypeLabels[t]}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Target effort (RPE)">
+                        <span className="text-xs text-muted" title="Rate of perceived exertion: 10 is all-out">
+                          RPE
+                        </span>
+                        {[...new Set([...RPE_OPTIONS, ...(s.targetRpe === null ? [] : [s.targetRpe])])]
+                          .sort((a, b) => a - b)
+                          .map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              aria-pressed={s.targetRpe === r}
+                              className={chip(s.targetRpe === r)}
+                              onClick={() => setSet(s.id, { targetRpe: s.targetRpe === r ? null : r })}
+                            >
+                              {r}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              ),
+            ];
           })}
         </tbody>
       </table>
