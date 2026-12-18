@@ -495,7 +495,7 @@ function ExerciseCard({
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted">
           <tr>
-            <th className="w-9 pb-1 font-medium">Set</th>
+            <th className="w-11 pb-1 font-medium">Set</th>
             {columns.map((c) => (
               <th key={c.key} className="pb-1 font-medium">
                 {capitalize(c.label)}
@@ -510,7 +510,7 @@ function ExerciseCard({
             const style = setTypeStyles[s.setType];
             return [
               <tr key={s.id} className={style.row}>
-                <td className={`py-1 pl-1 ${style.stripe}`}>
+                <td className={`py-1 pr-2 pl-1 ${style.stripe}`}>
                   <button
                     type="button"
                     className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
