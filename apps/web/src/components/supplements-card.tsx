@@ -17,17 +17,39 @@ import {
   useTakeSupplement,
 } from "@/lib/supplements";
 
+type Kind = Supplement["kind"];
 type Form = { name: string; dose: string; unit: string };
+
+/** What each kind's card says. */
+const copy: Record<Kind, { title: string; empty: string; add: string; placeholder: string; units: string[]; noun: string }> = {
+  supplement: {
+    title: "Supplements today",
+    empty: "No supplements yet. Add the ones you take, then add them to a routine to schedule them.",
+    add: "Add supplement",
+    placeholder: "Creatine",
+    units: ["mg", "g", "mcg", "IU", "ml", "capsules", "tablets", "scoops"],
+    noun: "supplements",
+  },
+  medication: {
+    title: "Medications today",
+    empty: "No medications yet. Add the ones you take, then add them to a routine to schedule them.",
+    add: "Add medication",
+    placeholder: "Ibuprofen",
+    units: ["mg", "mcg", "g", "ml", "tablets", "capsules", "drops", "puffs", "units"],
+    noun: "medications",
+  },
+};
 const blank: Form = { name: "", dose: "", unit: "" };
 
 /** Request body from the form, or the first problem found. */
-function toBody(f: Form): { body: SupplementBody } | { error: string } {
+function toBody(f: Form, kind: Kind): { body: SupplementBody } | { error: string } {
   if (!f.name.trim()) return { error: "Give it a name." };
   const hasDose = f.dose.trim() !== "" || f.unit.trim() !== "";
   const dose = Number(f.dose);
   if (hasDose && !(dose > 0 && f.unit.trim())) return { error: "Enter a dose and its unit, or leave both empty." };
   return {
     body: {
+      kind,
       name: f.name.trim(),
       dose: hasDose ? dose : null,
       unit: hasDose ? f.unit.trim() : null,
@@ -36,9 +58,11 @@ function toBody(f: Form): { body: SupplementBody } | { error: string } {
   };
 }
 
-/** Nutrition page: the user's supplements, what was taken today, and a way to take one now. */
-export function SupplementsCard({ timeZone }: { timeZone: string }) {
-  const stack = useSupplements();
+/** The user's supplements (Nutrition page) or medications (Recovery page), what was taken today, and a way to take one now. */
+export function SupplementsCard({ timeZone, kind = "supplement" }: { timeZone: string; kind?: Kind }) {
+  const all = useSupplements();
+  const stack = { ...all, data: all.data?.filter((s) => s.kind === kind) };
+  const text = copy[kind];
   const intakes = useIntakesToday();
   const take = useTakeSupplement();
   const removeIntake = useRemoveIntake();
@@ -49,13 +73,11 @@ export function SupplementsCard({ timeZone }: { timeZone: string }) {
     <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
       <div className="flex items-center gap-2 text-muted">
         <Icon name="pill" size={15} />
-        <h2 className="label flex-1">Supplements today</h2>
+        <h2 className="label flex-1">{text.title}</h2>
       </div>
       {stack.isPending && <p className="text-sm text-muted">Loading…</p>}
-      <ErrorText>{(stack.isError || intakes.isError) && "Could not load supplements."}</ErrorText>
-      {stack.isSuccess && stack.data.length === 0 && editing !== "new" && (
-        <p className="text-sm text-muted">No supplements yet. Add the ones you take, then add them to a routine to schedule them.</p>
-      )}
+      <ErrorText>{(stack.isError || intakes.isError) && `Could not load ${text.noun}.`}</ErrorText>
+      {stack.data?.length === 0 && editing !== "new" && <p className="text-sm text-muted">{text.empty}</p>}
 
       {(stack.data?.length ?? 0) > 0 && (
         <ul className="divide-y divide-line border-y border-line">
@@ -64,7 +86,7 @@ export function SupplementsCard({ timeZone }: { timeZone: string }) {
             return (
               <li key={s.id} className="py-2.5">
                 {editing === s.id ? (
-                  <SupplementForm supplement={s} onDone={() => setEditing(undefined)} />
+                  <SupplementForm kind={kind} supplement={s} onDone={() => setEditing(undefined)} />
                 ) : (
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-center gap-3">
@@ -121,12 +143,12 @@ export function SupplementsCard({ timeZone }: { timeZone: string }) {
       <ErrorText>{(take.isError || removeIntake.isError) && "Could not save. Try again."}</ErrorText>
 
       {editing === "new" ? (
-        <SupplementForm onDone={() => setEditing(undefined)} />
+        <SupplementForm kind={kind} onDone={() => setEditing(undefined)} />
       ) : (
-        stack.isSuccess && (
+        stack.data && (
           <div className="flex flex-wrap items-center gap-3">
             <Button type="button" variant="secondary" onClick={() => setEditing("new")}>
-              Add supplement
+              {text.add}
             </Button>
             {stack.data.length > 0 && (
               <Link href={ROUTINES_PATH} className="text-sm font-medium text-accent">
@@ -140,8 +162,8 @@ export function SupplementsCard({ timeZone }: { timeZone: string }) {
   );
 }
 
-/** Add a supplement (no `supplement`) or edit one. */
-function SupplementForm({ supplement, onDone }: { supplement?: Supplement; onDone: () => void }) {
+/** Add a supplement or medication (no `supplement`) or edit one. */
+function SupplementForm({ kind, supplement, onDone }: { kind: Kind; supplement?: Supplement; onDone: () => void }) {
   const save = useSaveSupplement();
   const remove = useDeleteSupplement();
   const [form, setForm] = useState<Form>(() =>
@@ -152,7 +174,7 @@ function SupplementForm({ supplement, onDone }: { supplement?: Supplement; onDon
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const result = toBody(form);
+    const result = toBody(form, kind);
     if ("error" in result) return setProblem(result.error);
     setProblem(undefined);
     save.mutate({ id: supplement?.id, body: result.body }, { onSuccess: onDone });
@@ -163,7 +185,7 @@ function SupplementForm({ supplement, onDone }: { supplement?: Supplement; onDon
       <div className="flex flex-wrap gap-2">
         <Input
           aria-label="Name"
-          placeholder="Creatine"
+          placeholder={copy[kind].placeholder}
           maxLength={120}
           autoFocus
           value={form.name}
@@ -182,13 +204,13 @@ function SupplementForm({ supplement, onDone }: { supplement?: Supplement; onDon
           aria-label="Unit"
           placeholder="g"
           maxLength={20}
-          list="supplement-units"
+          list={`${kind}-units`}
           value={form.unit}
           onChange={(e) => setForm({ ...form, unit: e.target.value })}
           className="w-24!"
         />
-        <datalist id="supplement-units">
-          {["mg", "g", "mcg", "IU", "ml", "capsules", "tablets", "scoops"].map((u) => (
+        <datalist id={`${kind}-units`}>
+          {copy[kind].units.map((u) => (
             <option key={u} value={u} />
           ))}
         </datalist>
@@ -219,7 +241,7 @@ function SupplementForm({ supplement, onDone }: { supplement?: Supplement; onDon
             </Button>
           ))}
       </div>
-      {supplement && confirming && <p className="text-sm text-muted">It is also removed from routines. Past servings stay.</p>}
+      {supplement && confirming && <p className="text-sm text-muted">It is also removed from routines. What you took stays logged.</p>}
     </form>
   );
 }

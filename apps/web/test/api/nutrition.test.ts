@@ -65,3 +65,24 @@ test("expenditure: a new account is told what it still needs", async () => {
   assert.equal(res.body.expenditure.moreFoodDays, 10);
   assert.ok(res.body.trend === null || typeof res.body.trend.kg === "number");
 });
+
+test("medications: kept apart from supplements by kind, logged the same way", async () => {
+  const med = await me.call("POST", "/supplements", { kind: "medication", name: "Ibuprofen", dose: 200, unit: "mg" });
+  assert.equal(med.status, 201, JSON.stringify(med.body));
+  assert.equal(med.body.kind, "medication");
+  const sup = await me.call("POST", "/supplements", { name: "Creatine", dose: 5, unit: "g" });
+  assert.equal(sup.body.kind, "supplement");
+
+  const meds = await me.call("GET", "/supplements?kind=medication");
+  assert.deepEqual(meds.body.map((s: { name: string }) => s.name), ["Ibuprofen"]);
+  assert.equal((await me.call("GET", "/supplements")).body.length, 2);
+
+  // A replace without kind keeps it.
+  const put = await me.call("PUT", `/supplements/${med.body.id}`, { name: "Ibuprofen", dose: 400, unit: "mg" });
+  assert.equal(put.body.kind, "medication");
+
+  const taken = await me.call("POST", "/supplements/intakes", { supplementId: med.body.id });
+  assert.equal(taken.status, 201);
+  assert.equal(taken.body.kind, "medication");
+  assert.equal(taken.body.dose, 400);
+});

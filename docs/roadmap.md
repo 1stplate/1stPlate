@@ -64,7 +64,9 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   or as calories and percentages. Calories burned in the day's workouts
   (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
   mood (-2 to 2; 0 is okay) and stress (-2 to 2; 0 is moderate) check-ins, each with a note,
-  for today or any past day. Mood also shows on the dashboard. A weekly
+  for today or any past day. Mood also shows on the dashboard. Medications are
+  tracked on Recovery like supplements: dose, taken today, and scheduled
+  through routines ([#57](https://github.com/1stplate/1stplate/issues/57)). A weekly
   check-in scores health, finance, connection and pursuit 1 to 10 (or their
   sub-areas) on a chosen day, with a spider chart and week-over-week changes.
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure

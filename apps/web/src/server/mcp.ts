@@ -31,7 +31,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
 - A weekly check-in scores health, finance, connection and pursuit 1 to 10, each directly or through its sub-areas (then the area is their average). The day it's due is checkInDay in get_profile (0 = Monday).
-- Supplements are scheduled only through routines. Find ids with list_supplements.
+- Supplements and medications share the supplement tools; their kind tells them apart. They are scheduled only through routines. Find ids with list_supplements.
 - Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
 - Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
 - A recipe is a food made from other foods (create_recipe). It shows up in search_foods and logs by its "serving".
@@ -322,15 +322,23 @@ export function coachServer(user: User, origin: string) {
 
   // --- Supplements ---
 
-  tool("list_supplements", { title: "Supplements", description: "The supplements the person takes.", annotations: READ }, async () =>
-    text(await call("GET", "/supplements")),
+  tool(
+    "list_supplements",
+    {
+      title: "Supplements and medications",
+      description: "The supplements and medications the person takes. `kind` keeps to one.",
+      inputSchema: supplementInput.list,
+      annotations: READ,
+    },
+    async ({ kind }) => text(await call("GET", `/supplements${q({ kind })}`)),
   );
 
   tool(
     "create_supplement",
     {
-      title: "Add supplement",
-      description: "Add a supplement, with an optional dose and unit (\"mg\", \"g\", \"IU\", \"capsules\"). Add it to a routine to schedule it.",
+      title: "Add supplement or medication",
+      description:
+        "Add a supplement, or a medication with kind \"medication\", with an optional dose and unit (\"mg\", \"g\", \"IU\", \"tablets\"). Add it to a routine to schedule it.",
       inputSchema: supplementInput.create,
       annotations: WRITE,
     },
@@ -341,7 +349,7 @@ export function coachServer(user: User, origin: string) {
     "update_supplement",
     {
       title: "Update supplement",
-      description: "Replace a supplement's name, dose, unit and notes.",
+      description: "Replace a supplement's or medication's name, dose, unit and notes. Leave kind out to keep it.",
       inputSchema: z.object({ id: z.uuid(), supplement: supplementInput.content }),
       annotations: WRITE,
     },
@@ -350,13 +358,13 @@ export function coachServer(user: User, origin: string) {
 
   tool(
     "delete_supplement",
-    { title: "Delete supplement", description: "Delete a supplement. It is also removed from routines.", inputSchema: idArg, annotations: DELETE },
+    { title: "Delete supplement", description: "Delete a supplement or medication. It is also removed from routines.", inputSchema: idArg, annotations: DELETE },
     async ({ id }) => text(await call("DELETE", `/supplements/${id}`)),
   );
 
   tool(
     "get_supplement_intakes",
-    { title: "Supplements taken", description: "Servings taken between two days, newest first.", inputSchema: supplementInput.range, annotations: READ },
+    { title: "Supplements and medications taken", description: "Doses taken between two days, newest first.", inputSchema: supplementInput.range, annotations: READ },
     async ({ from, to }) => text(await call("GET", `/supplements/intakes${q({ from, to })}`)),
   );
 

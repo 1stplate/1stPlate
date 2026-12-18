@@ -12,7 +12,10 @@ const { routineItem, supplement, supplementIntake } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
+const kind = z.enum(supplement.kind.enumValues);
 const fields = z.object({
+  /** Left out: "supplement" for a new one, unchanged on a replace. */
+  kind: kind.optional(),
   name: text(120),
   /** Amount per serving, in `unit`. */
   dose: z.number().positive().max(1_000_000).nullable().default(null),
@@ -25,6 +28,7 @@ const pair = { message: "give dose and unit together", path: ["unit"] };
 const contentBody = fields.refine(together, pair);
 const createBody = fields.extend({ id: z.uuid().optional() }).refine(together, pair);
 const idParam = z.object({ id: z.uuid() });
+const listQuery = z.object({ kind: kind.optional() });
 const day = z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "invalid date");
 const rangeQuery = z
   .object({ from: day, to: day })
@@ -38,6 +42,7 @@ const intakeBody = z.object({
 
 const columns = {
   id: supplement.id,
+  kind: supplement.kind,
   name: supplement.name,
   dose: supplement.dose,
   unit: supplement.unit,
@@ -106,6 +111,7 @@ export const supplementRoutes = new Hono<AuthEnv>()
       .select({
         id: supplementIntake.id,
         supplementId: supplementIntake.supplementId,
+        kind: supplement.kind,
         name: supplement.name,
         day: supplementIntake.day,
         takenAt: supplementIntake.takenAt,
@@ -133,7 +139,10 @@ export const supplementRoutes = new Hono<AuthEnv>()
   .post("/intakes", zValidator("json", intakeBody), async (c) => {
     const userId = c.get("user").id;
     const { id, supplementId, takenAt } = c.req.valid("json");
-    const [s] = await db.select({ name: supplement.name, dose: supplement.dose, unit: supplement.unit }).from(supplement).where(ownedBy(userId, supplementId));
+    const [s] = await db
+      .select({ kind: supplement.kind, name: supplement.name, dose: supplement.dose, unit: supplement.unit })
+      .from(supplement)
+      .where(ownedBy(userId, supplementId));
     if (!s) return c.json({ error: "unknown_supplement" }, 400);
     const at = takenAt ? new Date(takenAt) : new Date();
     const [row] = await db
@@ -146,6 +155,7 @@ export const supplementRoutes = new Hono<AuthEnv>()
       {
         id: row.id,
         supplementId,
+        kind: s.kind,
         name: s.name,
         day: row.day,
         takenAt: row.takenAt.toISOString(),
@@ -171,12 +181,13 @@ export const supplementRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   })
-  // The user's supplements, in order.
-  .get("/", async (c) => {
+  // The user's supplements and medications, in order; `kind` keeps to one.
+  .get("/", zValidator("query", listQuery), async (c) => {
+    const only = c.req.valid("query").kind;
     const rows = await db
       .select(columns)
       .from(supplement)
-      .where(and(eq(supplement.userId, c.get("user").id), isNull(supplement.deletedAt)))
+      .where(and(eq(supplement.userId, c.get("user").id), isNull(supplement.deletedAt), only && eq(supplement.kind, only)))
       .orderBy(asc(supplement.position), asc(supplement.createdAt));
     return c.json(rows, 200);
   })
@@ -189,7 +200,7 @@ export const supplementRoutes = new Hono<AuthEnv>()
       .where(and(eq(supplement.userId, userId), isNull(supplement.deletedAt)));
     const [row] = await db
       .insert(supplement)
-      .values({ ...body, userId, position: (last?.position ?? -1) + 1 })
+      .values({ ...body, kind: body.kind ?? "supplement", userId, position: (last?.position ?? -1) + 1 })
       .onConflictDoNothing()
       .returning(columns);
     if (!row) return c.json({ error: "id_conflict" }, 409);
@@ -223,4 +234,4 @@ export const supplementRoutes = new Hono<AuthEnv>()
   });
 
 /** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
-export const supplementInput = { create: createBody, content: contentBody, intake: intakeBody, range: rangeQuery };
+export const supplementInput = { create: createBody, content: contentBody, intake: intakeBody, range: rangeQuery, list: listQuery };
