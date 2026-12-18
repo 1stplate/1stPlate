@@ -239,6 +239,13 @@
       "when": 1797466693596,
       "tag": "0033_dashboard_widgets",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797601135081,
+      "tag": "0034_dashboard_calendar",
+      "breakpoints": true
     }
   ]
 }
