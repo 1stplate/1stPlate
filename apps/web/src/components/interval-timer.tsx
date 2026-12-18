@@ -194,7 +194,7 @@ export function IntervalBar({
   const label = { ready: "Get ready", work: "Work", rest: "Rest" }[s.phase];
   const working = s.phase === "work";
   return (
-    <div className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
+    <div data-floating className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
       <div
         className={`mx-auto max-w-5xl overflow-hidden rounded-xl border shadow-lg shadow-black/20 ${
           working ? "border-accent bg-accent text-on-accent" : "border-line bg-surface"
@@ -288,9 +288,9 @@ export function IntervalSetup({
       {label}
       <Input
         value={text[k]}
-        inputMode={k === "rounds" ? "numeric" : "text"}
+        inputMode={k === "rounds" ? "numeric" : "decimal"}
         list={k === "rounds" ? undefined : DURATION_LIST_ID}
-        title={k === "rounds" ? undefined : "Type 30, 1:30 or 1m 30s, or pick a time"}
+        title={k === "rounds" ? undefined : "Type 30, 1:30 or 1.30, or pick a time"}
         aria-invalid={!ok[k] || undefined}
         className={`w-24 px-2 py-1 text-sm tabular-nums ${ok[k] ? "" : "border-danger!"}`}
         onChange={(ev) => setText((t) => ({ ...t, [k]: ev.target.value }))}

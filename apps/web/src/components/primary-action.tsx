@@ -27,14 +27,14 @@ export function PrimaryAction({
   /** False when the shell already offers the same thing on phones (the resume button). */
   mobile?: boolean;
 }) {
-  const render = (className: string, text: ReactNode, size: number, aria?: string) =>
+  const render = (className: string, text: ReactNode, size: number, aria?: string, floats?: boolean) =>
     href ? (
-      <Link href={href} className={className} aria-label={aria}>
+      <Link href={href} className={className} aria-label={aria} data-floating={floats || undefined}>
         <Icon name={icon} size={size} strokeWidth={2} />
         {text}
       </Link>
     ) : (
-      <button type="button" onClick={onClick} disabled={disabled} className={className} aria-label={aria}>
+      <button type="button" onClick={onClick} disabled={disabled} className={className} aria-label={aria} data-floating={floats || undefined}>
         <Icon name={icon} size={size} strokeWidth={2} />
         {text}
       </button>
@@ -43,7 +43,7 @@ export function PrimaryAction({
   return (
     <>
       {render(`${base} hidden md:flex`, label, 16)}
-      {mobile && render(floating, null, 26, label)}
+      {mobile && render(floating, null, 26, label, true)}
     </>
   );
 }

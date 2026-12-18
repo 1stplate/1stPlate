@@ -56,7 +56,7 @@ export function LogMenu({
         <Icon name="plus" size={16} strokeWidth={2} />
         Log
       </button>
-      <button type="button" aria-expanded={open} aria-haspopup="menu" aria-label="Log" onClick={() => setOpen(!open)} className={floating}>
+      <button type="button" aria-expanded={open} aria-haspopup="menu" aria-label="Log" onClick={() => setOpen(!open)} className={floating} data-floating>
         <Icon name={open ? "close" : "plus"} size={26} strokeWidth={2} />
       </button>
       {open && (
