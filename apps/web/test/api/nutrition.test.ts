@@ -57,3 +57,11 @@ test("measurements: log, list newest first, delete", async () => {
   assert.equal((await me.call("GET", "/measurements?metric=body_mass")).body.length, 1);
   assert.equal((await me.call("POST", "/measurements", { metric: "body_mass", value: "heavy" })).status, 400);
 });
+
+test("expenditure: a new account is told what it still needs", async () => {
+  const res = await me.call("GET", "/nutrition/expenditure");
+  assert.equal(res.status, 200);
+  assert.equal(res.body.expenditure.kcal, null);
+  assert.equal(res.body.expenditure.moreFoodDays, 10);
+  assert.ok(res.body.trend === null || typeof res.body.trend.kg === "number");
+});
