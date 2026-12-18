@@ -1,0 +1,1 @@
+ALTER TABLE "food" ADD COLUMN "mass_unknown" boolean DEFAULT false NOT NULL;

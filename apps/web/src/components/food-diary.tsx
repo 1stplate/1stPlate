@@ -525,11 +525,15 @@ function AmountForm({
           >
             {food.servings.map((s) => (
               <option key={s.id} value={s.id}>
-                {servingLabel(s)}
+                {servingLabel(s, food.massUnknown)}
               </option>
             ))}
-            <option value="g">grams</option>
-            <option value="oz">ounces</option>
+            {!food.massUnknown && (
+              <>
+                <option value="g">grams</option>
+                <option value="oz">ounces</option>
+              </>
+            )}
           </Select>
         </Field>
       </div>
@@ -666,9 +670,11 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const grams = num(f.grams);
     if (!f.name.trim()) return setProblem("Enter a name.");
-    if (!(grams > 0)) return setProblem("Enter the serving size in grams.");
+    // No weight on the label: the serving stands in as 100 g, so the per-100 g values are per serving.
+    const massUnknown = f.grams.trim() === "";
+    const grams = massUnknown ? 100 : num(f.grams);
+    if (!(grams > 0)) return setProblem("Enter the serving size, or leave it empty.");
     if (!(num(f.kcal) >= 0)) return setProblem("Enter the calories per serving.");
     /** Grams (or `unit` of a gram) per serving to kg per 100 g. */
     const per100 = (text: string, unit = 1) => (num(text) >= 0 ? (num(text) * unit) / grams / 10 : null);
@@ -688,6 +694,7 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
           saturatedFatKg: per100(f.saturatedFat),
           sodiumKg: per100(f.sodium, 0.001),
           servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }],
+          massUnknown,
         },
       },
       {
@@ -711,8 +718,8 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
         <Field label="Serving">
           <Input value={f.serving} onChange={set("serving")} />
         </Field>
-        <Field label="Serving size (g)">
-          <Input inputMode="decimal" value={f.grams} onChange={set("grams")} />
+        <Field label="Serving size (g or ml)">
+          <Input inputMode="decimal" value={f.grams} onChange={set("grams")} placeholder="If on the label" />
         </Field>
       </div>
       <p className="text-sm text-muted">Per serving:</p>

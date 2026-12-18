@@ -402,7 +402,7 @@ export function coachServer(user: User, origin: string) {
     "create_food",
     {
       title: "Create food",
-      description: "Add a custom food. Nutrients per 100 g: energy in kcal, the rest in kg. Servings are named masses in kg.",
+      description: "Add a custom food. Nutrients per 100 g: energy in kcal, the rest in kg. Servings are named masses in kg. When the label gives no weight, set massUnknown with one serving and nutrients per serving.",
       inputSchema: foodInput.create,
       annotations: WRITE,
     },
@@ -476,7 +476,7 @@ export function coachServer(user: User, origin: string) {
     "log_food",
     {
       title: "Log food",
-      description: "Log a food from search_foods: `quantity` of a serving (servingId), or a mass in kg.",
+      description: "Log a food from search_foods: `quantity` of a serving (servingId), or a mass in kg (not for a food with massUnknown).",
       inputSchema: foodLogInput.food,
       annotations: WRITE,
     },

@@ -39,6 +39,8 @@ const foodBody = z.object({
   saturatedFatKg: optional100g,
   sodiumKg: optional100g,
   servings: z.array(servingBody).max(20).default([]),
+  /** The serving's weight isn't known: give exactly one serving; it stands in as 100 g, so the per-100 g values are per serving. Logged by servings only. */
+  massUnknown: z.boolean().default(false),
 });
 const createBody = foodBody.extend({ id: z.uuid().optional() });
 const idParam = z.object({ id: z.uuid() });
@@ -65,6 +67,7 @@ export const foodColumns = {
   saturatedFatKg: food.saturatedFatKg,
   sodiumKg: food.sodiumKg,
   recipeServings: food.recipeServings,
+  massUnknown: food.massUnknown,
 };
 type Row = Pick<typeof food.$inferSelect, keyof typeof foodColumns>;
 
@@ -122,9 +125,16 @@ async function one(userId: string, id: string) {
 }
 
 function values(body: z.infer<typeof foodBody>) {
-  const { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg } = body;
-  const rest = { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg };
+  const { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg, massUnknown } = body;
+  const rest = { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg, massUnknown };
   return { ...rest, barcodes: [...new Set(body.barcodes)], search: foodSearchText(body) };
+}
+
+/** The servings to store: as given, or the one stand-in 100 g serving of a food whose weight isn't known. */
+function servingsOf(body: z.infer<typeof foodBody>) {
+  if (!body.massUnknown) return body.servings;
+  if (body.servings.length !== 1) throw new ApiError(400, "one_serving");
+  return [{ name: body.servings[0]!.name, massKg: 0.1 }];
 }
 
 async function replaceServings(tx: Tx, userId: string, foodId: string, servings: z.infer<typeof servingBody>[]) {
@@ -186,7 +196,7 @@ export const foodRoutes = new Hono<AuthEnv>()
         .onConflictDoNothing()
         .returning({ id: food.id });
       if (!row) throw new ApiError(409, "id_conflict");
-      await replaceServings(tx, userId, row.id, body.servings);
+      await replaceServings(tx, userId, row.id, servingsOf(body));
       return row.id;
     });
     return c.json((await one(userId, id))!, 201);
@@ -203,7 +213,7 @@ export const foodRoutes = new Hono<AuthEnv>()
         .where(and(ownedBy(userId, id), isNull(food.recipeServings)))
         .returning({ id: food.id });
       if (!row) throw new ApiError(404, "not_found");
-      await replaceServings(tx, userId, id, body.servings);
+      await replaceServings(tx, userId, id, servingsOf(body));
     });
     return c.json((await one(userId, id))!, 200);
   })
@@ -221,8 +231,10 @@ export const foodRoutes = new Hono<AuthEnv>()
   .post("/:id/servings", zValidator("param", idParam), zValidator("json", servingBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
-    const [visible] = await db.select({ id: food.id }).from(food).where(and(eq(food.id, id), visibleTo(userId)));
+    const [visible] = await db.select({ id: food.id, massUnknown: food.massUnknown }).from(food).where(and(eq(food.id, id), visibleTo(userId)));
     if (!visible) return c.json({ error: "not_found" }, 404);
+    // Its one serving is a stand-in weight; a serving by weight wouldn't mean anything beside it.
+    if (visible.massUnknown) return c.json({ error: "mass_unknown" }, 409);
     const [row] = await db
       .insert(foodServing)
       .values({ ...c.req.valid("json"), foodId: id, ownerId: userId, position: 1000 })

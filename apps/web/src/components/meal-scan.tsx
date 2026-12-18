@@ -10,7 +10,8 @@ import type { UnitSystem } from "@/lib/units";
 
 const OZ_KG = 0.028349523125;
 
-type Row = { name: string; foodId: string; amount: string; on: boolean; matches: MealItem["matches"] };
+/** `amount` is in g or oz, or a count of servings when the chosen food's weight isn't known. */
+type Row = { name: string; foodId: string; amount: string; on: boolean; massKg: number; matches: MealItem["matches"] };
 
 /** Log a meal from a photo: the model lists what it sees, the person checks each food and weight, then adds them. */
 export function MealScan({
@@ -50,7 +51,8 @@ export function MealScan({
             name: item.name,
             matches: item.matches,
             foodId: item.matches[0]?.id ?? "",
-            amount: toAmount(item.massKg),
+            massKg: item.massKg,
+            amount: item.matches[0]?.massUnknown ? "1" : toAmount(item.massKg),
             // With a label to go on, a search match is the weaker guess: left for the person to tick.
             on: item.matches.length > 0 && !label,
           })),
@@ -60,10 +62,18 @@ export function MealScan({
   }
 
   const set = (i: number, change: Partial<Row>) => setRows((rows) => rows?.map((r, j) => (j === i ? { ...r, ...change } : r)));
-  const chosen = (rows ?? []).filter((r) => r.on && r.foodId && toKg(r.amount) > 0);
+  const chosen = (rows ?? []).filter((r) => r.on && r.foodId && Number(r.amount) > 0);
+  const foodOf = (r: Row) => r.matches.find((f) => f.id === r.foodId);
+  /** The amount as kg, or as the stand-in kg of that many servings. */
+  const kgOf = (r: Row) => (foodOf(r)?.massUnknown ? (Number(r.amount) || 0) * 0.1 : toKg(r.amount));
   const kcalOf = (r: Row) => {
-    const food = r.matches.find((f) => f.id === r.foodId);
-    return food ? (food.energyKcal * toKg(r.amount)) / 0.1 : 0;
+    const food = foodOf(r);
+    return food ? (food.energyKcal * kgOf(r)) / 0.1 : 0;
+  };
+
+  const unitOf = (r: Row) => {
+    const food = foodOf(r);
+    return food?.massUnknown ? food.servings[0]!.name : oz ? "oz" : "g";
   };
 
   async function add() {
@@ -71,8 +81,10 @@ export function MealScan({
     const names: string[] = [];
     for (const r of chosen) {
       try {
-        await log.mutateAsync({ mealId, day, foodId: r.foodId, massKg: toKg(r.amount) });
-        names.push(r.matches.find((f) => f.id === r.foodId)!.name);
+        const food = foodOf(r)!;
+        const amount = food.massUnknown ? { servingId: food.servings[0]!.id, quantity: Number(r.amount) } : { massKg: toKg(r.amount) };
+        await log.mutateAsync({ mealId, day, foodId: r.foodId, ...amount });
+        names.push(food.name);
       } catch {
         setProblem(names.length ? `Added ${names.join(", ")}, then something went wrong. Try the rest again.` : "Could not add these. Try again.");
         setRows((rows) => rows?.map((row) => (names.length && chosen.slice(0, names.length).includes(row) ? { ...row, on: false } : row)));
@@ -136,7 +148,11 @@ export function MealScan({
                   <p className="text-sm text-muted">No match found. Search for it instead.</p>
                 ) : (
                   <div className="flex gap-2">
-                    <Select aria-label={`Food for ${r.name}`} value={r.foodId} disabled={!r.on} onChange={(e) => set(i, { foodId: e.target.value })} className="min-w-0 flex-1">
+                    <Select aria-label={`Food for ${r.name}`} value={r.foodId} disabled={!r.on} onChange={(e) => {
+                        const next = r.matches.find((f) => f.id === e.target.value);
+                        const was = foodOf(r)?.massUnknown ?? false;
+                        set(i, { foodId: e.target.value, ...(next && next.massUnknown !== was && { amount: next.massUnknown ? "1" : toAmount(r.massKg) }) });
+                      }} className="min-w-0 flex-1">
                       {r.matches.map((f) => (
                         <option key={f.id} value={f.id}>
                           {[f.name, f.brand].filter(Boolean).join(" · ")}
@@ -144,7 +160,7 @@ export function MealScan({
                       ))}
                     </Select>
                     <Input
-                      aria-label={`Amount of ${r.name} (${oz ? "oz" : "g"})`}
+                      aria-label={`Amount of ${r.name} (${unitOf(r)})`}
                       inputMode="decimal"
                       value={r.amount}
                       disabled={!r.on}
@@ -152,7 +168,7 @@ export function MealScan({
                       onChange={(e) => set(i, { amount: e.target.value })}
                       className="w-20!"
                     />
-                    <span className="self-center text-sm text-muted">{oz ? "oz" : "g"}</span>
+                    <span className="self-center text-sm text-muted">{unitOf(r)}</span>
                   </div>
                 )}
               </li>

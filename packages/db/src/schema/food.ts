@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 import { id, syncColumns } from "./_shared.ts";
 
@@ -42,6 +42,12 @@ export const food = pgTable(
     recipeServings: integer(),
     /** A recipe's weight once cooked. Null: the ingredients' total weight. */
     recipeMassKg: numeric({ mode: "number" }),
+    /**
+     * The serving's weight isn't known (a label with no grams or ml). The one
+     * serving stands in as 100 g, so the per-100 g values are per serving, and
+     * the food is logged by servings only.
+     */
+    massUnknown: boolean().notNull().default(false),
     ...syncColumns,
   },
   (t) => [
