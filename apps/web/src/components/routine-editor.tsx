@@ -5,6 +5,8 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ActionBar } from "@/components/action-bar";
+import { ClosedNotes } from "@/components/closed-notes";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { METRICS } from "@/lib/metrics";
@@ -254,16 +256,18 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
             onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
           />
         </Field>
-        <Field label="Notes">
-          <textarea
-            value={draft.notes}
-            maxLength={2000}
-            rows={2}
-            placeholder="Optional"
-            onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
-            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none focus:border-accent"
-          />
-        </Field>
+        <ClosedNotes filled={!!draft.notes}>
+          <Field label="Notes">
+            <textarea
+              value={draft.notes}
+              maxLength={2000}
+              rows={2}
+              placeholder="Optional"
+              onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none focus:border-accent"
+            />
+          </Field>
+        </ClosedNotes>
       </div>
 
       <ScheduleFields draft={draft} update={update} />
@@ -426,7 +430,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       </div>
 
       <ErrorText>{problem ?? (save.isError && "Could not save the routine. Try again.")}</ErrorText>
-      <div className="sticky bottom-(--tabbar-h) -mx-4 flex items-center gap-3 border-t border-line bg-background px-4 py-3 md:-mx-8 md:px-8">
+      <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!routine && !dirty)}>
           {save.isPending ? "Saving…" : routine ? "Save changes" : "Create routine"}
         </Button>
@@ -460,7 +464,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
             )}
           </span>
         )}
-      </div>
+      </ActionBar>
       <ErrorText>
         {remove.isError && "Could not delete the routine. Try again."}
         {copy.isError && "Could not duplicate the routine. Try again."}

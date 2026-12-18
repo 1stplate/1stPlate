@@ -5,10 +5,12 @@ import type { InferRequestType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/components/interval-timer";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { useProfile } from "@/lib/profile";
 import { carriesLoad } from "@/lib/energy";
 import { RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
@@ -54,6 +56,8 @@ type DraftExercise = {
   loaded: boolean;
   supersetGroup: number | null;
   restSeconds: number | null;
+  /** Interval timer set in the template, filled in when starting intervals. */
+  intervals: IntervalPlan | null;
   notes: string | null;
   sets: DraftSet[];
 };
@@ -135,6 +139,7 @@ function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
       loaded: carriesLoad(e.exercise.sourceId),
       supersetGroup: e.supersetGroup,
       restSeconds: e.restSeconds,
+      intervals: e.intervals,
       notes: e.notes,
       sets: e.sets.map((s) => ({
         id: s.id,
@@ -158,6 +163,7 @@ function toBody(d: Draft, unit: UnitSystem): Body {
       exerciseId: e.exerciseId,
       supersetGroup: e.supersetGroup,
       restSeconds: e.restSeconds,
+      intervals: e.intervals,
       notes: e.notes?.trim() || null,
       sets: e.sets.map((s) => ({
         id: s.id,
@@ -302,6 +308,7 @@ export function WorkoutLogger({
   const [minimized, setMinimized] = useState(false);
   const timer = useRestTimer(workout.id);
   const intervals = useIntervals(workout.id);
+  const supersetTickAll = useProfile().data?.supersetTickAll ?? false;
   const { markLogged } = intervals;
   const [sticky, setSticky] = useState<Record<string, string>>(workout.stickyNotes ?? {});
   const stickyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -359,15 +366,8 @@ export function WorkoutLogger({
   const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
     update((d) => ({ ...d, exercises: d.exercises.map((e) => (e.id === id ? change(e) : e)) }));
 
-  function toggleDone(index: number, set: DraftSet) {
-    const e = draft.exercises[index];
-    if (set.completedAt) {
-      updateExercise(e.id, (x) => ({
-        ...x,
-        sets: x.sets.map((s) => (s.id === set.id ? { ...s, completedAt: null } : s)),
-      }));
-      return;
-    }
+  /** The set with empty fields filled from last time's same set, or the fields that still don't parse. */
+  function filledSet(e: DraftExercise, set: DraftSet): { set: DraftSet } | { problems: Field[] } {
     // Empty fields take last time's value for the same set, as shown beside it.
     const n = e.sets.findIndex((s) => s.id === set.id);
     const before = previous[e.exerciseId]?.sets[n];
@@ -379,22 +379,52 @@ export function WorkoutLogger({
     const bad = fieldsOf(e).filter((f) => parseField(f, filled[f], unit) === undefined);
     const missing = REQUIRED[e.trackingType].filter((f) => !filled[f].trim());
     const problems = [...bad, ...(e.trackingType === "distance_duration" && missing.length < 2 ? [] : missing)];
-    if (problems.length > 0) {
-      setInvalid(new Set(problems.map((f) => `${set.id}:${f}`)));
+    return problems.length > 0 ? { problems } : { set: filled };
+  }
+
+  function toggleDone(index: number, set: DraftSet) {
+    const e = draft.exercises[index];
+    if (set.completedAt) {
+      updateExercise(e.id, (x) => ({
+        ...x,
+        sets: x.sets.map((s) => (s.id === set.id ? { ...s, completedAt: null } : s)),
+      }));
+      return;
+    }
+    const result = filledSet(e, set);
+    if ("problems" in result) {
+      setInvalid(new Set(result.problems.map((f) => `${set.id}:${f}`)));
       return;
     }
     setInvalid(new Set());
-    updateExercise(e.id, (x) => ({
-      ...x,
-      sets: x.sets.map((s) =>
-        // Sets ticked while editing a past workout are dated to its end.
-        s.id === set.id ? { ...filled, completedAt: workout.endedAt ?? new Date().toISOString() } : s,
-      ),
+    // Sets ticked while editing a past workout are dated to its end.
+    const at = workout.endedAt ?? new Date().toISOString();
+    const ticks = new Map([[e.id, { ...result.set, completedAt: at }]]);
+    // In a superset, the last exercise's set can tick the same set of the others.
+    const next = draft.exercises[index + 1];
+    const group = e.supersetGroup;
+    const endsSuperset = group !== null && next?.supersetGroup !== group && draft.exercises[index - 1]?.supersetGroup === group;
+    if (endsSuperset && supersetTickAll) {
+      const n = e.sets.findIndex((s) => s.id === set.id);
+      for (let i = index - 1; i >= 0 && draft.exercises[i].supersetGroup === group; i--) {
+        const other = draft.exercises[i];
+        const same = other.sets[n];
+        if (!same || same.completedAt) continue;
+        const filled = filledSet(other, same);
+        // A set that can't be ticked as it stands is left for the person.
+        if ("set" in filled) ticks.set(other.id, { ...filled.set, completedAt: at });
+      }
+    }
+    update((d) => ({
+      ...d,
+      exercises: d.exercises.map((x) => {
+        const tick = ticks.get(x.id);
+        return tick ? { ...x, sets: x.sets.map((s) => (s.id === tick.id ? tick : s)) } : x;
+      }),
     }));
     if (finished) return;
     // In a superset, rest comes after the last exercise of the round.
-    const next = draft.exercises[index + 1];
-    const midSuperset = e.supersetGroup !== null && next?.supersetGroup === e.supersetGroup;
+    const midSuperset = group !== null && next?.supersetGroup === group;
     if (!midSuperset && !intervals.intervals) timer.start(e.restSeconds ?? DEFAULT_REST);
   }
 
@@ -669,13 +699,15 @@ export function WorkoutLogger({
         </div>
       </div>
 
-      <NoteField
-        label="Workout notes"
-        placeholder="Workout notes"
-        value={draft.notes ?? ""}
-        maxLength={2000}
-        onChange={(notes) => update((d) => ({ ...d, notes }))}
-      />
+      <ClosedNotes filled={!!draft.notes} label="Add workout notes">
+        <NoteField
+          label="Workout notes"
+          placeholder="Workout notes"
+          value={draft.notes ?? ""}
+          maxLength={2000}
+          onChange={(notes) => update((d) => ({ ...d, notes }))}
+        />
+      </ClosedNotes>
 
       <ol className="flex flex-col gap-3">
         {draft.exercises.map((e, i) => (
@@ -725,6 +757,7 @@ export function WorkoutLogger({
                   loaded: carriesLoad(x.sourceId),
                   supersetGroup: null,
                   restSeconds: null,
+                  intervals: null,
                   notes: null,
                   sets: [emptySet()],
                 },
@@ -1204,6 +1237,7 @@ function ExerciseCard({
       {settingUp && !finished && (
         <IntervalSetup
           exerciseId={e.exerciseId}
+          initial={e.intervals}
           onCancel={() => setSettingUp(false)}
           onStart={(plan) => {
             setSettingUp(false);

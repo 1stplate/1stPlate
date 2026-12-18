@@ -37,6 +37,11 @@ const exerciseBody = z.object({
   /** Consecutive exercises sharing a value are performed as a superset. */
   supersetGroup: count(1000),
   restSeconds: count(3600),
+  /** Interval timer: work and rest in seconds, and rounds. Null = none set. */
+  intervals: z
+    .object({ work: z.int().min(1).max(3600), rest: z.int().min(0).max(3600), rounds: z.int().min(1).max(100) })
+    .nullable()
+    .default(null),
   /** Kilograms added to last time's weights when every working set hit its target reps. Null = off. */
   progressionKg: z.number().min(0).max(100).nullable().default(null),
   notes: text(1000).nullable().default(null),
@@ -106,13 +111,14 @@ async function writeContent(tx: Tx, userId: string, templateId: string, exercise
           exerciseId: r.exerciseId,
           supersetGroup: r.supersetGroup,
           restSeconds: r.restSeconds,
+          intervals: r.intervals,
           progressionKg: r.progressionKg,
           notes: r.notes,
         })),
       )
       .onConflictDoUpdate({
         target: templateExercise.id,
-        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "progressionKg", "notes"]), ...revive },
+        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "intervals", "progressionKg", "notes"]), ...revive },
         setWhere: eq(templateExercise.templateId, templateId),
       })
       .returning({ id: templateExercise.id });
@@ -187,6 +193,7 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
       exerciseId: templateExercise.exerciseId,
       supersetGroup: templateExercise.supersetGroup,
       restSeconds: templateExercise.restSeconds,
+      intervals: templateExercise.intervals,
       progressionKg: templateExercise.progressionKg,
       notes: templateExercise.notes,
       exercise: {
@@ -406,6 +413,7 @@ export const templateRoutes = new Hono<AuthEnv>()
           exerciseId: e.exerciseId,
           supersetGroup: e.supersetGroup,
           restSeconds: e.restSeconds,
+          intervals: e.intervals,
           progressionKg: e.progressionKg,
           notes: e.notes,
           sets: e.sets.map((s) => ({ ...s, id: undefined })),

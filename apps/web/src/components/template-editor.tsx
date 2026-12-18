@@ -4,7 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ActionBar } from "@/components/action-bar";
+import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
+import { type IntervalPlan, IntervalSetup } from "@/components/interval-timer";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useUnitSystem } from "@/lib/profile";
@@ -45,6 +48,8 @@ type DraftExercise = {
   /** Performed as a superset with the exercise above. */
   linked: boolean;
   restSeconds: number | null;
+  /** Interval timer for timed exercises, filled in when starting intervals in the workout. */
+  intervals: IntervalPlan | null;
   /** Auto increase in the user's weight unit, as text; "" = off. */
   progression: string;
   notes: string;
@@ -52,6 +57,8 @@ type DraftExercise = {
 };
 
 type Draft = { name: string; notes: string; folderId: string; exercises: DraftExercise[] };
+
+const timedType = (t: TrackingType) => t === "duration" || t === "distance_duration";
 
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 /** Auto increase choices, in the user's weight unit. */
@@ -82,6 +89,7 @@ function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: stri
         trackingType: e.exercise.trackingType,
         linked: prev !== undefined && e.supersetGroup !== null && prev.supersetGroup === e.supersetGroup,
         restSeconds: e.restSeconds,
+        intervals: e.intervals,
         progression: e.progressionKg === null ? "" : formatWeight(e.progressionKg, unit),
         notes: e.notes ?? "",
         sets: e.sets.map((s) => ({
@@ -145,6 +153,7 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       exerciseId: e.exerciseId,
       supersetGroup: inGroup ? group : null,
       restSeconds: e.restSeconds,
+      intervals: timedType(e.trackingType) ? e.intervals : null,
       progressionKg: e.progression && e.trackingType === "weight_reps" ? toKg(Number(e.progression), unit) : null,
       notes: e.notes.trim() || null,
       sets,
@@ -288,16 +297,18 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
             </Select>
           </Field>
         </div>
-        <Field label="Notes">
-          <textarea
-            value={draft.notes}
-            maxLength={2000}
-            rows={2}
-            placeholder="Optional"
-            onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
-            className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none focus:border-accent"
-          />
-        </Field>
+        <ClosedNotes filled={!!draft.notes}>
+          <Field label="Notes">
+            <textarea
+              value={draft.notes}
+              maxLength={2000}
+              rows={2}
+              placeholder="Optional"
+              onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))}
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-base outline-none focus:border-accent"
+            />
+          </Field>
+        </ClosedNotes>
       </div>
 
       {draft.exercises.length === 0 && !picking && <p className="text-sm text-muted">No exercises yet.</p>}
@@ -334,6 +345,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
                   trackingType: x.trackingType,
                   linked: false,
                   restSeconds: null,
+                  intervals: null,
                   progression: "",
                   notes: "",
                   sets: [emptySet()],
@@ -352,7 +364,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
       )}
 
       <ErrorText>{problem ?? (save.isError && "Could not save the template. Try again.")}</ErrorText>
-      <div className="sticky bottom-(--tabbar-h) -mx-4 flex items-center gap-3 border-t border-line bg-background px-4 py-3 md:-mx-8 md:px-8">
+      <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!template && !dirty)}>
           {save.isPending ? "Saving…" : template ? "Save changes" : "Create template"}
         </Button>
@@ -386,7 +398,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
             )}
           </span>
         )}
-      </div>
+      </ActionBar>
       {confirmingDelete && <p className="text-sm text-muted">Routines that include it will lose it.</p>}
       <ErrorText>
         {remove.isError && "Could not delete the template. Try again."}
@@ -423,6 +435,7 @@ function ExerciseCard({
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
+  const [settingIntervals, setSettingIntervals] = useState(false);
   const setSet = (id: string, patch: Partial<DraftSet>) =>
     onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 
@@ -647,6 +660,20 @@ function ExerciseCard({
             </Select>
           </label>
         )}
+        {timedType(e.trackingType) && !settingIntervals && (
+          <span className="flex items-center gap-2 text-muted">
+            <button type="button" className="hover:text-foreground" onClick={() => setSettingIntervals(true)}>
+              {e.intervals
+                ? `Intervals ${formatDuration(e.intervals.work)} on, ${formatDuration(e.intervals.rest)} off × ${e.intervals.rounds}`
+                : "Set intervals"}
+            </button>
+            {e.intervals && (
+              <button type="button" aria-label="Remove intervals" className="text-danger" onClick={() => onChange((x) => ({ ...x, intervals: null }))}>
+                ×
+              </button>
+            )}
+          </span>
+        )}
         {canLink && (
           <label className="flex items-center gap-2 text-muted">
             <input
@@ -658,15 +685,29 @@ function ExerciseCard({
           </label>
         )}
       </div>
-      <Textarea
-        aria-label={`Notes for ${e.name}`}
-        placeholder="Notes, copied into each workout"
-        value={e.notes}
-        maxLength={1000}
-        rows={1}
-        onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
-        className="field-sizing-content resize-none text-sm"
-      />
+      {settingIntervals && (
+        <IntervalSetup
+          exerciseId={e.exerciseId}
+          initial={e.intervals}
+          saving
+          onCancel={() => setSettingIntervals(false)}
+          onStart={(plan) => {
+            setSettingIntervals(false);
+            onChange((x) => ({ ...x, intervals: plan }));
+          }}
+        />
+      )}
+      <ClosedNotes filled={!!e.notes}>
+        <Textarea
+          aria-label={`Notes for ${e.name}`}
+          placeholder="Notes, copied into each workout"
+          value={e.notes}
+          maxLength={1000}
+          rows={1}
+          onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
+          className="field-sizing-content resize-none text-sm"
+        />
+      </ClosedNotes>
     </div>
   );
 }

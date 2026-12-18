@@ -37,6 +37,11 @@ const exerciseBody = z.object({
   /** Consecutive exercises sharing a value are performed as a superset. */
   supersetGroup: count(1000),
   restSeconds: count(3600),
+  /** Interval timer: work and rest in seconds, and rounds. Null = none set. */
+  intervals: z
+    .object({ work: z.int().min(1).max(3600), rest: z.int().min(0).max(3600), rounds: z.int().min(1).max(100) })
+    .nullable()
+    .default(null),
   notes: text(1000).nullable().default(null),
   sets: z.array(setBody).max(50).default([]),
 });
@@ -129,12 +134,13 @@ async function writeContent(
           exerciseId: r.exerciseId,
           supersetGroup: r.supersetGroup,
           restSeconds: r.restSeconds,
+          intervals: r.intervals,
           notes: r.notes,
         })),
       )
       .onConflictDoUpdate({
         target: workoutExercise.id,
-        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "notes"]), ...revive },
+        set: { ...excluded(["exerciseId", "position", "supersetGroup", "restSeconds", "intervals", "notes"]), ...revive },
         setWhere: eq(workoutExercise.workoutId, workoutId),
       })
       .returning({ id: workoutExercise.id });
@@ -229,6 +235,7 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
       exerciseId: templateExercise.exerciseId,
       supersetGroup: templateExercise.supersetGroup,
       restSeconds: templateExercise.restSeconds,
+      intervals: templateExercise.intervals,
       progressionKg: templateExercise.progressionKg,
       notes: templateExercise.notes,
     })
@@ -393,6 +400,7 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
       exerciseId: workoutExercise.exerciseId,
       supersetGroup: workoutExercise.supersetGroup,
       restSeconds: workoutExercise.restSeconds,
+      intervals: workoutExercise.intervals,
       notes: workoutExercise.notes,
       exercise: {
         name: exercise.name,

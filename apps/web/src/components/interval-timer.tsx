@@ -242,22 +242,31 @@ export function IntervalBar({
 const DEFAULT_PLAN: IntervalPlan = { work: 30, rest: 30, rounds: 8 };
 const planKey = (exerciseId: string) => `1stplate.intervals.plan.${exerciseId}`;
 
-/** Work, rest and rounds for an exercise, starting from the last ones used with it. */
+/**
+ * Work, rest and rounds for an exercise: the template's plan when it has one,
+ * else the last ones used with it. In a template (`saving`) the button saves the plan instead.
+ */
 export function IntervalSetup({
   exerciseId,
+  initial,
+  saving = false,
   onStart,
   onCancel,
 }: {
   exerciseId: string;
+  initial?: IntervalPlan | null;
+  saving?: boolean;
   onStart: (plan: IntervalPlan) => void;
   onCancel: () => void;
 }) {
   const [text, setText] = useState(() => {
-    let plan = DEFAULT_PLAN;
-    try {
-      plan = { ...DEFAULT_PLAN, ...JSON.parse(localStorage.getItem(planKey(exerciseId)) ?? "{}") };
-    } catch {
-      // Start from the defaults.
+    let plan = initial ?? DEFAULT_PLAN;
+    if (!initial) {
+      try {
+        plan = { ...DEFAULT_PLAN, ...JSON.parse(localStorage.getItem(planKey(exerciseId)) ?? "{}") };
+      } catch {
+        // Start from the defaults.
+      }
     }
     return { work: formatDuration(plan.work), rest: formatDuration(plan.rest), rounds: String(plan.rounds) };
   });
@@ -276,7 +285,7 @@ export function IntervalSetup({
     if (!valid) return;
     const plan = { work: work!, rest: rest!, rounds };
     try {
-      localStorage.setItem(planKey(exerciseId), JSON.stringify(plan));
+      if (!saving) localStorage.setItem(planKey(exerciseId), JSON.stringify(plan));
     } catch {
       // Not remembered next time; nothing else lost.
     }
@@ -306,10 +315,10 @@ export function IntervalSetup({
         {field("rounds", "Rounds")}
         {total !== null && <span className="pb-1.5 text-sm text-muted">Total {formatDuration(total)}</span>}
       </div>
-      <p className="text-xs text-muted">Each work round is logged as a set.</p>
+      <p className="text-xs text-muted">{saving ? "Filled in when you start intervals in the workout." : "Each work round is logged as a set."}</p>
       <div className="flex gap-2">
         <Button type="button" disabled={!valid} onClick={start}>
-          Start intervals
+          {saving ? "Set intervals" : "Start intervals"}
         </Button>
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel

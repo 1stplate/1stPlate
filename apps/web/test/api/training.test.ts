@@ -34,6 +34,48 @@ test("templates: create, read, replace, delete", async () => {
   assert.equal((await me.call("GET", `/templates/${id}`)).status, 404);
 });
 
+test("templates: intervals carry into a workout started from them", async () => {
+  const intervals = { work: 60, rest: 30, rounds: 8 };
+  const made = await me.call("POST", "/templates", { name: "Rope", exercises: [{ exerciseId, intervals, sets: [{}] }] });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.deepEqual(made.body.exercises[0].intervals, intervals);
+  const bad = await me.call("POST", "/templates", { name: "Bad", exercises: [{ exerciseId, intervals: { work: 0, rest: 0, rounds: 1 } }] });
+  assert.equal(bad.status, 400);
+
+  const started = await me.call("POST", "/workouts", { templateId: made.body.id });
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  assert.deepEqual(started.body.exercises[0].intervals, intervals);
+  await me.call("DELETE", `/workouts/${started.body.id}`);
+  await me.call("DELETE", `/templates/${made.body.id}`);
+});
+
+test("exercises: clear history removes it from finished workouts", async () => {
+  const found = (await me.call("GET", "/exercises?q=squat")).body;
+  const squatId = (Array.isArray(found) ? found : found.exercises).find((x: { id: string }) => x.id !== exerciseId).id;
+  const done = new Date().toISOString();
+  const log = async (ids: string[]) => {
+    const w = await me.call("POST", "/workouts", { name: "Log" });
+    assert.equal(w.status, 201, JSON.stringify(w.body));
+    const put = await me.call("PUT", `/workouts/${w.body.id}`, {
+      name: "Log",
+      exercises: ids.map((exerciseId) => ({ exerciseId, sets: [{ weightKg: 50, reps: 5, completedAt: done }] })),
+    });
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    assert.equal((await me.call("POST", `/workouts/${w.body.id}/finish`, {})).status, 200);
+    return w.body.id as string;
+  };
+  const alone = await log([exerciseId]);
+  const mixed = await log([exerciseId, squatId]);
+
+  const res = await me.call("DELETE", `/exercises/${exerciseId}/history`);
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body, { workouts: 2, emptied: 1 });
+  assert.equal((await me.call("GET", `/exercises/${exerciseId}/history`)).body.sessions.length, 0);
+  assert.equal((await me.call("GET", `/workouts/${alone}`)).status, 404, "a workout left empty is deleted");
+  assert.equal((await me.call("GET", `/workouts/${mixed}`)).body.exercises.length, 1, "the other exercise stays");
+  await me.call("DELETE", `/workouts/${mixed}`);
+});
+
 test("workouts: start, log sets, finish, list; one at a time", async () => {
   const started = await me.call("POST", "/workouts", { name: "Monday" });
   assert.equal(started.status, 201, JSON.stringify(started.body));
