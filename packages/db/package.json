@@ -14,7 +14,8 @@
   "scripts": {
     "generate": "drizzle-kit generate",
     "migrate": "node --env-file-if-exists=../../.env src/cli-migrate.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/*.test.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
