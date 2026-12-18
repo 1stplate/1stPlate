@@ -67,6 +67,10 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   for today or any past day. Mood also shows on the dashboard. A weekly
   check-in scores health, finance, connection and pursuit 1 to 10 (or their
   sub-areas) on a chosen day, with a spider chart and week-over-week changes.
+- Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
+  (calories a day to hold your weight, from the last 4 weeks of food and
+  weigh-ins) on the Nutrition page
+  ([#40](https://github.com/1stplate/1stplate/issues/40)).
 - AI coaches: Claude or another MCP app can read and update workouts,
   templates, routines, supplements, food, goals, measurements, targets, mood, stress and weekly check-ins through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People

@@ -657,6 +657,18 @@ export function coachServer(user: User, origin: string) {
   );
 
   tool(
+    "get_expenditure",
+    {
+      title: "Trend weight and expenditure",
+      description:
+        "Trend weight (smoothed weigh-ins, kg, with kg a week) and energy expenditure: kcal a day to hold weight, from the last 4 weeks of food and weigh-ins. Null kcal says how many more food days and weigh-ins it needs.",
+      inputSchema: z.object({}),
+      annotations: READ,
+    },
+    async () => text(await call("GET", "/nutrition/expenditure")),
+  );
+
+  tool(
     "get_mood",
     {
       title: "Mood",
