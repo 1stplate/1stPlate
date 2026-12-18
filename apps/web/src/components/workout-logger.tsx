@@ -973,7 +973,7 @@ function ExerciseCard({
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted">
           <tr>
-            <th className="w-9 pb-1 font-medium">Set</th>
+            <th className="w-10 pb-1 font-medium">Set</th>
             <th className="pb-1 font-medium">Previous</th>
             {fields.map((f) => (
               <th key={f} className="w-20 pb-1 font-medium">
@@ -999,7 +999,7 @@ function ExerciseCard({
                 : null;
             return [
               <tr key={s.id} className={doneRow ? "bg-accent-soft" : style.row}>
-                <td className={`py-1 pl-1 ${style.stripe}`}>
+                <td className={`py-1 pl-2 ${style.stripe}`}>
                   <button
                     type="button"
                     className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
