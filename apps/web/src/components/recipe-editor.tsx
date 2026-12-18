@@ -30,6 +30,8 @@ function massOf(item: Item) {
 function toItem(i: Recipe["ingredients"][number], massUnit: "g" | "oz"): Item {
   const serving = i.servingName ? i.food.servings.find((s) => s.name === i.servingName) : undefined;
   if (serving && i.quantity !== null) return { key: i.id, food: i.food, how: serving.id, amount: trim(i.quantity) };
+  const only = i.food.massUnknown ? i.food.servings[0] : undefined;
+  if (only) return { key: i.id, food: i.food, how: only.id, amount: trim(i.massKg / only.massKg) };
   return { key: i.id, food: i.food, how: massUnit, amount: trim(massUnit === "oz" ? i.massKg / OZ_KG : i.massKg * 1000) };
 }
 
@@ -99,7 +101,7 @@ export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
                 <span className="min-w-0 flex-1 basis-48">
                   <span className="block truncate text-sm font-medium">{item.food.name}</span>
                   <span className="block truncate font-mono text-xs text-muted">
-                    {masses[i] > 0 ? `${formatGrams(masses[i])} g · ${formatKcal((item.food.energyKcal * masses[i]) / 0.1)} kcal` : "–"}
+                    {masses[i] > 0 ? `${item.food.massUnknown ? "" : `${formatGrams(masses[i])} g · `}${formatKcal((item.food.energyKcal * masses[i]) / 0.1)} kcal` : "–"}
                   </span>
                 </span>
                 <Input
@@ -123,11 +125,15 @@ export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
                 >
                   {item.food.servings.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {servingLabel(s)}
+                      {servingLabel(s, item.food.massUnknown)}
                     </option>
                   ))}
-                  <option value="g">grams</option>
-                  <option value="oz">ounces</option>
+                  {!item.food.massUnknown && (
+                    <>
+                      <option value="g">grams</option>
+                      <option value="oz">ounces</option>
+                    </>
+                  )}
                 </Select>
                 <button
                   type="button"

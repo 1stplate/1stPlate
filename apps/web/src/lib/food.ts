@@ -23,14 +23,14 @@ export function formatGrams(kg: number | null) {
   return g < 10 ? String(Math.round(g * 10) / 10) : String(Math.round(g));
 }
 
-/** "1 Tbsp (17 g)", or just "180 g" when the name already says the grams. */
-export const servingLabel = (s: { name: string; massKg: number }) =>
-  /\d\s*g\b|gram/i.test(s.name) ? s.name : `${s.name} (${formatGrams(s.massKg)} g)`;
+/** "1 Tbsp (17 g)", or just "180 g" when the name already says the grams, or just "1 can" when the weight isn't known. */
+export const servingLabel = (s: { name: string; massKg: number }, massUnknown = false) =>
+  massUnknown || /\d\s*g\b|gram/i.test(s.name) ? s.name : `${s.name} (${formatGrams(s.massKg)} g)`;
 
 /** "Heinz · 1 Tbsp (17 g)", what a food row shows under its name. */
-export function foodNote(f: { brand: string | null; servings: { name: string; massKg: number }[] }) {
+export function foodNote(f: { brand: string | null; massUnknown: boolean; servings: { name: string; massKg: number }[] }) {
   const s = f.servings[0];
-  return [f.brand, s ? servingLabel(s) : null].filter(Boolean).join(" · ");
+  return [f.brand, s ? servingLabel(s, f.massUnknown) : null].filter(Boolean).join(" · ");
 }
 
 /** "2 × 1 cup" or "150 g": how much an entry was. */

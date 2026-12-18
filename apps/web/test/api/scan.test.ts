@@ -124,7 +124,8 @@ test("meal scan: lists foods with a weight and matches to pick from", async (t) 
   assert.equal(read.body.label, null);
 
   // A can held up to its label: the label comes back as a draft food.
-  const { isLabel: _, ...printed } = label;
+  const { isLabel, ...printed } = label;
+  assert.equal(isLabel, true);
   reply = { isFood: true, items: [{ name: "Monster Energy Zero Sugar", search: "monster zero sugar", grams: 473 }], label: { ...printed, servingName: "1 can", servingGrams: null, energyKcal: 10 } };
   const can = await me.call("POST", "/scan/meal", photo());
   assert.equal(can.status, 200, JSON.stringify(can.body));

@@ -29,7 +29,7 @@ const when = {
   /** Defaults to now. */
   loggedAt: z.iso.datetime({ offset: true }).optional(),
 };
-/** A food from the library: `quantity` of a serving, or a mass in kg. */
+/** A food from the library: `quantity` of a serving, or a mass in kg (not for a food with `massUnknown`). */
 const foodEntry = z
   .object({
     ...when,
@@ -194,6 +194,7 @@ export const foodLogRoutes = new Hono<AuthEnv>()
     if ("foodId" in body) {
       const [f] = await db.select().from(food).where(and(eq(food.id, body.foodId), visibleTo(userId)));
       if (!f) throw new ApiError(400, "unknown_food");
+      if (f.massUnknown && !body.servingId) throw new ApiError(400, "mass_unknown");
       const serving = body.servingId ? await servingOf(userId, f.id, body.servingId) : null;
       const massKg = serving ? serving.massKg * body.quantity : body.massKg!;
       const factor = massKg / 0.1;
@@ -238,6 +239,9 @@ export const foodLogRoutes = new Hono<AuthEnv>()
         massKg = s.massKg * quantity;
         Object.assign(set, { servingName: s.name, quantity });
       } else if (body.massKg !== undefined) {
+        if (old.foodId && (await db.select({ id: food.id }).from(food).where(and(eq(food.id, old.foodId), eq(food.massUnknown, true)))).length) {
+          throw new ApiError(400, "mass_unknown");
+        }
         massKg = body.massKg;
         Object.assign(set, { servingName: null, quantity: null });
       } else {

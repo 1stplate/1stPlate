@@ -86,3 +86,31 @@ test("medications: kept apart from supplements by kind, logged the same way", as
   assert.equal(taken.body.kind, "medication");
   assert.equal(taken.body.dose, 400);
 });
+
+test("food with no known weight: one serving, logged by servings only", async () => {
+  const created = await me.call("POST", "/foods", {
+    name: "Zero Energy Drink",
+    energyKcal: 10,
+    proteinKg: 0,
+    carbsKg: 0.006,
+    fatKg: 0,
+    servings: [{ name: "1 can", massKg: 0.473 }],
+    massUnknown: true,
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.massUnknown, true);
+  // The one serving stands in as 100 g, so the per-100 g values are per can.
+  assert.deepEqual(created.body.servings.map((s: { name: string; massKg: number }) => [s.name, s.massKg]), [["1 can", 0.1]]);
+
+  const meals = await me.call("GET", "/meals");
+  const base = { mealId: meals.body[0].id, day: "2026-12-02", foodId: created.body.id };
+  assert.equal((await me.call("POST", "/food-log", { ...base, massKg: 0.2 })).body.error, "mass_unknown");
+  const logged = await me.call("POST", "/food-log", { ...base, servingId: created.body.servings[0].id, quantity: 2 });
+  assert.equal(logged.status, 201, JSON.stringify(logged.body));
+  assert.equal(logged.body.energyKcal, 20);
+  assert.equal((await me.call("PATCH", `/food-log/${logged.body.id}`, { massKg: 0.1 })).body.error, "mass_unknown");
+  assert.equal((await me.call("POST", `/foods/${created.body.id}/servings`, { name: "half", massKg: 0.05 })).status, 409);
+
+  const two = await me.call("POST", "/foods", { name: "Two", energyKcal: 1, proteinKg: 0, carbsKg: 0, fatKg: 0, servings: [{ name: "a", massKg: 0.1 }, { name: "b", massKg: 0.2 }], massUnknown: true });
+  assert.equal(two.body.error, "one_serving");
+});
