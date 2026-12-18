@@ -123,6 +123,8 @@ const DOCS: Record<string, Doc> = {
   "DELETE /photos/{id}": { summary: "Delete a photo" },
   "GET /photos/{id}/image": { summary: "A photo's image" },
   "GET /photos/archive": { summary: "Every photo as a zip" },
+  "GET /scan": { summary: "Whether food photo scans are on, and today's usage" },
+  "POST /scan/label": { summary: "Read a nutrition label photo into a draft food (multipart form)" },
 
   "GET /strength": { summary: "Personal records and strength levels" },
   "POST /strength/reviews": { summary: "Upload a lift video for review (video body)" },

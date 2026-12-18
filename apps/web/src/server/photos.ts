@@ -57,14 +57,35 @@ export class NotAnImage extends Error {}
  * every piece of metadata (EXIF location and device, XMP, comments), and
  * only pixels survive, so nothing hidden in the original file is kept.
  */
-export async function processImage(input: Uint8Array) {
+export const processImage = (input: Uint8Array) => queued(() => decodeAndEncode(input));
+
+/** Long edge of an image sent to a vision model; larger ones cost more and read no better. */
+const MODEL_EDGE = 1568;
+
+/** A photo made ready for a vision model: oriented, resized, JPEG, no metadata. */
+export const imageForModel = (input: Uint8Array) =>
+  queued(async () => {
+    const sharp = await loadSharp(input);
+    try {
+      const data = await sharp(input, { limitInputPixels: MAX_PIXELS, failOn: "error" })
+        .rotate()
+        .resize({ width: MODEL_EDGE, height: MODEL_EDGE, fit: "inside", withoutEnlargement: true })
+        .jpeg({ quality: 85 })
+        .toBuffer();
+      return { data: new Uint8Array(data), mediaType: "image/jpeg" as const };
+    } catch {
+      throw new NotAnImage();
+    }
+  });
+
+async function queued<T>(work: () => Promise<T>) {
   if (processing >= MAX_PROCESSING + MAX_WAITING) throw new Busy();
   processing++;
   try {
     while (running >= MAX_PROCESSING) await new Promise<void>((resolve) => waiting.push(resolve));
     running++;
     try {
-      return await decodeAndEncode(input);
+      return await work();
     } finally {
       running--;
       waiting.shift()?.();
@@ -88,7 +109,8 @@ const waiting: (() => void)[] = [];
 /** Too many uploads are being processed; try again shortly. */
 export class Busy extends Error {}
 
-async function decodeAndEncode(input: Uint8Array) {
+/** Load sharp and check the input is an image it may decode. */
+async function loadSharp(input: Uint8Array) {
   // Loaded on first upload, so a broken native install can't stop the server starting.
   const { default: sharp } = await import("sharp");
   // No cache of decoded images between uploads: memory goes back as soon as each one is done.
@@ -100,6 +122,11 @@ async function decodeAndEncode(input: Uint8Array) {
     throw new NotAnImage();
   }
   if (!meta.format || !ACCEPTED_FORMATS.has(meta.format) || !meta.width || !meta.height) throw new NotAnImage();
+  return sharp;
+}
+
+async function decodeAndEncode(input: Uint8Array) {
+  const sharp = await loadSharp(input);
 
   const encode = async (edge: number, quality: number) => {
     const { data, info } = await sharp(input, { limitInputPixels: MAX_PIXELS, failOn: "error" })

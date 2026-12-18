@@ -5,18 +5,19 @@
 export const origin = process.env.API_URL ?? "http://localhost:3000";
 
 export type Client = {
-  /** Calls `/api/v1<path>`; a body makes it JSON. Returns the status and the parsed JSON (or null). */
+  /** Calls `/api/v1<path>`; a body makes it JSON, or multipart when it is FormData. Returns the status and the parsed JSON (or null). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests check response shapes with asserts
   call: (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
   email: string;
 };
 
 async function request(cookie: string, method: string, url: string, body?: unknown, address = "203.0.113.1") {
+  const json = body !== undefined && !(body instanceof FormData);
   const response = await fetch(origin + url, {
     method,
     // Each client gets its own address, so auth's per-address sign-up limit doesn't trip between tests.
-    headers: { origin, cookie, "x-forwarded-for": address, ...(body !== undefined && { "content-type": "application/json" }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { origin, cookie, "x-forwarded-for": address, ...(json && { "content-type": "application/json" }) },
+    body: json ? JSON.stringify(body) : (body as FormData | undefined),
   });
   const text = await response.text();
   let parsed: unknown = null;

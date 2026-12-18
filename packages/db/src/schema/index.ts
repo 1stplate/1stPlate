@@ -12,3 +12,4 @@ export * from "./oauth.ts";
 export * from "./webhook.ts";
 export * from "./food.ts";
 export * from "./notification.ts";
+export * from "./ai.ts";

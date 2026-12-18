@@ -15,12 +15,13 @@ import { api, ok } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
 import { DISCORD_URL, ROADMAP_URL } from "@/lib/links";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
+import { scanKey, useScanStatus } from "@/lib/scan";
 import { useProfile } from "@/lib/profile";
 import { applyTheme, type Theme, THEMES } from "@/lib/theme";
 import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 type Profile = InferResponseType<typeof api.profile.$get, 200>;
-type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "heightM" | "birthDate" | "sex">>;
+type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "aiPhotos" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function ProfilePage() {
     queryFn: async () => (await ok(api.me.$get())).json(),
   });
   const profile = useProfile();
+  const scans = useScanStatus();
   const save = useMutation({
     mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
     // The finish saves as soon as it is picked. Show it straight away; put the old one back if the save fails.
@@ -41,7 +43,10 @@ export default function ProfilePage() {
     onError: (_err, json, context) => {
       if (json.theme && context?.previous) applyTheme(context.previous);
     },
-    onSuccess: (data) => queryClient.setQueryData(["profile"], data),
+    onSuccess: (data, json) => {
+      queryClient.setQueryData(["profile"], data);
+      if (json.aiPhotos !== undefined) void queryClient.invalidateQueries({ queryKey: scanKey });
+    },
   });
 
   async function signOut() {
@@ -96,6 +101,21 @@ export default function ProfilePage() {
               <option value="closed">Closed</option>
             </Select>
           </Field>
+          {scans.data?.available && (
+            <div className="flex flex-col gap-1">
+              <Field label="Food photo scans">
+                <Select
+                  value={profile.data.aiPhotos ? "on" : "off"}
+                  disabled={save.isPending}
+                  onChange={(e) => save.mutate({ aiPhotos: e.target.value === "on" })}
+                >
+                  <option value="on">On</option>
+                  <option value="off">Off</option>
+                </Select>
+              </Field>
+              <p className="text-sm text-muted">Photos are sent to Anthropic to read and aren&apos;t kept.</p>
+            </div>
+          )}
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
 
           <DashboardSettings hidden={profile.data.dashboardHidden} />
