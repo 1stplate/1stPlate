@@ -99,6 +99,23 @@ export async function withServings(tx: Tx | typeof db, userId: string, rows: Row
   }));
 }
 
+/** Foods matching words. Word similarity forgives typos and word order; popular and custom foods rank higher. */
+function searchRows(userId: string, q: string, limit: number) {
+  const query = q.toLowerCase();
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true)`);
+    return tx
+      .select(foodColumns)
+      .from(food)
+      .where(and(visibleTo(userId), sql`${query} <% ${food.search}`))
+      .orderBy(desc(sql`word_similarity(${query}, ${food.search}) - coalesce(${food.rank}, 0) / 10000.0 * 0.3`))
+      .limit(limit);
+  });
+}
+
+/** Foods matching words, with their servings. */
+export const searchFoods = async (userId: string, q: string, limit: number) => withServings(db, userId, await searchRows(userId, q, limit));
+
 async function one(userId: string, id: string) {
   const [row] = await db.select(foodColumns).from(food).where(and(eq(food.id, id), visibleTo(userId)));
   return row ? (await withServings(db, userId, [row]))[0]! : null;
@@ -136,17 +153,7 @@ export const foodRoutes = new Hono<AuthEnv>()
         .orderBy(sql`${food.ownerId} is null`, asc(food.rank))
         .limit(limit);
     } else if (q) {
-      // Word similarity forgives typos and word order. Popular and custom foods rank higher.
-      const query = q.toLowerCase();
-      rows = await db.transaction(async (tx) => {
-        await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true)`);
-        return tx
-          .select(foodColumns)
-          .from(food)
-          .where(and(visibleTo(userId), sql`${query} <% ${food.search}`))
-          .orderBy(desc(sql`word_similarity(${query}, ${food.search}) - coalesce(${food.rank}, 0) / 10000.0 * 0.3`))
-          .limit(limit);
-      });
+      rows = await searchRows(userId, q, limit);
     } else {
       const recent = db
         .select({ foodId: foodLogEntry.foodId, last: max(foodLogEntry.loggedAt).as("last") })

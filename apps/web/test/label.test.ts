@@ -51,3 +51,11 @@ test("barcode keeps digits only and must look like one", () => {
   assert.equal(labelDraft({ ...blank, barcode: "0 12345 67890 5" }).barcode, "012345678905");
   assert.equal(labelDraft({ ...blank, barcode: "123" }).barcode, null);
 });
+
+test("meal weights round to a sensible serving", async () => {
+  const { servingKg } = await import("../src/lib/meal.ts");
+  assert.equal(servingKg(118), 0.12);
+  assert.equal(servingKg(12.4), 0.012);
+  assert.equal(servingKg(0), 0.001);
+  assert.equal(servingKg(5000), 2);
+});

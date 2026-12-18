@@ -103,3 +103,24 @@ test("label scan: reads a label into a draft food", async (t) => {
   // Both reads count; the photo that wasn't one didn't reach the model.
   assert.equal((await me.call("GET", "/scan")).body.today.used, 2);
 });
+
+test("meal scan: lists foods with a weight and matches to pick from", async (t) => {
+  if (!available) return t.skip("no vision model set up on the server");
+  reply = {
+    isFood: true,
+    items: [
+      { name: "Banana", search: "banana", grams: 118 },
+      { name: "Qwzx", search: "qwzx", grams: 50 },
+    ],
+  };
+  const read = await me.call("POST", "/scan/meal", photo());
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  const [banana, unknown] = read.body.items;
+  assert.equal(banana.massKg, 0.12);
+  assert.match(banana.matches[0].name, /banana/i);
+  assert.ok(banana.matches.length <= 3);
+  assert.deepEqual(unknown.matches, []);
+
+  reply = { isFood: false, items: [] };
+  assert.equal((await me.call("POST", "/scan/meal", photo())).body.error, "no_food");
+});

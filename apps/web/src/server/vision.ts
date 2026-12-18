@@ -5,6 +5,7 @@ import { schema } from "@1stplate/db";
 import { and, eq, gte, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { labelRead } from "@/lib/label";
+import { mealRead } from "@/lib/meal";
 import { db } from "./db";
 
 const { aiScan, profile } = schema;
@@ -67,6 +68,16 @@ const LABEL_INSTRUCTIONS = `Read the nutrition label in this photo. Copy numbers
 
 /** Read a nutrition label. */
 export const readLabel = (image: ModelImage) => read(image, LABEL_INSTRUCTIONS, labelRead);
+
+const MEAL_INSTRUCTIONS = `List the foods in this photo so they can be logged.
+- isFood: false if the photo isn't of food or drink.
+- One item per separate food (e.g. rice, chicken, broccoli), not per ingredient of a mixed dish (a burrito is one item).
+- name: how a person would say it. search: one to three plain words to find it in a food database, most important first.
+- grams: your best estimate of the weight as served. Use the plate, cutlery and hands for scale.
+- Leave out drinks you can't see the size of, and anything you can't identify.`;
+
+/** Read the foods on a plate. */
+export const readMeal = (image: ModelImage) => read(image, MEAL_INSTRUCTIONS, mealRead);
 
 /** Scans made today, in the user's time zone. */
 async function scansToday(userId: string, executor: Pick<typeof db, "select">) {

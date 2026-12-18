@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ok } from "@/lib/api";
+import type { Food } from "@/lib/food";
 import type { LabelDraft } from "@/lib/label";
 
 export const scanKey = ["scan"] as const;
@@ -26,24 +27,32 @@ const scanErrors: Record<string, string> = {
   not_an_image: "That file isn't a photo.",
   body_too_large: "That photo is too large (15 MB at most).",
   limit_reached: "You've used today's scans.",
-  read_failed: "Could not read the label. Try again, or fill it in yourself.",
+  no_food: "Couldn't see any food in that photo.",
+  read_failed: "Could not read the photo. Try again.",
   busy: "Busy right now. Try again in a moment.",
 };
 
 export class ScanError extends Error {}
 
-/** Read a nutrition label photo. Multipart, so it goes through fetch rather than the typed client. */
-export function useReadLabel() {
+/** Send a photo to be read. Multipart, so it goes through fetch rather than the typed client. */
+function useScan<T>(path: "label" | "meal") {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (file: File): Promise<LabelDraft> => {
+    mutationFn: async (file: File): Promise<T> => {
       const form = new FormData();
       form.set("file", file);
-      const res = await fetch("/api/v1/scan/label", { method: "POST", body: form });
-      const body = (await res.json().catch(() => ({}))) as LabelDraft & { error?: string };
+      const res = await fetch(`/api/v1/scan/${path}`, { method: "POST", body: form });
+      const body = (await res.json().catch(() => ({}))) as T & { error?: string };
       if (!res.ok) throw new ScanError(scanErrors[body.error ?? ""] ?? "Could not scan. Try again.");
       return body;
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: scanKey }),
   });
 }
+
+/** Read a nutrition label photo into a draft food. */
+export const useReadLabel = () => useScan<LabelDraft>("label");
+
+export type MealItem = { name: string; massKg: number; matches: Food[] };
+/** Read a meal photo into foods to log. */
+export const useReadMeal = () => useScan<{ items: MealItem[] }>("meal");
