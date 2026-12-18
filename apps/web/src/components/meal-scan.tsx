@@ -1,0 +1,150 @@
+"use client";
+
+import { useState } from "react";
+import { PhotoButton, ScanOptIn } from "@/components/label-scan";
+import { Button, ErrorText, Input, Select, selectAll } from "@/components/ui";
+import { formatKcal, useLogFood } from "@/lib/food";
+import { type MealItem, useReadMeal, useScanStatus } from "@/lib/scan";
+import type { UnitSystem } from "@/lib/units";
+
+const OZ_KG = 0.028349523125;
+
+type Row = { name: string; foodId: string; amount: string; on: boolean; matches: MealItem["matches"] };
+
+/** Log a meal from a photo: the model lists what it sees, the person checks each food and weight, then adds them. */
+export function MealScan({
+  mealId,
+  day,
+  unit,
+  onAdded,
+  onBack,
+}: {
+  mealId: string;
+  day: string;
+  unit: UnitSystem;
+  onAdded: (names: string) => void;
+  onBack: () => void;
+}) {
+  const status = useScanStatus();
+  const read = useReadMeal();
+  const log = useLogFood();
+  const [rows, setRows] = useState<Row[]>();
+  const [problem, setProblem] = useState<string>();
+  const oz = unit === "imperial";
+  const toAmount = (kg: number) => String(oz ? Math.round((kg / OZ_KG) * 10) / 10 : Math.round(kg * 1000));
+  const toKg = (text: string) => (Number(text) || 0) * (oz ? OZ_KG : 0.001);
+
+  function photo(file: File) {
+    setRows(undefined);
+    read.mutate(file, {
+      onSuccess: ({ items }) =>
+        setRows(
+          items.map((item) => ({
+            name: item.name,
+            matches: item.matches,
+            foodId: item.matches[0]?.id ?? "",
+            amount: toAmount(item.massKg),
+            on: item.matches.length > 0,
+          })),
+        ),
+    });
+  }
+
+  const set = (i: number, change: Partial<Row>) => setRows((rows) => rows?.map((r, j) => (j === i ? { ...r, ...change } : r)));
+  const chosen = (rows ?? []).filter((r) => r.on && r.foodId && toKg(r.amount) > 0);
+  const kcalOf = (r: Row) => {
+    const food = r.matches.find((f) => f.id === r.foodId);
+    return food ? (food.energyKcal * toKg(r.amount)) / 0.1 : 0;
+  };
+
+  async function add() {
+    setProblem(undefined);
+    const names: string[] = [];
+    for (const r of chosen) {
+      try {
+        await log.mutateAsync({ mealId, day, foodId: r.foodId, massKg: toKg(r.amount) });
+        names.push(r.matches.find((f) => f.id === r.foodId)!.name);
+      } catch {
+        setProblem(names.length ? `Added ${names.join(", ")}, then something went wrong. Try the rest again.` : "Could not add these. Try again.");
+        setRows((rows) => rows?.map((row) => (names.length && chosen.slice(0, names.length).includes(row) ? { ...row, on: false } : row)));
+        return;
+      }
+    }
+    onAdded(names.join(", "));
+  }
+
+  const back = (
+    <Button type="button" variant="secondary" onClick={onBack}>
+      Back
+    </Button>
+  );
+
+  if (status.data && !status.data.enabled) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="font-medium">Log from a photo</p>
+        <ScanOptIn what="Take a photo of your meal to log it." />
+        <div>{back}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="font-medium">Log from a photo</p>
+      <PhotoButton label={rows ? "Retake photo" : "Take a photo"} busy={read.isPending ? "Reading your meal…" : undefined} onPhoto={photo} />
+      <ErrorText>{read.error?.message}</ErrorText>
+
+      {rows && (
+        <>
+          <p className="text-sm text-muted">Weights are guesses. Check each food and amount before adding.</p>
+          <ul className="flex flex-col divide-y divide-line">
+            {rows.map((r, i) => (
+              <li key={i} className="flex flex-col gap-2 py-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" checked={r.on} disabled={r.matches.length === 0} onChange={(e) => set(i, { on: e.target.checked })} />
+                  {r.name}
+                  {r.on && r.foodId && <span className="ml-auto font-mono text-xs text-muted">{formatKcal(kcalOf(r))} kcal</span>}
+                </label>
+                {r.matches.length === 0 ? (
+                  <p className="text-sm text-muted">No match found. Search for it instead.</p>
+                ) : (
+                  <div className="flex gap-2">
+                    <Select aria-label={`Food for ${r.name}`} value={r.foodId} disabled={!r.on} onChange={(e) => set(i, { foodId: e.target.value })} className="min-w-0 flex-1">
+                      {r.matches.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {[f.name, f.brand].filter(Boolean).join(" · ")}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      aria-label={`Amount of ${r.name} (${oz ? "oz" : "g"})`}
+                      inputMode="decimal"
+                      value={r.amount}
+                      disabled={!r.on}
+                      onFocus={selectAll}
+                      onChange={(e) => set(i, { amount: e.target.value })}
+                      className="w-20!"
+                    />
+                    <span className="self-center text-sm text-muted">{oz ? "oz" : "g"}</span>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {rows && (
+          <Button type="button" disabled={log.isPending || chosen.length === 0} onClick={add}>
+            {chosen.length === 1 ? "Add 1 food" : `Add ${chosen.length} foods`}
+            {chosen.length > 0 && ` · ${formatKcal(chosen.reduce((t, r) => t + kcalOf(r), 0))} kcal`}
+          </Button>
+        )}
+        {back}
+      </div>
+      <ErrorText>{problem}</ErrorText>
+    </div>
+  );
+}

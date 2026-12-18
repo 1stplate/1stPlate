@@ -85,7 +85,7 @@ is created (before the address is confirmed):
 fly secrets set -a 1stplate SIGNUP_ALERT_EMAIL=<owner email>
 ```
 
-Food photo scans (nutrition labels) need an Anthropic API key. Without it the
+Food photo scans (nutrition labels and meals) need an Anthropic API key. Without it the
 scan button doesn't show. `AI_MODEL` defaults to `claude-haiku-5-5`:
 
 ```sh

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BarcodeScanner, expandUpcE } from "@/components/barcode-scanner";
 import { Icon } from "@/components/icons";
 import { LabelScan } from "@/components/label-scan";
+import { MealScan } from "@/components/meal-scan";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import {
   type Entry,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/food";
 import { useRememberedOpen } from "@/lib/collapsed";
 import type { LabelDraft } from "@/lib/label";
+import { useScanStatus } from "@/lib/scan";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
 import { addDays, dayKey, dayLabel } from "@/lib/schedule";
@@ -323,7 +325,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
   );
 }
 
-type Step = { kind: "search" } | { kind: "scan" } | { kind: "quick" } | { kind: "create"; barcode?: string } | { kind: "amount"; food: Food };
+type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string } | { kind: "amount"; food: Food };
 
 /** Find a food (search, recent or barcode), pick an amount, add it. Or a quick add, or a new food. */
 function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: UnitSystem; onClose: () => void }) {
@@ -350,6 +352,8 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
       return <BarcodeScanner onScan={onScan} onClose={() => setStep({ kind: "search" })} />;
     case "amount":
       return <AmountForm food={step.food} mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
+    case "photo":
+      return <MealScan mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
     case "quick":
       return <QuickAdd mealId={mealId} day={day} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
     case "create":
@@ -367,6 +371,7 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
           missing={missing}
           onPick={(food) => setStep({ kind: "amount", food })}
           onScan={() => setStep({ kind: "scan" })}
+          onPhoto={() => setStep({ kind: "photo" })}
           onQuick={() => setStep({ kind: "quick" })}
           onCreate={() => setStep({ kind: "create", barcode: missing })}
           onClose={onClose}
@@ -380,6 +385,7 @@ function FoodSearch({
   missing,
   onPick,
   onScan,
+  onPhoto,
   onQuick,
   onCreate,
   onClose,
@@ -388,12 +394,14 @@ function FoodSearch({
   missing?: string;
   onPick: (food: Food) => void;
   onScan: () => void;
+  onPhoto: () => void;
   onQuick: () => void;
   onCreate: () => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const results = useFoodSearch(text);
+  const scans = useScanStatus();
   const list = results.data ?? [];
   return (
     <div className="flex flex-col gap-3">
@@ -411,6 +419,11 @@ function FoodSearch({
         <Button type="button" variant="secondary" onClick={onScan} aria-label="Scan a barcode" title="Scan a barcode" className="flex items-center px-3">
           <Icon name="barcode" size={18} />
         </Button>
+        {scans.data?.available && (
+          <Button type="button" variant="secondary" onClick={onPhoto} aria-label="Log from a photo" title="Log from a photo" className="flex items-center px-3">
+            <Icon name="camera" size={18} />
+          </Button>
+        )}
       </div>
       <span className="label">{text.trim() ? "Results" : "Recent"}</span>
       <ErrorText>{results.isError && "Could not search. Try again."}</ErrorText>
