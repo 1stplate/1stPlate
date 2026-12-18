@@ -20,6 +20,9 @@ export const setTypeLabels = {
   failure: "To failure",
 } as const;
 
+/** Order the set types are offered in. */
+export const SET_TYPE_ORDER = ["working", "warmup", "drop", "failure"] as const;
+
 /** One-letter marker for non-working sets, as most loggers show them. */
 export const setTypeMarks = { working: null, warmup: "W", drop: "D", failure: "F" } as const;
 

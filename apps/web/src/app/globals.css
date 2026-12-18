@@ -145,6 +145,19 @@
     --tabbar-h: 0px;
   }
 }
+/* Phones: while typing, drop the tab bar and floating buttons, or iOS floats them up over the page. */
+@media (max-width: 47.999rem) {
+  html:has(input:focus:not([type="checkbox"], [type="radio"], [type="range"])),
+  html:has(textarea:focus),
+  html:has(select:focus) {
+    --tabbar-h: 0px;
+  }
+  html:has(input:focus:not([type="checkbox"], [type="radio"], [type="range"])) .keyboard-hide,
+  html:has(textarea:focus) .keyboard-hide,
+  html:has(select:focus) .keyboard-hide {
+    display: none;
+  }
+}
 
 @theme inline {
   --color-background: var(--t-bg);

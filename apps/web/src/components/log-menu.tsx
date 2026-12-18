@@ -8,7 +8,7 @@ import { type QuickLog, requestLog } from "@/lib/quick-log";
 const base = "flex min-h-10 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent hover:opacity-90";
 /** Phones: the same floating spot as other pages' main button. */
 const floating =
-  "fixed right-4 bottom-[calc(var(--tabbar-h)+1rem)] z-30 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden";
+  "keyboard-hide fixed right-4 bottom-[calc(var(--tabbar-h)+1rem)] z-30 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden";
 
 type Item = { label: string; icon: IconName; href?: string; log?: QuickLog };
 

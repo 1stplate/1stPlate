@@ -10,7 +10,7 @@ import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/c
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { carriesLoad } from "@/lib/energy";
-import { RPE_OPTIONS, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
+import { RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
 import {
   distanceUnit,
@@ -63,7 +63,6 @@ type Draft = { name: string; notes: string | null; exercises: DraftExercise[] };
 /** Rest when the exercise has no rest time of its own. */
 const DEFAULT_REST = 90;
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
-const SET_TYPE_ORDER: SetType[] = ["working", "warmup", "drop", "failure"];
 /** Steps offered under a weight or reps field while it is being edited. */
 const STEPS: Record<"kg" | "lb" | "reps", number[]> = { kg: [-5, -2.5, 2.5, 5], lb: [-10, -5, 5, 10], reps: [-1, 1] };
 
