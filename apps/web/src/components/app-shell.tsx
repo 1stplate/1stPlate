@@ -42,6 +42,7 @@ function Shell({ children }: { children: ReactNode }) {
   const due = useDueCount();
   const badge = (area: Area) => (area.href === "/dashboard" && due > 0 ? due : 0);
   useApplyPendingTimezone();
+  useTypingFlag();
   // Keep this device's push address current, so reminders keep arriving.
   useEffect(() => void syncDevice().catch(() => {}), []);
   useEffect(() => {
@@ -99,7 +100,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div aria-hidden className="fixed inset-x-0 top-0 z-40 h-[env(safe-area-inset-top)] bg-background md:hidden" />
 
       {!onLogger && <ResumeButton />}
-      <div className="keyboard-hide fixed inset-x-0 bottom-0 z-30 md:hidden">
+      <div data-floating className="fixed inset-x-0 bottom-0 z-30 md:hidden">
         <nav
           aria-label="Main"
           className="flex items-center gap-1 border-t border-line bg-surface px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))]"
@@ -127,6 +128,46 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
     </>
   );
+}
+
+/** Fields that bring up the on-screen keyboard. */
+const TYPING =
+  'input:not([type="checkbox"],[type="radio"],[type="button"],[type="submit"],[type="reset"],[type="range"],[type="color"],[type="file"]), textarea, [contenteditable=""], [contenteditable="true"]';
+
+/**
+ * Sets `data-typing` on <html> while a text field has focus, so the CSS can
+ * move the tab bar and floating buttons out of the keyboard's way on phones.
+ */
+function useTypingFlag() {
+  useEffect(() => {
+    const root = document.documentElement;
+    const typing = () => !!document.activeElement?.matches(TYPING);
+    // Moving from one field to the next blurs first; check once focus settles.
+    const update = () =>
+      setTimeout(() => {
+        if (typing()) root.dataset.typing = "";
+        else delete root.dataset.typing;
+      });
+    document.addEventListener("focusin", update);
+    document.addEventListener("focusout", update);
+    // iOS can leave fixed elements where the keyboard pushed them after it closes.
+    // Once the visible area is full height again, a 1px scroll and back puts them right.
+    const vv = window.visualViewport;
+    const settle = () => {
+      if (!vv || typing() || vv.height < window.innerHeight - 1) return;
+      const y = window.scrollY;
+      if (y < 1) return;
+      window.scrollTo(window.scrollX, y - 1);
+      window.scrollTo(window.scrollX, y);
+    };
+    vv?.addEventListener("resize", settle);
+    return () => {
+      document.removeEventListener("focusin", update);
+      document.removeEventListener("focusout", update);
+      vv?.removeEventListener("resize", settle);
+      delete root.dataset.typing;
+    };
+  }, []);
 }
 
 /** Seconds since the workout in progress started, or null when there is none. */
@@ -162,8 +203,9 @@ function ResumeButton() {
   return (
     <Link
       href="/fitness/workout"
+      data-floating
       aria-label={`Resume ${clock.name}`}
-      className="keyboard-hide fixed bottom-[calc(var(--tabbar-h)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
+      className="fixed bottom-[calc(var(--tabbar-h)+1rem)] left-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-accent pr-5 pl-4 text-sm font-semibold text-on-accent shadow-lg shadow-black/30 active:scale-95 md:hidden"
     >
       <Icon name="fitness" size={20} />
       Resume
