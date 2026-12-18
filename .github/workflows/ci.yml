@@ -23,3 +23,45 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # Runs the API and browser tests against a real server and database.
+  api:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: firstplate
+          POSTGRES_PASSWORD: firstplate
+          POSTGRES_DB: firstplate
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U firstplate" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://firstplate:firstplate@localhost:5432/firstplate
+      BETTER_AUTH_SECRET: ci-only-not-a-secret-ci-only-not-a-secret
+      BETTER_AUTH_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Start the server
+        run: |
+          pnpm --filter @1stplate/web start > server.log 2>&1 &
+          # Migrations and the seed run on first boot.
+          for i in $(seq 1 90); do curl -sf localhost:3000/api/v1/health && exit 0; sleep 2; done
+          cat server.log; exit 1
+      - run: pnpm --filter @1stplate/web test:api
+      - run: pnpm --filter @1stplate/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @1stplate/web test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: apps/web/test-results
+      - if: failure()
+        run: cat server.log
