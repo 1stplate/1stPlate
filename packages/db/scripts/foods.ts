@@ -21,6 +21,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { createGunzip } from "node:zlib";
 import { readXpt } from "./xpt.ts";
+import { tidyServingName } from "./serving-name.ts";
 
 const TOTAL = 10_000;
 /** Generic foods reported by fewer NHANES respondents than this are left out. */
@@ -254,7 +255,7 @@ type FdcPortion = {
 function tidyServings(list: SeedFood["servings"]) {
   const out: SeedFood["servings"] = [];
   for (const s of list) {
-    const name = s.name.replace(/\s*\(\s*[\d.]+\s*(g|gr|grams?|ml)\s*\)\s*$/i, "").replace(/\s+/g, " ").trim() || `${s.grams} g`;
+    const name = tidyServingName(s.name.replace(/\s*\(\s*[\d.]+\s*(g|gr|grams?|ml)\s*\)\s*$/i, "").replace(/\s+/g, " ").trim() || `${s.grams} g`);
     const close = (x: { grams: number }) => Math.abs(x.grams - s.grams) <= 1;
     if (out.some((x) => close(x) && (x.name.toLowerCase() === name.toLowerCase() || /^1 serving$/i.test(name)))) continue;
     out.push({ name, grams: s.grams });
