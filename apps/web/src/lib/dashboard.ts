@@ -16,6 +16,7 @@ export const WIDGETS = [
   { id: "stress", name: "Stress", note: "Log today's stress" },
   { id: "recovery", name: "Recovery", note: "Mood and stress together" },
   { id: "timeline", name: "Timeline", note: "Recent workouts and routines" },
+  { id: "calendar", name: "Calendar", note: "Workouts and routines by month" },
 ] as const;
 
 export type WidgetId = (typeof WIDGETS)[number]["id"];

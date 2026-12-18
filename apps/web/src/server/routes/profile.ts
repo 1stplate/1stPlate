@@ -30,6 +30,7 @@ export const DASHBOARD_WIDGETS = [
   "stress",
   "recovery",
   "timeline",
+  "calendar",
 ] as const;
 
 const patchBody = z.object({

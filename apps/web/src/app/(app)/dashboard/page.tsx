@@ -3,36 +3,26 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { BodyTile } from "@/components/body-tile";
+import { CalendarCard } from "@/components/calendar-card";
 import { CaloriesTile } from "@/components/calories-tile";
+import { type Entry, EntryRow, type Summary } from "@/components/day-entry";
 import { GoalsCard } from "@/components/goals-card";
 import { CheckInTile, RecoveryTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { LogMenu } from "@/components/log-menu";
-import { RoutineStatus } from "@/components/routine-status";
 import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterTile } from "@/components/water-card";
 import { CheckInDueCard } from "@/components/weekly-check-in";
-import { workoutLength } from "@/components/workout-list";
 import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
 import { TIMELINE_AHEAD, TIMELINE_BACK, type WidgetId, useDashboardWidgets, useTimelineRange } from "@/lib/dashboard";
 import { useProfile } from "@/lib/profile";
-import { type Occurrence, useSchedule } from "@/lib/routines";
-import { addDays, dayKey, formatClock, occurrenceStatus } from "@/lib/schedule";
+import { useSchedule } from "@/lib/routines";
+import { addDays, dayKey } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
 import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
-type Summary = {
-  id: string;
-  name: string;
-  startedAt: string;
-  endedAt: string | null;
-  routineId: string | null;
-  routineDay: string | null;
-  exercises: string[];
-  setCount: number;
-};
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -95,7 +85,7 @@ function Overview({
   const weekSets = week.reduce((n, d) => n + d.sets, 0);
 
   const tiles = TILES.filter(shows);
-  const nothing = !TILES.some(shows) && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline");
+  const nothing = !TILES.some(shows) && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline") && !shows("calendar");
 
   return (
     <>
@@ -156,6 +146,7 @@ function Overview({
       )}
 
       {shows("timeline") && <TimelineSection workouts={workouts} timeZone={timeZone} today={today} />}
+      {shows("calendar") && <CalendarCard timeZone={timeZone} today={today} />}
 
       {nothing && (
         <p className="text-sm text-muted">
@@ -196,7 +187,6 @@ function Tile({
   );
 }
 
-type Entry = { at: string; day: string } & ({ kind: "workout"; workout: Summary } | { kind: "routine"; routine: Occurrence });
 
 /** Recent workouts and routines, newest first, over a range the user picks. Collapses to its header. */
 function TimelineSection({ workouts, timeZone, today }: { workouts: Summary[]; timeZone: string; today: string }) {
@@ -292,7 +282,6 @@ function Timeline({
       </p>
     );
   }
-  const time = new Intl.DateTimeFormat(undefined, { timeZone, hour: "2-digit", minute: "2-digit" });
   const dayLabel = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
   const yesterday = addDays(today, -1);
   const tomorrow = addDays(today, 1);
@@ -316,60 +305,9 @@ function Timeline({
         <div key={day.key}>
           <h3 className="label pt-4.5 pb-2">{day.label}</h3>
           <ul>
-            {day.items.map((e) => {
-              if (e.kind === "routine") {
-                const o = e.routine;
-                const at = o.doneAt ? time.format(new Date(o.doneAt)) : formatClock(o.time);
-                return (
-                  <li key={`${o.routineId}-${o.day}`}>
-                    <Link
-                      href={`/dashboard/routines/${o.routineId}/${o.day}`}
-                      className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5 md:grid-cols-[3rem_2.25rem_minmax(0,1fr)_auto] md:gap-3.5"
-                    >
-                      <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{at}</span>
-                      <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
-                        <Icon name="list" size={17} />
-                      </span>
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="truncate text-sm font-semibold">{o.name}</span>
-                        <span className="truncate text-[0.8125rem] text-muted">
-                          <span className="md:hidden">{at} · </span>
-                          {o.checked} of {o.total} done
-                        </span>
-                      </span>
-                      <RoutineStatus status={occurrenceStatus(o, now, today)} />
-                    </Link>
-                  </li>
-                );
-              }
-              const w = e.workout;
-              return (
-              <li key={w.id}>
-                <Link
-                  href={`/fitness/history/${w.id}`}
-                  className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 border-t border-line py-2.5 md:grid-cols-[3rem_2.25rem_minmax(0,1fr)_auto] md:gap-3.5"
-                >
-                  <span className="hidden font-mono text-[0.8125rem] text-muted md:block">{time.format(new Date(e.at))}</span>
-                  <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
-                    <Icon name="fitness" size={17} />
-                  </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-sm font-semibold">{w.name}</span>
-                    <span className="truncate text-[0.8125rem] text-muted">
-                      <span className="md:hidden">{time.format(new Date(e.at))} · </span>
-                      {w.exercises.length > 0 ? w.exercises.join(", ") : "No exercises"}
-                    </span>
-                  </span>
-                  <span className="flex flex-col items-end gap-0.5 font-mono text-[0.8125rem]">
-                    <span>
-                      {w.setCount} {w.setCount === 1 ? "set" : "sets"}
-                    </span>
-                    {workoutLength(w) && <span className="text-xs text-muted">{workoutLength(w)}</span>}
-                  </span>
-                </Link>
-              </li>
-              );
-            })}
+            {day.items.map((e) => (
+              <EntryRow key={e.kind === "routine" ? `${e.routine.routineId}-${e.routine.day}` : e.workout.id} entry={e} now={now} today={today} timeZone={timeZone} />
+            ))}
           </ul>
         </div>
       ))}
