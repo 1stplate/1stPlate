@@ -25,6 +25,7 @@ import {
   useLogFood,
   useMeals,
   useRemoveEntry,
+  useDeleteFood,
   useSaveFood,
   useSaveMeals,
 } from "@/lib/food";
@@ -325,7 +326,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
   );
 }
 
-type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string; draft?: LabelDraft } | { kind: "amount"; food: Food };
+type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string; draft?: LabelDraft } | { kind: "amount"; food: Food } | { kind: "edit"; food: Food };
 
 /** Find a food (search, recent or barcode), pick an amount, add it. Or a quick add, or a new food. */
 function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: UnitSystem; onClose: () => void }) {
@@ -351,7 +352,26 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
     case "scan":
       return <BarcodeScanner onScan={onScan} onClose={() => setStep({ kind: "search" })} />;
     case "amount":
-      return <AmountForm food={step.food} mealId={mealId} day={day} unit={unit} onAdded={done} onBack={() => setStep({ kind: "search" })} />;
+      return (
+        <AmountForm
+          food={step.food}
+          mealId={mealId}
+          day={day}
+          unit={unit}
+          onAdded={done}
+          onEdit={() => setStep({ kind: "edit", food: step.food })}
+          onBack={() => setStep({ kind: "search" })}
+        />
+      );
+    case "edit":
+      return (
+        <FoodForm
+          food={step.food}
+          onSaved={(food) => setStep({ kind: "amount", food })}
+          onDeleted={() => setStep({ kind: "search" })}
+          onBack={() => setStep({ kind: "amount", food: step.food })}
+        />
+      );
     case "photo":
       return (
         <MealScan
@@ -479,6 +499,7 @@ function AmountForm({
   day,
   unit,
   onAdded,
+  onEdit,
   onBack,
 }: {
   food: Food;
@@ -486,6 +507,8 @@ function AmountForm({
   day: string;
   unit: UnitSystem;
   onAdded: (name: string) => void;
+  /** Change the food itself; only for the person's own foods. */
+  onEdit: () => void;
   onBack: () => void;
 }) {
   const log = useLogFood();
@@ -506,9 +529,16 @@ function AmountForm({
 
   return (
     <form onSubmit={add} className="flex flex-col gap-3">
-      <div>
-        <p className="font-medium">{food.name}</p>
-        {food.brand && <p className="text-sm text-muted">{food.brand}</p>}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{food.name}</p>
+          {food.brand && <p className="text-sm text-muted">{food.brand}</p>}
+        </div>
+        {food.custom && !food.recipe && (
+          <button type="button" onClick={onEdit} className="text-sm font-medium text-accent">
+            Edit food
+          </button>
+        )}
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Amount">
@@ -654,12 +684,56 @@ function fromDraft(d: LabelDraft, f: typeof blankFood): typeof blankFood {
   };
 }
 
-function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft?: LabelDraft; onSaved: (food: Food) => void; onBack: () => void }) {
+/** A saved food back into the form, per its first serving. */
+function fromFood(food: Food): typeof blankFood {
+  const s = food.servings[0];
+  const kg = s?.massKg ?? 0.1;
+  // Values are per 100 g; the form is per serving.
+  const per = (v: number | null, unit = 1000) => field(v === null ? null : (v * kg * unit) / 0.1);
+  return {
+    name: food.name,
+    brand: food.brand ?? "",
+    barcode: food.barcodes[0] ?? "",
+    serving: s?.name ?? "100 g",
+    grams: food.massUnknown ? "" : field(kg * 1000),
+    kcal: field((food.energyKcal * kg) / 0.1),
+    protein: per(food.proteinKg),
+    carbs: per(food.carbsKg),
+    fat: per(food.fatKg),
+    fiber: per(food.fiberKg),
+    sugar: per(food.sugarKg),
+    saturatedFat: per(food.saturatedFatKg),
+    sodium: per(food.sodiumKg, 1e6),
+  };
+}
+
+/** A new food, or a change to one of the person's own (`food`). */
+function FoodForm({
+  barcode,
+  draft,
+  food,
+  onSaved,
+  onDeleted,
+  onBack,
+}: {
+  barcode?: string;
+  draft?: LabelDraft;
+  food?: Food;
+  onSaved: (food: Food) => void;
+  onDeleted?: () => void;
+  onBack: () => void;
+}) {
   const save = useSaveFood();
+  const remove = useDeleteFood();
+  const [confirming, setConfirming] = useState(false);
   const [f, setF] = useState(() => {
+    if (food) return fromFood(food);
     const start = { ...blankFood, barcode: barcode ?? "" };
     return draft ? fromDraft(draft, start) : start;
   });
+  // Servings and barcodes past the first aren't in the form; an edit keeps them.
+  const otherServings = food?.servings.slice(1).map(({ name, massKg }) => ({ name, massKg })) ?? [];
+  const otherBarcodes = food?.barcodes.slice(1) ?? [];
   const [problem, setProblem] = useState<string>();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -675,6 +749,7 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
     const massUnknown = f.grams.trim() === "";
     const grams = massUnknown ? 100 : num(f.grams);
     if (!(grams > 0)) return setProblem("Enter the serving size, or leave it empty.");
+    if (massUnknown && otherServings.length) return setProblem("This food has other servings, so it needs a serving size.");
     if (!(num(f.kcal) >= 0)) return setProblem("Enter the calories per serving.");
     /** Grams (or `unit` of a gram) per serving to kg per 100 g. */
     const per100 = (text: string, unit = 1) => (num(text) >= 0 ? (num(text) * unit) / grams / 10 : null);
@@ -684,7 +759,7 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
         body: {
           name: f.name.trim(),
           brand: f.brand.trim() || null,
-          barcodes: code.length >= 8 ? [code] : [],
+          barcodes: [...(code.length >= 8 ? [code] : []), ...otherBarcodes],
           energyKcal: (num(f.kcal) / grams) * 100,
           proteinKg: per100(f.protein) ?? 0,
           carbsKg: per100(f.carbs) ?? 0,
@@ -693,9 +768,10 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
           sugarKg: per100(f.sugar),
           saturatedFatKg: per100(f.saturatedFat),
           sodiumKg: per100(f.sodium, 0.001),
-          servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }],
+          servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }, ...otherServings],
           massUnknown,
         },
+        id: food?.id,
       },
       {
         onSuccess: (food) => onSaved(food),
@@ -706,8 +782,9 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <p className="font-medium">New food</p>
+      <p className="font-medium">{food ? "Edit food" : "New food"}</p>
       {draft ? <p className="text-sm text-muted">Read from the label. Check the values before saving.</p> : <LabelScan onRead={fill} />}
+      {food && <p className="text-sm text-muted">Entries already logged keep their values.</p>}
       <div className="grid grid-cols-2 gap-3">
         <Field label="Name">
           <Input autoFocus value={f.name} onChange={set("name")} />
@@ -748,8 +825,19 @@ function FoodForm({ barcode, draft, onSaved, onBack }: { barcode?: string; draft
         <Button type="button" variant="secondary" onClick={onBack}>
           Back
         </Button>
+        {food && onDeleted && (
+          <Button
+            type="button"
+            variant="danger"
+            disabled={remove.isPending}
+            className="ml-auto"
+            onClick={() => (confirming ? remove.mutate(food.id, { onSuccess: onDeleted }) : setConfirming(true))}
+          >
+            {confirming ? "Delete for good?" : "Delete food"}
+          </Button>
+        )}
       </div>
-      <ErrorText>{problem}</ErrorText>
+      <ErrorText>{problem || (remove.isError && "Could not delete. Try again.")}</ErrorText>
     </form>
   );
 }

@@ -162,3 +162,12 @@ export function useSaveFood() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: foodsKey }),
   });
 }
+
+/** Delete a custom food. Entries already logged keep their copy. */
+export function useDeleteFood() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => ok(api.foods[":id"].$delete({ param: { id } })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: foodsKey }),
+  });
+}
