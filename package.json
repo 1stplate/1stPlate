@@ -13,6 +13,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
     "test:api": "pnpm --filter @1stplate/web test:api",
+    "test:e2e": "pnpm --filter @1stplate/web test:e2e",
     "db:up": "docker compose up -d db",
     "db:generate": "pnpm --filter @1stplate/db generate",
     "db:migrate": "pnpm --filter @1stplate/db migrate"

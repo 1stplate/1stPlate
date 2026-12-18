@@ -17,6 +17,6 @@ https://github.com/orgs/1stplate/projects/1 (issues in this repo);
 - Schema change: edit `packages/db/src/schema`, run `pnpm db:generate`, commit
   the migration. Never edit an applied migration.
 - Verify with `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
-  `pnpm test:api` runs the API tests against a running server (`API_URL`,
-  default http://localhost:3000).
+  `pnpm test:api` and `pnpm test:e2e` (Playwright) run against a running
+  server (`API_URL`, default http://localhost:3000).
 - Local Postgres: `pnpm db:up`. Env lives in the repo-root `.env`.

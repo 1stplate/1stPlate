@@ -27,3 +27,7 @@ apps/desktop/.cache/
 
 # Barcode reader WebAssembly, copied from node_modules (apps/web/scripts/zxing.mts)
 apps/web/public/zxing/
+
+# Playwright output
+test-results/
+playwright-report/
