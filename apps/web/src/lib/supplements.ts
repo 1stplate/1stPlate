@@ -18,7 +18,7 @@ export const formatDose = (dose: number | null, unit: string | null) =>
 export function useSupplements() {
   return useQuery({
     queryKey: supplementsKey,
-    queryFn: async () => (await ok(api.supplements.$get())).json(),
+    queryFn: async () => (await ok(api.supplements.$get({ query: {} }))).json(),
   });
 }
 

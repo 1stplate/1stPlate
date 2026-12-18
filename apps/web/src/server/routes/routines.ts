@@ -184,6 +184,7 @@ async function readRoutine(tx: Tx | typeof db, userId: string, id: string) {
       templateName: template.name,
       supplementId: routineItem.supplementId,
       supplementName: supplement.name,
+      supplementKind: supplement.kind,
       dose: supplement.dose,
       unit: supplement.unit,
       amountL: routineItem.amountL,
@@ -211,7 +212,7 @@ async function readRoutine(tx: Tx | typeof db, userId: string, id: string) {
           kind: "supplement" as const,
           id: r.id,
           supplementId: r.supplementId!,
-          supplement: { name: r.supplementName ?? "Supplement", dose: r.dose, unit: r.unit },
+          supplement: { kind: r.supplementKind ?? "supplement", name: r.supplementName ?? "Supplement", dose: r.dose, unit: r.unit },
         };
       case "water":
         return { kind: "water" as const, id: r.id, amountL: r.amountL! };

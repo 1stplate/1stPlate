@@ -20,7 +20,7 @@ type Body = InferRequestType<(typeof api.routines)[":id"]["$put"]>["json"];
 
 type DraftTask = { kind: "task"; id: string; name: string; notes: string };
 type DraftTemplate = { kind: "template"; id: string; templateId: string; name: string; exercises: string[] };
-type DraftSupplement = { kind: "supplement"; id: string; supplementId: string; name: string; dose: string };
+type DraftSupplement = { kind: "supplement"; id: string; supplementId: string; name: string; dose: string; medication: boolean };
 /** `amount` is in the user's unit, as typed. */
 type DraftWater = { kind: "water"; id: string; amount: string };
 /** Asks for a value when ticked. */
@@ -61,6 +61,7 @@ function toDraft(r: RoutineDetail | undefined, unit: UnitSystem): Draft {
             supplementId: i.supplementId,
             name: i.supplement.name,
             dose: formatDose(i.supplement.dose, i.supplement.unit),
+            medication: i.supplement.kind === "medication",
           };
         case "water":
           return { kind: "water", id: i.id, amount: formatWater(i.amountL, unit) };
@@ -211,7 +212,10 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
     if (!s) return;
     update((d) => ({
       ...d,
-      items: [...d.items, { kind: "supplement", id: crypto.randomUUID(), supplementId: s.id, name: s.name, dose: formatDose(s.dose, s.unit) }],
+      items: [
+        ...d.items,
+        { kind: "supplement", id: crypto.randomUUID(), supplementId: s.id, name: s.name, dose: formatDose(s.dose, s.unit), medication: s.kind === "medication" },
+      ],
     }));
   }
 
@@ -292,7 +296,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
             )}
             {e.kind === "supplement" && (
               <ItemCard
-                label="Supplement"
+                label={e.medication ? "Medication" : "Supplement"}
                 name={e.name}
                 first={i === 0}
                 last={i === draft.items.length - 1}
@@ -361,14 +365,23 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           <option value="mood">Mood</option>
         </Select>
         {(stack.data?.length ?? 0) > 0 ? (
-          <Select aria-label="Add a supplement" value="" onChange={(e) => addSupplement(e.target.value)} className="w-auto!">
-            <option value="">Add supplement…</option>
-            {stack.data!.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-                {s.dose !== null && ` · ${formatDose(s.dose, s.unit)}`}
-              </option>
-            ))}
+          <Select aria-label="Add a supplement or medication" value="" onChange={(e) => addSupplement(e.target.value)} className="w-auto!">
+            <option value="">{stack.data!.some((s) => s.kind === "medication") ? "Add supplement or medication…" : "Add supplement…"}</option>
+            {(["supplement", "medication"] as const).map((kind) => {
+              const list = stack.data!.filter((s) => s.kind === kind);
+              return (
+                list.length > 0 && (
+                  <optgroup key={kind} label={kind === "supplement" ? "Supplements" : "Medications"}>
+                    {list.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                        {s.dose !== null && ` · ${formatDose(s.dose, s.unit)}`}
+                      </option>
+                    ))}
+                  </optgroup>
+                )
+              );
+            })}
           </Select>
         ) : (
           stack.isSuccess && (

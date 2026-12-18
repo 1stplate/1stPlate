@@ -34,7 +34,9 @@ export const nutritionTarget = pgTable("nutrition_target", {
     .$onUpdate(() => new Date()),
 });
 
-/** A supplement the user takes. It is scheduled by adding it to a routine. */
+export const supplementKind = pgEnum("supplement_kind", ["supplement", "medication"]);
+
+/** A supplement or medication the user takes. It is scheduled by adding it to a routine. */
 export const supplement = pgTable(
   "supplement",
   {
@@ -42,6 +44,7 @@ export const supplement = pgTable(
     userId: text()
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    kind: supplementKind().notNull().default("supplement"),
     name: text().notNull(),
     /** Amount per serving, in `unit`. Both null when not given. */
     dose: numeric({ mode: "number" }),
