@@ -310,7 +310,7 @@ carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
 
 - **Nutrition:** trend weight and energy expenditure, derived
   from `food_log_entry` and `body_mass` measurements.
-- **Biomarkers (Recovery):** lab results (lipids, glucose, HbA1c, ferritin,
+- **Biomarkers (Readiness):** lab results (lipids, glucose, HbA1c, ferritin,
   vitamin D...) as measurements with a `lab:` metric prefix, plus reference
   ranges per marker. Shape to be settled when the area is built.
 - **Mind:** `mindfulness_session` (type, duration); mood and stress are

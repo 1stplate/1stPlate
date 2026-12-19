@@ -70,6 +70,9 @@ const nextConfig: NextConfig = {
         { source: `/${section}/:path*`, destination: `/fitness/${section}/:path*`, permanent: false },
       ]),
       { source: "/settings", destination: "/profile", permanent: false },
+      // Recovery was renamed Readiness.
+      { source: "/recovery", destination: "/readiness", permanent: false },
+      { source: "/recovery/:path*", destination: "/readiness/:path*", permanent: false },
     ];
   },
   turbopack: {

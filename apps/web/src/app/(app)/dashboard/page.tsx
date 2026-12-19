@@ -7,7 +7,7 @@ import { CalendarCard } from "@/components/calendar-card";
 import { CaloriesTile } from "@/components/calories-tile";
 import { type Entry, EntryRow, type Summary } from "@/components/day-entry";
 import { GoalsCard } from "@/components/goals-card";
-import { CheckInTile, RecoveryTile } from "@/components/mood";
+import { CheckInTile, ReadinessTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { LogMenu } from "@/components/log-menu";
 import { TodayRoutines } from "@/components/today-routines";
@@ -139,7 +139,7 @@ function Overview({
                 return <CheckInTile key={id} kind={id} />;
               case "recovery":
                 // Only one tile answers the Log menu's Mood.
-                return <RecoveryTile key={id} logMood={!shows("mood")} />;
+                return <ReadinessTile key={id} logMood={!shows("mood")} />;
             }
           })}
         </section>

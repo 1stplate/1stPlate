@@ -203,7 +203,7 @@ export async function sendDueCheckInReminders(now = new Date()) {
       if (claimed.length === 0) continue;
       await sendPush(
         r.userId,
-        { title: "Weekly check-in", body: "How did this week go?", url: "/recovery/weekly", tag: "weekly-check-in" },
+        { title: "Weekly check-in", body: "How did this week go?", url: "/readiness/weekly", tag: "weekly-check-in" },
         LATE_MS / 1000,
       );
     }
