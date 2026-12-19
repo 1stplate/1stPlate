@@ -10,6 +10,7 @@ const paths = {
   weight: "M5 4h14l-1.5 16h-11zM9 9a3 3 0 0 1 6 0",
   plus: "M12 5v14M5 12h14",
   chevron: "M9 6l6 6-6 6",
+  grip: "M5 9h14M5 15h14",
   chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1.3-5.8A8 8 0 1 1 21 12z",
   camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
   check: "M5 12.5l4.5 4.5L19 7",
