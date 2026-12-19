@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { exerciseSubtitle, filterExercises, useExercises, useRecentExercises } from "@/lib/exercises";
 import type { trackingTypeLabels } from "@/lib/labels";
@@ -29,6 +29,7 @@ export function ExercisePicker({
   const recentIds = useRecentExercises();
   const [search, setSearch] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const [added, setAdded] = useState(0);
   // The library is long; show it only once someone searches or asks to browse.
   const [browsing, setBrowsing] = useState(false);
@@ -41,6 +42,15 @@ export function ExercisePicker({
     const byId = new Map((exercises.data ?? []).map((x) => [x.id, x]));
     return (recentIds.data ?? []).flatMap((id) => byId.get(id) ?? []).slice(0, RECENT);
   }, [exercises.data, recentIds.data]);
+
+  // Opening the picker at the foot of a long page leaves it below the fold:
+  // bring it to the top so the search box and list are in view. Focus the
+  // search box only with a mouse, so a phone keyboard doesn't cover the list.
+  useEffect(() => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    if (window.matchMedia("(pointer: fine)").matches) searchBox.current?.focus({ preventScroll: true });
+  }, []);
 
   const row = (x: Exercise) => (
     <li key={x.id}>
@@ -67,7 +77,7 @@ export function ExercisePicker({
   );
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
+    <div ref={panel} className="flex scroll-mt-4 flex-col gap-3 rounded-xl border border-line p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="font-medium">{single ? "Choose an exercise" : "Add exercises"}</h3>
         <Button type="button" variant={!single && added > 0 ? "primary" : "secondary"} onClick={onDone}>
