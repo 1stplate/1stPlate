@@ -7,9 +7,11 @@ import { useEffect, useState } from "react";
 import { ActionBar } from "@/components/action-bar";
 import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
+import { Icon } from "@/components/icons";
 import { type IntervalPlan, IntervalSetup } from "@/components/interval-timer";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { useDragSort } from "@/lib/drag-sort";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { TEMPLATES_PATH, type TemplateDetail, templatesKey, useTemplates } from "@/lib/templates";
@@ -254,17 +256,19 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
     save.mutate(result.body);
   }
 
-  function move(index: number, by: -1 | 1) {
+  /** Move the exercise at `from` so it ends up at `to`. */
+  function move(from: number, to: number) {
     update((d) => {
-      const item = d.exercises[index];
-      const exercises = detach(d.exercises, index);
+      const item = d.exercises[from];
+      const exercises = detach(d.exercises, from);
       // A moved exercise leaves its superset and does not join one where it lands.
-      exercises.splice(index + by, 0, { ...item, linked: false });
-      const after = exercises[index + by + 1];
-      if (after) exercises[index + by + 1] = { ...after, linked: false };
+      exercises.splice(to, 0, { ...item, linked: false });
+      const after = exercises[to + 1];
+      if (after) exercises[to + 1] = { ...after, linked: false };
       return { ...d, exercises };
     });
   }
+  const sort = useDragSort(move);
 
   return (
     <form
@@ -315,7 +319,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
 
       <ol className="flex flex-col">
         {draft.exercises.map((e, i) => (
-          <li key={e.id} className={e.linked ? "" : i > 0 ? "mt-3" : ""}>
+          <li key={e.id} {...sort.item(i)} className={`${e.linked ? "" : i > 0 ? "mt-3" : ""} data-dragging:shadow-lg`}>
             <ExerciseCard
               exercise={e}
               unit={unit}
@@ -324,7 +328,8 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
               canLink={i > 0}
               inSuperset={e.linked || draft.exercises[i + 1]?.linked === true}
               onChange={(change) => updateExercise(e.id, change)}
-              onMove={(by) => move(i, by)}
+              onMove={(by) => move(i, i + by)}
+              handle={sort.handle(i)}
               onRemove={() => update((d) => ({ ...d, exercises: detach(d.exercises, i) }))}
             />
           </li>
@@ -422,6 +427,7 @@ function ExerciseCard({
   inSuperset,
   onChange,
   onMove,
+  handle,
   onRemove,
 }: {
   exercise: DraftExercise;
@@ -433,6 +439,8 @@ function ExerciseCard({
   inSuperset: boolean;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onMove: (by: -1 | 1) => void;
+  /** Props for the drag handle. */
+  handle: ReturnType<ReturnType<typeof useDragSort>["handle"]>;
   onRemove: () => void;
 }) {
   const [settingIntervals, setSettingIntervals] = useState(false);
@@ -481,16 +489,25 @@ function ExerciseCard({
 
   return (
     <div
-      className={`flex flex-col gap-3 rounded-xl border p-4 ${
+      className={`flex flex-col gap-3 rounded-xl border bg-surface p-4 ${
         inSuperset
           ? "border-l-4 border-line border-l-accent"
           : "border-line"
       } ${e.linked ? "rounded-t-none border-t-0" : ""}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="font-medium">{e.name}</h3>
-          {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
+        <div className="flex items-start gap-1">
+          <span
+            {...handle}
+            title="Drag to move"
+            className="-ml-2 select-none rounded-md px-1.5 py-0.5 text-muted hover:bg-raised hover:text-foreground"
+          >
+            <Icon name="grip" size={18} />
+          </span>
+          <div>
+            <h3 className="font-medium">{e.name}</h3>
+            {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
+          </div>
         </div>
         <div className="flex shrink-0">
           <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
