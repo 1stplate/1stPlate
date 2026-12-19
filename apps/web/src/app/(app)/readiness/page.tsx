@@ -12,10 +12,13 @@ export default function ReadinessPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
       <PageHeader title="Readiness" />
-      <WeeklyCheckInLink />
-      <BloodWorkLink />
       <CheckIns />
-      {timeZone && <SupplementsCard kind="medication" timeZone={timeZone} />}
+      <WeeklyCheckInLink />
+      <section aria-label="Health" className="flex flex-col gap-4">
+        <h2 className="text-base font-semibold">Health</h2>
+        {timeZone && <SupplementsCard kind="medication" timeZone={timeZone} />}
+        <BloodWorkLink />
+      </section>
     </div>
   );
 }

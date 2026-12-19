@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Textarea } from "@/components/ui";
+import { useRememberedOpen } from "@/lib/collapsed";
 import { addDays, dayLabel } from "@/lib/schedule";
 import {
   CHECK_INS,
@@ -61,62 +62,109 @@ export const MoodPicker = (props: Omit<Parameters<typeof ScorePicker>[0], "kind"
 const HISTORY_DAYS = 30;
 const KINDS: CheckInKind[] = ["mood", "stress"];
 
-/** Readiness page: mood and stress for one day (today unless another is picked), then the last 30 days of each. */
+/**
+ * Readiness page: mood and stress for one day (today unless another is
+ * picked). A check-in already logged shows as its 30-day trend; Change opens
+ * it again. The section can be collapsed to its header.
+ */
 export function CheckIns() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
+  const [open, toggle] = useRememberedOpen("1stplate:readiness-today-open");
   if (!today) return null;
   const day = picked ?? today;
   const pick = (d: string) => setPicked(d === today ? null : d);
   const step = "flex size-9 items-center justify-center rounded-md hover:bg-raised disabled:opacity-30 disabled:hover:bg-transparent";
 
   return (
-    <>
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-1">
-          <h2 className="flex-1 text-base font-semibold">{dayLabel(day, today)}</h2>
-          {day !== today && (
-            <button type="button" onClick={() => pick(today)} className="mr-1 text-sm font-medium text-accent">
-              Back to today
+    <section aria-label="Check-ins" className="flex flex-col gap-4">
+      <div className="flex items-center gap-1">
+        <button type="button" aria-expanded={open} onClick={toggle} className="-my-1 flex min-h-9 flex-1 items-center gap-2 text-left">
+          <Icon name="chevron" size={16} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+          <h2 className="text-base font-semibold">{dayLabel(day, today)}</h2>
+        </button>
+        {open && day !== today && (
+          <button type="button" onClick={() => pick(today)} className="mr-1 text-sm font-medium text-accent">
+            Back to today
+          </button>
+        )}
+        {open && (
+          <>
+            <button type="button" aria-label="Previous day" onClick={() => pick(addDays(day, -1))} className={step}>
+              <Icon name="chevron" size={16} className="rotate-180" />
             </button>
-          )}
-          <button type="button" aria-label="Previous day" onClick={() => pick(addDays(day, -1))} className={step}>
-            <Icon name="chevron" size={16} className="rotate-180" />
-          </button>
-          <button type="button" aria-label="Next day" disabled={day === today} onClick={() => pick(addDays(day, 1))} className={step}>
-            <Icon name="chevron" size={16} />
-          </button>
-        </div>
-        {KINDS.map((kind) => (
-          <DayCheckIn key={`${kind}-${day}`} kind={kind} day={day} today={today} />
-        ))}
+            <button type="button" aria-label="Next day" disabled={day === today} onClick={() => pick(addDays(day, 1))} className={step}>
+              <Icon name="chevron" size={16} />
+            </button>
+          </>
+        )}
       </div>
+      {open && KINDS.map((kind) => <CheckInCard key={`${kind}-${day}`} kind={kind} day={day} today={today} onPick={pick} />)}
+    </section>
+  );
+}
 
-      <section className="flex flex-col gap-3">
-        <h2 className="label">Last {HISTORY_DAYS} days</h2>
-        {KINDS.map((kind) => (
-          <History key={kind} kind={kind} today={today} selected={day} onPick={pick} />
-        ))}
-        <p className="text-xs text-muted">Tap a day to see or change it.</p>
-      </section>
-    </>
+/** One check-in: its trend once the day is logged, else the picker. Either can switch to the other. */
+function CheckInCard({ kind, day, today, onPick }: { kind: CheckInKind; day: string; today: string; onPick: (day: string) => void }) {
+  const saved = useScoreOn(kind, day);
+  // Null until the person switches: then the trend shows once the day is logged.
+  const [view, setView] = useState<"log" | "trend" | null>(null);
+  if (saved.isPending) return <div className="h-44 rounded-xl border border-line bg-surface" />;
+  const shown = view ?? (saved.data ? "trend" : "log");
+  const switcher = (label: string, to: "log" | "trend") => (
+    <button type="button" onClick={() => setView(to)} className="-my-1 flex min-h-8 items-center rounded-md px-2 text-xs font-semibold text-accent hover:bg-raised">
+      {label}
+    </button>
+  );
+  return shown === "trend" ? (
+    <History kind={kind} today={today} selected={day} onPick={onPick} action={switcher(saved.data ? "Change" : "Log", "log")} />
+  ) : (
+    <DayCheckIn kind={kind} day={day} today={today} onPicked={() => setView("log")} onTrend={() => setView("trend")} />
   );
 }
 
 /** One check-in's score and note for a day. */
-function DayCheckIn({ kind, day, today }: { kind: CheckInKind; day: string; today: string }) {
+function DayCheckIn({
+  kind,
+  day,
+  today,
+  onPicked,
+  onTrend,
+}: {
+  kind: CheckInKind;
+  day: string;
+  today: string;
+  /** Called on picking a score, so the card stays open for a note. */
+  onPicked: () => void;
+  /** Show the trend instead; Done saves a changed note first. */
+  onTrend: () => void;
+}) {
   const config = CHECK_INS[kind];
   const saved = useScoreOn(kind, day);
   const save = useSaveScore(kind);
   const current = saved.data ?? null;
   const [note, setNote] = useState<string | null>(null);
   const shownNote = note ?? current?.note ?? "";
-  const pick = (score: number) => save.mutate({ day, score, note: shownNote.trim() || null });
+  const noteChanged = !!current && note !== null && note !== (current.note ?? "");
+  const pick = (score: number) => {
+    onPicked();
+    save.mutate({ day, score, note: shownNote.trim() || null });
+  };
 
   return (
     <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
       <div className="flex flex-col gap-1">
-        <h3 className="label">{config.title}</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="label">{config.title}</h3>
+          <button
+            type="button"
+            disabled={save.isPending}
+            onClick={() => (noteChanged ? save.mutate({ day, score: current!.score, note: shownNote.trim() || null }, { onSuccess: onTrend }) : onTrend())}
+            className="-my-1 flex min-h-8 items-center rounded-md px-2 text-xs font-semibold text-accent hover:bg-raised"
+          >
+            {current ? "Done" : "Trend"}
+          </button>
+        </div>
         <p className="text-base font-semibold">
           {current ? config.answer(scoreLabel(kind, current.score)) : config.question(day === today)}
         </p>
@@ -132,7 +180,7 @@ function DayCheckIn({ kind, day, today }: { kind: CheckInKind; day: string; toda
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
-      {current && note !== null && note !== (current.note ?? "") && (
+      {noteChanged && (
         <div>
           <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => pick(current.score)}>
             {save.isPending ? "Saving…" : "Save note"}
@@ -153,11 +201,13 @@ function History({
   today,
   selected,
   onPick,
+  action,
 }: {
   kind: CheckInKind;
   today: string;
   selected: string;
   onPick: (day: string) => void;
+  action?: React.ReactNode;
 }) {
   const { title, format, higherIsBetter, options } = CHECK_INS[kind];
   const scores = useScores(kind, HISTORY_DAYS);
@@ -168,11 +218,24 @@ function History({
   const scored = days.filter((d) => d.day >= keys[0]);
   const average = scored.length ? scored.reduce((n, d) => n + d.score, 0) / scored.length : null;
   const browsing = selected !== today;
+  const picked = byDay.get(selected);
   const top = options.at(-1)!.score;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="flex-1 text-sm font-semibold">
+          {title}
+          {picked && (
+            <span className="font-normal text-muted">
+              {" "}
+              · {dayLabel(selected, today)}: {scoreLabel(kind, picked.score)}
+            </span>
+          )}
+        </h3>
+        {action}
+      </div>
+      {picked?.note && <p className="text-sm text-muted">{picked.note}</p>}
       <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${title}: ${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
         <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
         {keys.map((k) => {
@@ -204,7 +267,7 @@ function History({
       <p className="font-mono text-xs text-muted">
         {average === null
           ? "No check-ins yet"
-          : `${scored.length} ${scored.length === 1 ? "check-in" : "check-ins"} · average ${format(average, 1)} (${scoreLabel(kind, Math.round(average)).toLowerCase()})`}
+          : `${HISTORY_DAYS}-day average ${format(average, 1)} (${scoreLabel(kind, Math.round(average)).toLowerCase()})`}
       </p>
       <ErrorText>{scores.isError && "Could not load check-ins."}</ErrorText>
     </div>
@@ -259,7 +322,7 @@ function ReadinessCard({
     <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       {logMood && <MoodLogTarget target={ref} />}
       <Link href="/readiness" className="flex items-center gap-2 text-muted hover:text-foreground">
-        <Icon name="recovery" size={15} />
+        <Icon name="readiness" size={15} />
         <span className="label">{label}</span>
       </Link>
       {children}

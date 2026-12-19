@@ -5,7 +5,7 @@ const paths = {
   dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   fitness: "M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12",
   nutrition: "M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 6s1 4 3 4M17 3v18",
-  recovery: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+  readiness: "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20zM7.5 12h2.2l1.3-2.2 2 4.4 1.3-2.2h2.2",
   profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
   weight: "M5 4h14l-1.5 16h-11zM9 9a3 3 0 0 1 6 0",
   plus: "M12 5v14M5 12h14",
