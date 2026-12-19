@@ -6,12 +6,13 @@ import { Icon } from "@/components/icons";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { markerHref, seriesByMarker, useBloodDraws, useBloodMarkers } from "@/lib/blood-data";
 import { formatDay } from "@/lib/goals";
-import { useUnitSystem } from "@/lib/profile";
+import { useProfile, useUnitSystem } from "@/lib/profile";
 
 export default function BloodWorkPage() {
   const system = useUnitSystem() ?? "metric";
   const draws = useBloodDraws();
   const markers = useBloodMarkers();
+  const profile = useProfile();
   const byMetric = new Map((markers.data ?? []).map((m) => [m.metric, m]));
   const series = draws.data ? [...seriesByMarker(draws.data)] : [];
 
@@ -32,6 +33,15 @@ export default function BloodWorkPage() {
 
       <ErrorText>{draws.isError && "Could not load your blood work. Reload to try again."}</ErrorText>
       {draws.isPending && <p className="text-sm text-muted">Loading…</p>}
+      {profile.data && !profile.data.sex && (
+        <p className="rounded-xl border border-line bg-surface p-3 text-sm">
+          Add your sex on your{" "}
+          <Link href="/profile" className="font-medium text-accent">
+            Profile
+          </Link>{" "}
+          to flag markers whose range depends on it, like ferritin and testosterone.
+        </p>
+      )}
       {draws.data?.length === 0 && (
         <p className="text-sm text-muted">No blood tests yet. Add one to see each marker over time, flagged against its normal range.</p>
       )}
