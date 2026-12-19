@@ -4,6 +4,7 @@ import { z } from "zod";
 import { METRIC_NAMES } from "@/lib/metrics";
 import { api } from "./api";
 import { asUser } from "./routes/_auth";
+import { bloodInput } from "./routes/blood";
 import { exerciseInput } from "./routes/exercises";
 import { foodLogInput } from "./routes/food-log";
 import { foodInput } from "./routes/foods";
@@ -35,6 +36,7 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
 - Food: find foods with search_foods, then log_food under one of list_meals. Food nutrients are per 100 g (kcal, the rest in kg); log entries hold totals.
 - A recipe is a food made from other foods (create_recipe). It shows up in search_foods and logs by its "serving".
+- Blood work: a draw is one blood test (a day and optional lab) with results. Each result names a marker by metric from list_blood_markers, a value and one of that marker's units, plus the lab's range if printed. Flags (low, normal, high) use the lab's range, else a general one; they are not a diagnosis.
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
 
@@ -619,7 +621,7 @@ export function coachServer(user: User, origin: string) {
     "create_goal",
     {
       title: "Create goal",
-      description: "A body goal (metric target, optional pace per week) or a lift goal (exercise record target).",
+      description: "A body goal (metric target, optional pace per week), a blood marker goal (metric from list_blood_markers, target in its stored unit) or a lift goal (exercise record target).",
       inputSchema: z.object({ goal: goalInput.create }),
       annotations: WRITE,
     },
@@ -636,6 +638,38 @@ export function coachServer(user: User, origin: string) {
     "delete_goal",
     { title: "Delete goal", description: "Delete a goal.", inputSchema: idArg, annotations: DELETE },
     async ({ id }) => text(await call("DELETE", `/goals/${id}`)),
+  );
+
+  tool(
+    "list_blood_markers",
+    {
+      title: "Blood markers",
+      description: "Markers a blood result can use, built-in and the person's own: metric, units (first is the stored one) and default range.",
+      annotations: READ,
+    },
+    async () => text(await call("GET", "/blood/markers")),
+  );
+
+  tool("get_blood_work", { title: "Blood work", description: "Blood tests, newest first, with results and low/normal/high flags.", annotations: READ }, async () =>
+    text(await call("GET", "/blood/draws")),
+  );
+
+  tool(
+    "log_blood_work",
+    { title: "Log blood work", description: "Add a blood test with its results.", inputSchema: z.object({ draw: bloodInput.draw }), annotations: WRITE },
+    async ({ draw }) => text(await call("POST", "/blood/draws", draw)),
+  );
+
+  tool(
+    "create_blood_marker",
+    { title: "Create blood marker", description: "Add a marker that isn't built in, with its unit and optional normal range.", inputSchema: bloodInput.marker, annotations: WRITE },
+    async (args) => text(await call("POST", "/blood/markers", args)),
+  );
+
+  tool(
+    "delete_blood_work",
+    { title: "Delete blood work", description: "Delete a blood test and its results.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/blood/draws/${id}`)),
   );
 
   tool("get_nutrition_target", { title: "Nutrition targets", description: "Daily calorie, macro and water targets.", annotations: READ }, async () =>

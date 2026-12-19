@@ -5,7 +5,7 @@ import type { Metric } from "@/lib/metrics";
 export type { Metric };
 
 /** Newest first. */
-export function useMeasurements(metric: Metric, limit = 60) {
+export function useMeasurements(metric: Metric | `blood:${string}`, limit = 60) {
   return useQuery({
     queryKey: ["measurements", metric, limit],
     queryFn: async () =>

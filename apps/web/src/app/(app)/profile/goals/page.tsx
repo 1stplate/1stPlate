@@ -19,6 +19,8 @@ import {
   useGoalMutations,
   useGoals,
 } from "@/lib/goals";
+import { BLOOD_GROUPS, type BloodGroup, isBloodMetric } from "@/lib/blood";
+import { useBloodMarkers } from "@/lib/blood-data";
 import { useMeasurements } from "@/lib/measurements";
 import { METRICS, type Metric, SIZE_METRICS } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, type PaceMetric } from "@/lib/pace";
@@ -27,8 +29,9 @@ import { RECORD_KINDS, RECORD_LABELS, type RecordKind, type TrackingType } from 
 import type { UnitSystem } from "@/lib/units";
 
 const GROUPS = [
-  { title: "Body", match: (g: Goal) => g.kind === "measurement" && METRICS[g.metric!].group === "body" },
-  { title: "Size", match: (g: Goal) => g.kind === "measurement" && METRICS[g.metric!].group === "size" },
+  { title: "Body", match: (g: Goal) => g.kind === "measurement" && !g.marker && METRICS[g.metric!].group === "body" },
+  { title: "Size", match: (g: Goal) => g.kind === "measurement" && !g.marker && METRICS[g.metric!].group === "size" },
+  { title: "Blood", match: (g: Goal) => Boolean(g.marker) },
   { title: "Lifts", match: (g: Goal) => g.kind === "lift" },
 ];
 
@@ -118,16 +121,22 @@ function GoalItem({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; time
               <button type="button" className={smallAction} onClick={() => setMode("edit")}>
                 Edit
               </button>
-              {goal.kind === "measurement" && (
-                <button type="button" className={smallAction} onClick={() => setMode("log")}>
+              {goal.marker ? (
+                <Link href="/readiness/blood/new" className={smallAction}>
                   Log
-                </button>
+                </Link>
+              ) : (
+                goal.kind === "measurement" && (
+                  <button type="button" className={smallAction} onClick={() => setMode("log")}>
+                    Log
+                  </button>
+                )
               )}
             </>
           )
         }
       />
-      {mode === "log" && goal.kind === "measurement" && (
+      {mode === "log" && goal.kind === "measurement" && !goal.marker && (
         <LogValue metric={goal.metric!} unit={unit} onClose={() => setMode("view")} />
       )}
       {mode === "edit" && <EditGoal goal={goal} unit={unit} onClose={() => setMode("view")} />}
@@ -137,12 +146,16 @@ function GoalItem({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; time
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-type Choice = "body_mass" | "body_fat" | "size" | "lift";
+type Choice = "body_mass" | "body_fat" | "size" | "blood" | "lift";
 
 /** Pick what to aim for, then the target and an optional date. */
 function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal[]; onClose: () => void }) {
   const { create } = useGoalMutations();
-  const [choice, setChoice] = useState<Choice>("body_mass");
+  // "?metric=blood:ldl" starts on that marker, e.g. from a marker's page.
+  const asked = useSearchParams().get("metric");
+  const markers = useBloodMarkers();
+  const [choice, setChoice] = useState<Choice>(isBloodMetric(asked) ? "blood" : "body_mass");
+  const [bloodMetric, setBloodMetric] = useState(isBloodMetric(asked) ? asked : "");
   const [size, setSize] = useState<Metric>("waist_circumference");
   const [exercise, setExercise] = useState<{ id: string; name: string; trackingType: TrackingType }>();
   const [picking, setPicking] = useState(false);
@@ -152,14 +165,19 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
   const [pace, setPace] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
 
-  const metric: Metric | null = choice === "lift" ? null : choice === "size" ? size : choice;
-  const subject: GoalSubject | null = metric
-    ? { kind: "measurement", metric }
-    : exercise
-      ? { kind: "lift", recordKind }
-      : null;
+  const metric: Metric | null = choice === "lift" || choice === "blood" ? null : choice === "size" ? size : choice;
+  const marker = choice === "blood" ? markers.data?.find((m) => m.metric === bloodMetric) : undefined;
+  const subject: GoalSubject | null = marker
+    ? { kind: "blood", marker }
+    : metric
+      ? { kind: "measurement", metric }
+      : choice === "lift" && exercise
+        ? { kind: "lift", recordKind }
+        : null;
   const replaces = existing.find((g) =>
-    metric
+    marker
+      ? g.metric === marker.metric
+      : metric
       ? g.kind === "measurement" && g.metric === metric
       : g.kind === "lift" && g.exercise?.id === exercise?.id && g.recordKind === recordKind,
   );
@@ -179,13 +197,15 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
 
   function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!subject) return setProblem("Choose an exercise.");
+    if (!subject) return setProblem(choice === "blood" ? "Choose a marker." : "Choose an exercise.");
     const value = parseGoalInput(subject, target, unit);
     if (value === undefined) return setProblem("Enter a target.");
     if (pace !== null && pace > MAX_PACE) return setProblem("Choose a slower pace.");
     setProblem(undefined);
     const common = { id: crypto.randomUUID(), target: value, targetDate: date || null };
-    const body: NewGoal = metric
+    const body: NewGoal = marker
+      ? { ...common, kind: "measurement", metric: marker.metric, pace: null }
+      : metric
       ? { ...common, kind: "measurement", metric, pace: isPaceMetric(metric) ? pace : null }
       : { ...common, kind: "lift", exerciseId: exercise!.id, recordKind };
     create.mutate(body, {
@@ -203,6 +223,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
             <option value="body_mass">Weight</option>
             <option value="body_fat">Body fat</option>
             <option value="size">A measurement (waist, bicep…)</option>
+            <option value="blood">A blood marker (LDL, vitamin D…)</option>
             <option value="lift">A lift or exercise</option>
           </Select>
         </Field>
@@ -214,6 +235,28 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
                   {METRICS[m].label}
                 </option>
               ))}
+            </Select>
+          </Field>
+        )}
+        {choice === "blood" && (
+          <Field label="Marker">
+            <Select value={bloodMetric} onChange={(e) => setBloodMetric(e.target.value)}>
+              <option value="" disabled>
+                Choose a marker
+              </option>
+              {(Object.keys(BLOOD_GROUPS) as BloodGroup[]).map((g) => {
+                const inGroup = (markers.data ?? []).filter((m) => m.group === g);
+                if (inGroup.length === 0) return null;
+                return (
+                  <optgroup key={g} label={BLOOD_GROUPS[g]}>
+                    {inGroup.map((m) => (
+                      <option key={m.metric} value={m.metric}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
             </Select>
           </Field>
         )}
@@ -282,7 +325,9 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
       {replaces && (
         <p className="text-xs text-muted">
           This replaces your current{" "}
-          {replaces.kind === "measurement"
+          {replaces.marker
+            ? goalTitle(replaces)
+            : replaces.kind === "measurement"
             ? goalTitle(replaces).toLowerCase()
             : `${goalTitle(replaces)} ${RECORD_LABELS[replaces.recordKind!].toLowerCase()}`}{" "}
           goal.
