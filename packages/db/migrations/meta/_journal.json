@@ -288,6 +288,13 @@
       "when": 1797633444350,
       "tag": "0040_rope_jumping_duration",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797644812303,
+      "tag": "0041_blood_work",
+      "breakpoints": true
     }
   ]
 }

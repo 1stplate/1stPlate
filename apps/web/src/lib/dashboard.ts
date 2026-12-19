@@ -15,6 +15,7 @@ export const WIDGETS = [
   { id: "mood", name: "Mood", note: "Log today's mood" },
   { id: "stress", name: "Stress", note: "Log today's stress" },
   { id: "recovery", name: "Readiness", note: "Mood and stress together" },
+  { id: "blood", name: "Blood work", note: "Your latest blood test" },
   { id: "timeline", name: "Timeline", note: "Recent workouts and routines" },
   { id: "calendar", name: "Calendar", note: "Workouts and routines by month" },
 ] as const;

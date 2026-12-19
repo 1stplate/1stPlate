@@ -37,7 +37,7 @@ function niceTicks(min: number, max: number, count = 4) {
 /**
  * One series over time: a 2px line with markers, a crosshair that snaps to
  * the nearest session, and a tooltip. Arrow keys move between points. An
- * optional goal shows as a dashed line.
+ * optional goal shows as a dashed line, and an optional normal range as a band.
  */
 export function ProgressChart({
   points,
@@ -45,6 +45,7 @@ export function ProgressChart({
   formatDate,
   title,
   goal,
+  band,
   scale = 1,
 }: {
   points: Point[];
@@ -52,6 +53,8 @@ export function ProgressChart({
   formatDate: (d: Date) => string;
   title: string;
   goal?: number;
+  /** A normal range to shade; either end may be open. */
+  band?: readonly [number | null, number | null];
   /** Display units per stored unit (e.g. lb per kg), so ticks are round numbers as shown. */
   scale?: number;
 }) {
@@ -69,7 +72,10 @@ export function ProgressChart({
     return () => observer.disconnect();
   }, []);
 
-  const values = [...points.map((p) => p.value), ...(goal === undefined ? [] : [goal])];
+  const bandEnds = (band ? [...band] : []).filter((v): v is number => v !== null);
+  // An open-ended band needs some room past its end to show.
+  if (band && bandEnds.length === 1) bandEnds.push(band[0] === null ? bandEnds[0]! * 0.8 : bandEnds[0]! * 1.2);
+  const values = [...points.map((p) => p.value), ...(goal === undefined ? [] : [goal]), ...bandEnds];
   const ticks = niceTicks(Math.min(...values) * scale, Math.max(...values) * scale).map((t) => t / scale);
   // Room for the widest tick label.
   const left =
@@ -121,6 +127,15 @@ export function ProgressChart({
             setActive((a) => Math.min(points.length - 1, Math.max(0, (a ?? points.length) + by)));
           }}
         >
+          {band && bandEnds.length > 0 && (
+            <rect
+              x={left}
+              width={plotW}
+              y={band[1] === null ? PAD.top : y(band[1])}
+              height={Math.max(0, (band[0] === null ? PAD.top + plotH : y(band[0])) - (band[1] === null ? PAD.top : y(band[1])))}
+              className="fill-accent-soft"
+            />
+          )}
           {ticks.map((t) => (
             <g key={t}>
               <line

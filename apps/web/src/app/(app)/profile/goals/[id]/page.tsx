@@ -100,7 +100,13 @@ function Detail({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; timeZo
 
       {mode === "view" && (
         <div className="flex gap-2">
-          {goal.kind === "measurement" && <Button onClick={() => setMode("log")}>Log</Button>}
+          {goal.marker ? (
+            <Link href="/readiness/blood/new" className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90">
+              Log
+            </Link>
+          ) : (
+            goal.kind === "measurement" && <Button onClick={() => setMode("log")}>Log</Button>
+          )}
           <Button variant="secondary" onClick={() => setMode("edit")}>
             Edit
           </Button>

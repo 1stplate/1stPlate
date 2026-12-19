@@ -29,6 +29,7 @@ export const DASHBOARD_WIDGETS = [
   "mood",
   "stress",
   "recovery",
+  "blood",
   "timeline",
   "calendar",
 ] as const;

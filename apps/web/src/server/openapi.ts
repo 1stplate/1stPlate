@@ -69,6 +69,16 @@ const DOCS: Record<string, Doc> = {
   "POST /measurements": { summary: "Log a measurement (SI units)" },
   "DELETE /measurements/{id}": { summary: "Delete a measurement" },
 
+  "GET /blood/markers": { summary: "Blood markers: built-in and your own" },
+  "POST /blood/markers": { summary: "Add a blood marker" },
+  "PATCH /blood/markers/{id}": { summary: "Rename a blood marker or change its range" },
+  "DELETE /blood/markers/{id}": { summary: "Delete a blood marker and its results" },
+  "GET /blood/draws": { summary: "Blood tests with results, newest first" },
+  "GET /blood/draws/{id}": { summary: "One blood test" },
+  "POST /blood/draws": { summary: "Add a blood test with results" },
+  "PUT /blood/draws/{id}": { summary: "Replace a blood test and its results" },
+  "DELETE /blood/draws/{id}": { summary: "Delete a blood test" },
+
   "GET /goals": { summary: "Goals with progress and projected dates" },
   "POST /goals": { summary: "Create a goal" },
   "PATCH /goals/{id}": { summary: "Change a goal" },

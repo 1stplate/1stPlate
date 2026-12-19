@@ -6,6 +6,7 @@ import { MAX_VIDEO_BYTES } from "./strength";
 import { requireUser } from "./routes/_auth";
 import { limitBody, sameOriginWrites } from "./routes/_guard";
 import { accountRoutes } from "./routes/account";
+import { bloodRoutes } from "./routes/blood";
 import { adminRoutes } from "./routes/admin";
 import { connectionRoutes } from "./routes/connections";
 import { cronRoutes } from "./routes/cron";
@@ -80,6 +81,7 @@ export const api = new Hono()
   .route("/import", importRoutes)
   .route("/measurements", measurementRoutes)
   .route("/goals", goalRoutes)
+  .route("/blood", bloodRoutes)
   .route("/nutrition", nutritionRoutes)
   .route("/foods", foodRoutes)
   .route("/recipes", recipeRoutes)

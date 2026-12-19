@@ -3,6 +3,7 @@ import { validate as zValidator } from "./_validate";
 import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { BLOOD_PREFIX } from "@/lib/blood";
 import { inRange, METRIC_NAMES, METRICS } from "@/lib/metrics";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
@@ -10,7 +11,8 @@ import { type AuthEnv, requireUser } from "./_auth";
 const { measurement } = schema;
 
 const listQuery = z.object({
-  metric: z.enum(METRIC_NAMES),
+  /** A metric, or a blood marker ("blood:ldl"). */
+  metric: z.union([z.enum(METRIC_NAMES), z.string().startsWith(BLOOD_PREFIX).max(120)]),
   limit: z.coerce.number().int().min(1).max(500).default(30),
   /** Optional window: from (inclusive) to (exclusive). */
   from: z.iso.datetime({ offset: true }).optional(),

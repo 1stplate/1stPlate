@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
+import { displayUnit, fromStored, type MarkerInfo, roundBlood, toStored } from "@/lib/blood";
 import { formatBodyFat, parseBodyFat } from "@/lib/measurements";
 import { METRICS, type Metric } from "@/lib/metrics";
 import { RECORD_LABELS, type RecordKind } from "@/lib/records";
@@ -26,10 +27,17 @@ export type Goal = InferResponseType<typeof api.goals.$get, 200>[number];
 export type NewGoal = InferRequestType<typeof api.goals.$post>["json"];
 
 /** What a goal measures; decides how its values are shown and typed. */
-export type GoalSubject = { kind: "measurement"; metric: Metric } | { kind: "lift"; recordKind: RecordKind };
+export type GoalSubject =
+  | { kind: "measurement"; metric: Metric }
+  | { kind: "blood"; marker: MarkerInfo }
+  | { kind: "lift"; recordKind: RecordKind };
 
 export const subjectOf = (g: Goal): GoalSubject =>
-  g.kind === "measurement" ? { kind: "measurement", metric: g.metric! } : { kind: "lift", recordKind: g.recordKind! };
+  g.marker
+    ? { kind: "blood", marker: g.marker }
+    : g.kind === "measurement"
+      ? { kind: "measurement", metric: g.metric! }
+      : { kind: "lift", recordKind: g.recordKind! };
 
 const goalsKey = ["goals"] as const;
 
@@ -68,13 +76,15 @@ export function useGoalMutations() {
 }
 
 /** "Weight", "Waist", "Bench Press (Barbell)". */
-export const goalTitle = (g: Goal) => (g.kind === "measurement" ? METRICS[g.metric!].label : (g.exercise?.name ?? "Exercise"));
+export const goalTitle = (g: Goal) =>
+  g.marker ? g.marker.label : g.kind === "measurement" ? METRICS[g.metric!].label : (g.exercise?.name ?? "Exercise");
 
 /** Second line for a lift goal: which record it is about. */
 export const goalDetail = (g: Goal) => (g.kind === "lift" ? RECORD_LABELS[g.recordKind!] : null);
 
 /** The unit a value is typed in, for a field label; null when none applies. */
 export function inputUnit(s: GoalSubject, u: UnitSystem): string | null {
+  if (s.kind === "blood") return displayUnit(s.marker, u).name;
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return weightUnit(u);
     if (s.metric === "body_fat") return "%";
@@ -96,6 +106,7 @@ export function inputUnit(s: GoalSubject, u: UnitSystem): string | null {
 
 /** A stored value as text in the user's units, without the unit. */
 export function toInput(s: GoalSubject, value: number, u: UnitSystem): string {
+  if (s.kind === "blood") return String(roundBlood(fromStored(value, displayUnit(s.marker, u))));
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return formatWeight(value, u);
     if (s.metric === "body_fat") return formatBodyFat(value).replace("%", "");
@@ -117,6 +128,7 @@ export function toInput(s: GoalSubject, value: number, u: UnitSystem): string {
 
 /** Display units per stored unit for the subject, so chart ticks round in the user's units. */
 export function displayScale(s: GoalSubject, u: UnitSystem): number {
+  if (s.kind === "blood") return 1 / displayUnit(s.marker, u).factor;
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return weightScale(u);
     if (s.metric === "body_fat") return 100;
@@ -143,6 +155,7 @@ export function parseGoalInput(s: GoalSubject, text: string, u: UnitSystem): num
   if (s.kind === "measurement" && s.metric === "body_fat") return parseBodyFat(t) ?? undefined;
   const n = Number(t);
   if (!Number.isFinite(n) || n <= 0) return undefined;
+  if (s.kind === "blood") return toStored(n, displayUnit(s.marker, u));
   if (s.kind === "measurement") return s.metric === "body_mass" ? toKg(n, u) : sizeToMetres(n, u);
   switch (s.recordKind) {
     case "weight":

@@ -3,12 +3,14 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { BLOOD_PREFIX, isBloodMetric, type MarkerInfo } from "@/lib/blood";
 import { GOAL_METRICS, inRange, type Metric } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, planFor } from "@/lib/pace";
 import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
+import { loadBloodMarkers, sexOf } from "./blood";
 import { bestsBefore, sessionBests } from "./_records";
 import { ApiError, type Tx } from "./_shared";
 
@@ -38,7 +40,8 @@ const createBody = z.discriminatedUnion("kind", [
   z.object({
     id: z.uuid().optional(),
     kind: z.literal("measurement"),
-    metric: z.enum(GOAL_METRICS),
+    /** A body or size metric, or a blood marker ("blood:ldl", from /blood/markers). */
+    metric: z.union([z.enum(GOAL_METRICS), z.string().startsWith(BLOOD_PREFIX).max(120)]),
     target: z.number(),
     targetDate: targetDate.nullable().optional(),
     pace,
@@ -64,11 +67,13 @@ const idParam = z.object({ id: z.uuid() });
 type GoalRow = typeof goal.$inferSelect;
 
 /** The target must make sense for what the goal measures. */
-function checkTarget(row: Pick<GoalRow, "kind" | "metric" | "recordKind">, target: number) {
+function checkTarget(row: Pick<GoalRow, "kind" | "metric" | "recordKind">, target: number, marker?: MarkerInfo) {
   const ok =
-    row.kind === "measurement"
-      ? inRange(row.metric as Metric, target)
-      : target > 0 && target <= LIFT_MAX[row.recordKind as RecordKind];
+    row.kind === "lift"
+      ? target > 0 && target <= LIFT_MAX[row.recordKind as RecordKind]
+      : isBloodMetric(row.metric)
+        ? target >= 0 && target <= (marker?.max ?? Infinity)
+        : inRange(row.metric as Metric, target);
   if (!ok) throw new ApiError(400, "target_out_of_range");
 }
 
@@ -145,6 +150,9 @@ async function loadGoals(userId: string, onlyId?: string) {
     .where(and(eq(goal.userId, userId), isNull(goal.deletedAt), onlyId ? eq(goal.id, onlyId) : undefined))
     .orderBy(asc(goal.createdAt));
 
+  const markers = rows.some((r) => isBloodMetric(r.goal.metric))
+    ? (await loadBloodMarkers(userId, await sexOf(userId), true)).byMetric
+    : null;
   const liftIds = rows.flatMap((r) => (r.goal.exerciseId ? [r.goal.exerciseId] : []));
   const bestsNow = await bestsBefore(db, userId, liftIds, null, null);
   const now = new Date();
@@ -189,6 +197,8 @@ async function loadGoals(userId: string, onlyId?: string) {
         id: g.id,
         kind: g.kind,
         metric: g.metric as Metric | null,
+        /** For a blood marker goal: its label, units and range. */
+        marker: (isBloodMetric(g.metric) && markers?.get(g.metric)) || null,
         exercise: ex,
         recordKind: g.recordKind as RecordKind | null,
         target: g.target,
@@ -242,6 +252,11 @@ export const goalRoutes = new Hono<AuthEnv>()
       if (!ex) throw new ApiError(400, "unknown_exercise");
       if (!RECORD_KINDS[ex.trackingType].includes(body.recordKind)) throw new ApiError(400, "record_kind_mismatch");
       checkTarget({ kind: "lift", metric: null, recordKind: body.recordKind }, body.target);
+    } else if (isBloodMetric(body.metric)) {
+      const marker = (await loadBloodMarkers(userId, null)).byMetric.get(body.metric);
+      if (!marker) throw new ApiError(400, "unknown_marker");
+      if (body.pace != null) throw new ApiError(400, "pace_not_supported");
+      checkTarget({ kind: "measurement", metric: body.metric, recordKind: null }, body.target, marker);
     } else {
       checkTarget({ kind: "measurement", metric: body.metric, recordKind: null }, body.target);
       checkPace({ metric: body.metric }, body.pace);
@@ -277,7 +292,8 @@ export const goalRoutes = new Hono<AuthEnv>()
     const mine = and(eq(goal.id, id), eq(goal.userId, userId), isNull(goal.deletedAt));
     const [row] = await db.select().from(goal).where(mine);
     if (!row) return c.json({ error: "not_found" }, 404);
-    if (body.target !== undefined) checkTarget(row, body.target);
+    if (body.target !== undefined)
+      checkTarget(row, body.target, isBloodMetric(row.metric) ? (await loadBloodMarkers(userId, null, true)).byMetric.get(row.metric) : undefined);
     checkPace(row, body.pace);
     await db
       .update(goal)

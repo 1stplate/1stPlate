@@ -235,6 +235,21 @@ Initial metric names and canonical units:
 The metrics that can be logged by hand, with their allowed ranges, are listed
 in `apps/web/src/lib/metrics.ts`; the API validates against that list.
 
+## Blood work
+
+- `blood_draw`: one blood test, on a `day`, with an optional lab and notes.
+- Each result is a `measurement` with the metric `blood:<marker>` (`blood:ldl`),
+  stored in the marker's first unit (SI where there is one). Its `metadata`
+  holds `drawId`, the value and unit as `entered`, and the lab's printed range
+  (`labRange`, in the stored unit) when given. Results are dated noon UTC on
+  the draw's day.
+- Built-in markers, their units, conversions and general ranges are in
+  `apps/web/src/lib/blood.ts`. Flags use the lab's range, else the general one
+  (by sex where it differs).
+- `biomarker`: a user's own marker (name, free-text unit, optional range). Its
+  results use `blood:custom:<id>` and keep the value as entered.
+- Goals can target a blood metric like any measurement.
+
 ## Goals
 
 `goal` holds what the user is aiming for. A `measurement` goal targets a
@@ -310,8 +325,5 @@ carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
 
 - **Nutrition:** trend weight and energy expenditure, derived
   from `food_log_entry` and `body_mass` measurements.
-- **Biomarkers (Readiness):** lab results (lipids, glucose, HbA1c, ferritin,
-  vitamin D...) as measurements with a `lab:` metric prefix, plus reference
-  ranges per marker. Shape to be settled when the area is built.
 - **Mind:** `mindfulness_session` (type, duration); mood and stress are
   measurements.

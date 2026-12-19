@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { FlagChip, shownValue } from "@/components/blood";
 import { BodyTile } from "@/components/body-tile";
 import { CalendarCard } from "@/components/calendar-card";
 import { CaloriesTile } from "@/components/calories-tile";
@@ -14,6 +15,8 @@ import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
 import { WaterTile } from "@/components/water-card";
 import { CheckInDueCard } from "@/components/weekly-check-in";
+import { useBloodDraws, useBloodMarkers } from "@/lib/blood-data";
+import { formatDay } from "@/lib/goals";
 import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
 import { TIMELINE_AHEAD, TIMELINE_BACK, type WidgetId, useDashboardWidgets, useTimelineRange } from "@/lib/dashboard";
@@ -140,6 +143,8 @@ function Overview({
               case "recovery":
                 // Only one tile answers the Log menu's Mood.
                 return <ReadinessTile key={id} logMood={!shows("mood")} />;
+              case "blood":
+                return <BloodTile key={id} unit={unit} />;
             }
           })}
         </section>
@@ -160,8 +165,39 @@ function Overview({
   );
 }
 
+/** The latest blood test's out-of-range markers. Hidden until there is a test. */
+function BloodTile({ unit }: { unit: UnitSystem }) {
+  const draws = useBloodDraws();
+  const markers = useBloodMarkers();
+  const latest = draws.data?.[0];
+  if (!latest) return null;
+  const byMetric = new Map((markers.data ?? []).map((m) => [m.metric, m]));
+  const off = latest.results.filter((r) => r.flag === "low" || r.flag === "high");
+  return (
+    <Tile icon="pill" label="Blood work" href="/readiness/blood">
+      <span className="flex items-baseline gap-2">
+        <span className="font-mono text-3xl font-medium tracking-tight">{off.length}</span>
+        <span className="text-sm text-muted">out of range</span>
+      </span>
+      <span className="flex flex-col gap-1 text-sm">
+        {off.slice(0, 3).map((r) => (
+          <span key={r.id} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate">{r.label}</span>
+            <span className="font-mono text-xs">{shownValue(byMetric.get(r.metric), r.value, r.unit, unit)}</span>
+            <FlagChip flag={r.flag} />
+          </span>
+        ))}
+        {off.length > 3 && <span className="text-xs text-muted">and {off.length - 3} more</span>}
+      </span>
+      <span className="font-mono text-xs text-muted">
+        {formatDay(latest.day)} · {latest.results.length} {latest.results.length === 1 ? "result" : "results"}
+      </span>
+    </Tile>
+  );
+}
+
 /** The tiles in the overview grid, in order. */
-const TILES = ["training", "body", "calories", "water", "mood", "stress", "recovery"] as const satisfies WidgetId[];
+const TILES = ["training", "body", "calories", "water", "mood", "stress", "recovery", "blood"] as const satisfies WidgetId[];
 
 function Tile({
   icon,
