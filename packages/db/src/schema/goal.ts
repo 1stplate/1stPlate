@@ -40,17 +40,19 @@ export const goal = pgTable(
     pace: numeric({ mode: "number" }),
     /** When the goal was set; the starting value is read as of this moment. */
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** When the user gave up on it. An abandoned goal stays as history and no longer blocks a new one. */
+    abandonedAt: timestamp({ withTimezone: true }),
     ...syncColumns,
   },
   (t) => [
     index().on(t.userId),
-    // One active goal per thing being measured.
+    // One active goal per thing being measured; abandoned ones don't count.
     uniqueIndex("goal_one_per_metric")
       .on(t.userId, t.metric)
-      .where(sql`${t.kind} = 'measurement' and ${t.deletedAt} is null`),
+      .where(sql`${t.kind} = 'measurement' and ${t.deletedAt} is null and ${t.abandonedAt} is null`),
     uniqueIndex("goal_one_per_lift")
       .on(t.userId, t.exerciseId, t.recordKind)
-      .where(sql`${t.kind} = 'lift' and ${t.deletedAt} is null`),
+      .where(sql`${t.kind} = 'lift' and ${t.deletedAt} is null and ${t.abandonedAt} is null`),
     check(
       "goal_shape",
       sql`(${t.kind} = 'measurement' and ${t.metric} is not null and ${t.exerciseId} is null and ${t.recordKind} is null)

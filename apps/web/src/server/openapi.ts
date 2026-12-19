@@ -79,9 +79,10 @@ const DOCS: Record<string, Doc> = {
   "PUT /blood/draws/{id}": { summary: "Replace a blood test and its results" },
   "DELETE /blood/draws/{id}": { summary: "Delete a blood test" },
 
-  "GET /goals": { summary: "Goals with progress and projected dates" },
+  "GET /goals": { summary: "Goals with progress, projected dates and status" },
   "POST /goals": { summary: "Create a goal" },
   "PATCH /goals/{id}": { summary: "Change a goal" },
+  "POST /goals/{id}/abandon": { summary: "Abandon a goal" },
   "DELETE /goals/{id}": { summary: "Delete a goal" },
 
   "GET /nutrition/target": { summary: "Daily calorie, macro and water targets" },

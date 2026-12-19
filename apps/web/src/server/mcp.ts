@@ -613,7 +613,7 @@ export function coachServer(user: User, origin: string) {
     async ({ id }) => text(await call("DELETE", `/measurements/${id}`)),
   );
 
-  tool("get_goals", { title: "Goals", description: "Goals with progress and projected dates.", annotations: READ }, async () =>
+  tool("get_goals", { title: "Goals", description: "Goals with progress, projected dates and status: on_track, off_track, at_risk, abandoned or achieved.", annotations: READ }, async () =>
     text(await call("GET", "/goals")),
   );
 
@@ -632,6 +632,12 @@ export function coachServer(user: User, origin: string) {
     "update_goal",
     { title: "Update goal", description: "Change a goal's target, date or pace.", inputSchema: z.object({ id: z.uuid(), changes: goalInput.patch }), annotations: WRITE },
     async ({ id, changes }) => text(await call("PATCH", `/goals/${id}`, changes)),
+  );
+
+  tool(
+    "abandon_goal",
+    { title: "Abandon goal", description: "Give up on a goal. It stays as history, and a new goal can be set on the same thing.", inputSchema: idArg, annotations: WRITE },
+    async ({ id }) => text(await call("POST", `/goals/${id}/abandon`)),
   );
 
   tool(

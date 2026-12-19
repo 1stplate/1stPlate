@@ -16,7 +16,7 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
   const weights = useMeasurements("body_mass", 60);
   const fat = useMeasurements("body_fat", 1);
   const trend = useExpenditure().data?.trend;
-  const goal = useGoals().data?.find((g) => g.kind === "measurement" && g.metric === "body_mass" && !g.achieved)?.target;
+  const goal = useGoals().data?.find((g) => g.kind === "measurement" && g.metric === "body_mass" && !g.achieved && !g.abandonedAt)?.target;
   const [logging, setLogging] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useLogRequest("weight", () => {

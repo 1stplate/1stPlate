@@ -57,13 +57,13 @@ export function EditGoal({
   onClose: () => void;
   onRemoved?: () => void;
 }) {
-  const { update, remove } = useGoalMutations();
+  const { update, remove, abandon } = useGoalMutations();
   const subject = subjectOf(goal);
   const [target, setTarget] = useState(toInput(subject, goal.target, unit));
   const [date, setDate] = useState(goal.targetDate ?? "");
   const [pace, setPace] = useState<number | null>(goal.pace);
   const [problem, setProblem] = useState<string>();
-  const pending = update.isPending || remove.isPending;
+  const pending = update.isPending || remove.isPending || abandon.isPending;
   const metric = goal.metric;
 
   function save(e: React.FormEvent) {
@@ -100,7 +100,7 @@ export function EditGoal({
           onDate={setDate}
         />
       )}
-      <ErrorText>{problem ?? (remove.isError && "Could not remove. Try again.")}</ErrorText>
+      <ErrorText>{problem ?? ((remove.isError || abandon.isError) && "Could not save. Try again.")}</ErrorText>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={pending}>
           {update.isPending ? "Saving…" : "Save"}
@@ -108,7 +108,12 @@ export function EditGoal({
         <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>
           Cancel
         </Button>
-        <Button type="button" variant="danger" disabled={pending} className="ml-auto" onClick={() => remove.mutate(goal.id, { onSuccess: onRemoved })}>
+        {!goal.achieved && (
+          <Button type="button" variant="secondary" disabled={pending} className="ml-auto" onClick={() => abandon.mutate(goal.id, { onSuccess: onClose })}>
+            {abandon.isPending ? "Abandoning…" : "Abandon"}
+          </Button>
+        )}
+        <Button type="button" variant="danger" disabled={pending} className={goal.achieved ? "ml-auto" : ""} onClick={() => remove.mutate(goal.id, { onSuccess: onRemoved })}>
           {remove.isPending ? "Removing…" : "Remove goal"}
         </Button>
       </div>

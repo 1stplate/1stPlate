@@ -10,6 +10,7 @@ import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
+import { goalStatus } from "@/lib/goal-status";
 import { loadBloodMarkers, sexOf } from "./blood";
 import { bestsBefore, sessionBests } from "./_records";
 import { ApiError, type Tx } from "./_shared";
@@ -128,7 +129,7 @@ function measurementsSince(userId: string, metric: string, since: Date) {
 }
 
 /**
- * Active goals with their progress. `projection` is when the recent trend
+ * Goals with their progress, abandoned ones included. `projection` is when the recent trend
  * reaches the target (see `lib/projection.ts`); null once the goal is reached
  * or while too little is logged to call a trend. `plan` is the weekly change
  * the user means to make on a weight or body-fat goal, from its chosen pace or
@@ -178,12 +179,13 @@ async function loadGoals(userId: string, onlyId?: string) {
       const achieved = current !== null && (down ? current <= g.target : current >= g.target);
       const direction = down ? ("down" as const) : ("up" as const);
       const metric = g.metric as Metric | null;
+      const live = !g.abandonedAt && !achieved;
       const plan =
-        isPaceMetric(metric) && current !== null && !achieved
+        isPaceMetric(metric) && current !== null && live
           ? planFor({ ...g, metric, start, current, direction })
           : null;
       const projection =
-        achieved || current === null
+        !live || current === null
           ? null
           : projectGoal(
               g.kind === "measurement"
@@ -210,6 +212,9 @@ async function loadGoals(userId: string, onlyId?: string) {
         currentAt,
         direction,
         achieved,
+        abandonedAt: g.abandonedAt,
+        /** on_track, off_track, at_risk, abandoned or achieved; null with too little logged to tell. */
+        status: goalStatus({ achieved, abandonedAt: g.abandonedAt, targetDate: g.targetDate, plan, projection }).status,
         plan,
         projection,
       };
@@ -217,7 +222,7 @@ async function loadGoals(userId: string, onlyId?: string) {
   );
 }
 
-/** Soft-delete the active goal on the same metric or lift, if there is one. */
+/** Soft-delete the active (not abandoned) goal on the same metric or lift, if there is one. */
 async function retireMatching(tx: Tx, userId: string, body: z.infer<typeof createBody>) {
   await tx
     .update(goal)
@@ -226,6 +231,7 @@ async function retireMatching(tx: Tx, userId: string, body: z.infer<typeof creat
       and(
         eq(goal.userId, userId),
         isNull(goal.deletedAt),
+        isNull(goal.abandonedAt),
         body.kind === "measurement"
           ? and(eq(goal.kind, "measurement"), eq(goal.metric, body.metric))
           : and(eq(goal.kind, "lift"), eq(goal.exerciseId, body.exerciseId), eq(goal.recordKind, body.recordKind)),
@@ -284,12 +290,12 @@ export const goalRoutes = new Hono<AuthEnv>()
     const [created] = await loadGoals(userId, id);
     return c.json(created, 201);
   })
-  // Change the target, date or pace. What a goal measures is fixed: set a new goal instead.
+  // Change the target, date or pace of an active goal. What a goal measures is fixed: set a new goal instead.
   .patch("/:id", zValidator("param", idParam), zValidator("json", patchBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
-    const mine = and(eq(goal.id, id), eq(goal.userId, userId), isNull(goal.deletedAt));
+    const mine = and(eq(goal.id, id), eq(goal.userId, userId), isNull(goal.deletedAt), isNull(goal.abandonedAt));
     const [row] = await db.select().from(goal).where(mine);
     if (!row) return c.json({ error: "not_found" }, 404);
     if (body.target !== undefined)
@@ -301,6 +307,19 @@ export const goalRoutes = new Hono<AuthEnv>()
       .where(mine);
     const [updated] = await loadGoals(userId, id);
     return c.json(updated, 200);
+  })
+  // Give up on a goal. It stays listed, and a new goal can be set on the same thing.
+  .post("/:id/abandon", zValidator("param", idParam), async (c) => {
+    const userId = c.get("user").id;
+    const { id } = c.req.valid("param");
+    const done = await db
+      .update(goal)
+      .set({ abandonedAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(goal.id, id), eq(goal.userId, userId), isNull(goal.deletedAt), isNull(goal.abandonedAt)))
+      .returning({ id: goal.id });
+    if (done.length === 0) return c.json({ error: "not_found" }, 404);
+    const [abandoned] = await loadGoals(userId, id);
+    return c.json(abandoned, 200);
   })
   .delete("/:id", zValidator("param", idParam), async (c) => {
     const deleted = await db

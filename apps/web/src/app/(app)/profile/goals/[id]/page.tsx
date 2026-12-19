@@ -55,7 +55,7 @@ function Detail({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; timeZo
   const [mode, setMode] = useState<"view" | "log" | "edit">("view");
   const subject = subjectOf(goal);
   const value = (v: number | null) => (v === null ? "–" : formatGoalValue(subject, v, unit));
-  const { update } = useGoalMutations();
+  const { update, remove } = useGoalMutations();
 
   const stats = [
     { label: "Start", value: value(goal.start), note: `Set ${dateTime(goal.startedAt, timeZone)}` },
@@ -98,7 +98,15 @@ function Detail({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; timeZo
         {goal.kind === "measurement" ? <MeasurementChart goal={goal} unit={unit} timeZone={timeZone} /> : <LiftChart goal={goal} unit={unit} timeZone={timeZone} />}
       </section>
 
-      {mode === "view" && (
+      {goal.abandonedAt && (
+        <div className="flex flex-col gap-2">
+          <ErrorText>{remove.isError && "Could not remove. Try again."}</ErrorText>
+          <Button variant="danger" className="self-start" disabled={remove.isPending} onClick={() => remove.mutate(goal.id, { onSuccess: () => router.push("/profile/goals") })}>
+            {remove.isPending ? "Removing…" : "Remove goal"}
+          </Button>
+        </div>
+      )}
+      {mode === "view" && !goal.abandonedAt && (
         <div className="flex gap-2">
           {goal.marker ? (
             <Link href="/readiness/blood/new" className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90">
