@@ -50,6 +50,8 @@ function Goals() {
   const [adding, setAdding] = useState(useSearchParams().has("add"));
   const unit = profile.data?.unitSystem;
   const timeZone = profile.data?.timezone;
+  const active = goals.data?.filter((g) => !g.abandonedAt);
+  const past = goals.data?.filter((g) => g.abandonedAt) ?? [];
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -68,20 +70,20 @@ function Goals() {
       <ErrorText>{(goals.isError || profile.isError) && "Could not load your goals. Reload to try again."}</ErrorText>
       {(goals.isPending || profile.isPending) && <p className="text-sm text-muted">Loading…</p>}
 
-      {adding && unit && goals.data && (
-        <AddGoal unit={unit} existing={goals.data} onClose={() => setAdding(false)} />
+      {adding && unit && active && (
+        <AddGoal unit={unit} existing={active} onClose={() => setAdding(false)} />
       )}
 
-      {goals.data && unit && timeZone && (
+      {active && unit && timeZone && (
         <>
-          {goals.data.length === 0 && !adding && (
+          {active.length === 0 && !adding && (
             <p className="text-sm text-muted">
               No goals yet. Set a target weight or body fat, a measurement such as waist or bicep, or a lift such as a
               heavier bench press.
             </p>
           )}
           {GROUPS.map(({ title, match }) => {
-            const items = goals.data.filter(match);
+            const items = active.filter(match);
             if (items.length === 0) return null;
             return (
               <section key={title} className="flex flex-col gap-3">
@@ -96,6 +98,18 @@ function Goals() {
               </section>
             );
           })}
+          {past.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="label">Past goals</h2>
+              <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                {past.map((g) => (
+                  <li key={g.id} className="p-4">
+                    <GoalProgress goal={g} unit={unit} timeZone={timeZone} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
     </div>

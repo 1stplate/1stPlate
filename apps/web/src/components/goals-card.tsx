@@ -15,7 +15,7 @@ export function GoalsCard({ unit, timeZone, collapsible = false }: { unit: UnitS
   const goals = useGoals();
   const [remembered, toggle] = useRememberedOpen("1stplate:goals-open");
   const open = !collapsible || remembered;
-  const all = goals.data ?? [];
+  const all = (goals.data ?? []).filter((g) => !g.abandonedAt);
   // Open goals first, keeping the order they were set in.
   const sorted = [...all.filter((g) => !g.achieved), ...all.filter((g) => g.achieved)];
   const reached = all.filter((g) => g.achieved).length;

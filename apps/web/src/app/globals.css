@@ -135,9 +135,20 @@
 
 :root {
   color-scheme: light dark;
+  /* Goal status colors, the same in every finish (red is --t-danger, grey is --t-muted). */
+  --t-good: #2e7d32;
+  --t-warn: #c25e00;
+  --t-done: #6d3fc0;
   /* Layout: a sidebar on wide screens, a bottom tab bar on narrow ones. */
   --sidebar-w: 0px;
   --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --t-good: #6cc070;
+    --t-warn: #f2a154;
+    --t-done: #b69cf2;
+  }
 }
 @media (min-width: 48rem) {
   :root {
@@ -167,6 +178,9 @@
   --color-accent-soft: var(--t-accent-soft);
   --color-danger: var(--t-danger);
   --color-danger-soft: var(--t-danger-soft);
+  --color-good: var(--t-good);
+  --color-warn: var(--t-warn);
+  --color-done: var(--t-done);
   --font-sans: var(--t-font-sans);
   --font-mono: var(--t-font-mono);
 }

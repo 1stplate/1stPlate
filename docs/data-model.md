@@ -264,6 +264,13 @@ best set) as of `started_at`, the current value is the latest measurement (or
 best set ever), and a measurement goal aims down when its target is below its
 start. There is at most one active goal per metric and per exercise and
 record; setting another soft-deletes the old one, which leaves a history.
+Abandoning a goal sets `abandoned_at`: it stays listed but no longer counts as
+active.
+
+Each goal has a `status`: `achieved`, `abandoned`, `at_risk` (moving away or
+no progress), `off_track` (behind the plan, or projected more than a week past
+the target date) or `on_track`; null with too little logged. The rules are in
+`apps/web/src/lib/goal-status.ts`.
 
 The API also returns a `projection` for each open goal: the date the recent
 trend reaches the target. It fits a straight line to the last 90 days of

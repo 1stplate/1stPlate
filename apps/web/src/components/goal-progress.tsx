@@ -12,6 +12,7 @@ import {
   remainingText,
   subjectOf,
 } from "@/lib/goals";
+import { type GoalStatus, goalStatus, statusColors, statusLabels } from "@/lib/goal-status";
 import type { UnitSystem } from "@/lib/units";
 
 const DAY = 86_400_000;
@@ -25,15 +26,6 @@ const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
 
 const span = (days: number) => (days < 14 ? `${days} ${days === 1 ? "day" : "days"}` : `${Math.round(days / 7)} weeks`);
-
-/**
- * How the trend compares with the plan, in the goal's direction: within 15%
- * of the plan counts as on plan.
- */
-function versusPlan(planPerWeek: number, trendPerWeek: number) {
-  const ratio = trendPerWeek / planPerWeek;
-  return ratio > 1.15 ? "Ahead of plan" : ratio < 0.85 ? "Behind plan" : "On plan";
-}
 
 /** The projected day, when there is one still ahead. */
 function projectedDay(goal: Goal, timeZone: string) {
@@ -65,23 +57,22 @@ function timelineText(goal: Goal, unit: UnitSystem, timeZone: string) {
   return parts.filter(Boolean).join(" · ");
 }
 
-/** On, ahead of or behind plan; null with nothing to compare yet. */
-function statusOf(goal: Goal, unit: UnitSystem, timeZone: string): { text: string; good: boolean } | null {
-  const p = goal.projection;
-  if (goal.achieved || !p) return null;
-  if (p.trend === "away") return { text: "Moving away from the target", good: false };
-  if (p.trend === "flat") return { text: "No progress lately", good: false };
-  if (goal.plan) {
-    // Until there is a trend, the date comes from the plan alone: nothing to compare.
-    if (p.trendPerWeek === null) return null;
-    const text = versusPlan(goal.plan.perWeek, p.trendPerWeek);
-    return { text: `${text} · plan ${formatRate(subjectOf(goal), goal.plan.perWeek, unit)}`, good: text !== "Behind plan" };
-  }
+/** The status and why: "Off track · behind plan · plan 2 lb/week". Null with too little logged to tell. */
+function statusOf(goal: Goal, unit: UnitSystem, timeZone: string): { status: GoalStatus; note: string | null } | null {
+  const { status, note } = goalStatus(goal);
+  if (!status) return null;
+  const plan = goal.plan ? `plan ${formatRate(subjectOf(goal), goal.plan.perWeek, unit)}` : null;
   const projected = projectedDay(goal, timeZone);
-  if (!goal.targetDate || !projected) return null;
-  const late = daysBetween(goal.targetDate, projected);
-  if (late > 7) return { text: `Behind plan · projected ${formatDay(projected)}`, good: false };
-  return { text: late < -7 ? "Ahead of plan" : "On plan", good: true };
+  const why = {
+    away: "moving away from the target",
+    flat: "no progress lately",
+    ahead: "ahead of plan",
+    behind: "behind plan",
+    late: projected ? `projected ${formatDay(projected)}` : null,
+  } as const;
+  const abandoned = goal.abandonedAt ? formatDay(dayIn(timeZone, new Date(goal.abandonedAt))) : null;
+  const parts = [note && why[note], status === "on_track" || status === "off_track" ? plan : null, abandoned].filter(Boolean);
+  return { status, note: parts.length ? parts.join(" · ") : null };
 }
 
 /** A target date that asks for more than is healthy, said once beside the goal. */
@@ -116,7 +107,7 @@ export function GoalProgress({
   const status = statusOf(goal, unit, timeZone);
   const warning = paceWarning(goal);
   const projected = projectedDay(goal, timeZone);
-  const canUse = onUseProjection && !goal.achieved && projected && projected !== goal.targetDate;
+  const canUse = onUseProjection && !goal.achieved && !goal.abandonedAt && projected && projected !== goal.targetDate;
 
   return (
     <div className="flex flex-col gap-2">
@@ -146,14 +137,17 @@ export function GoalProgress({
         aria-valuemax={100}
         aria-valuenow={progress === null ? undefined : Math.round(progress * 100)}
       >
-        <div className="h-full rounded-full bg-accent" style={{ width: `${(progress ?? 0) * 100}%` }} />
+        <div className={`h-full rounded-full ${goal.abandonedAt ? "bg-muted" : goal.achieved ? "bg-done" : "bg-accent"}`} style={{ width: `${(progress ?? 0) * 100}%` }} />
       </div>
-      {goal.achieved ? (
-        <span className="text-xs font-semibold text-accent">Reached</span>
-      ) : (
+      {!goal.achieved && !goal.abandonedAt && (
         <span className="truncate text-xs whitespace-nowrap text-muted">{timelineText(goal, unit, timeZone)}</span>
       )}
-      {status && <span className={`text-xs font-medium ${status.good ? "text-accent" : "text-foreground"}`}>{status.text}</span>}
+      {status && (
+        <span className="text-xs">
+          <span className={`font-semibold ${statusColors[status.status]}`}>{statusLabels[status.status]}</span>
+          {status.note && <span className="text-muted"> · {status.note}</span>}
+        </span>
+      )}
       {canUse && (
         <span className="text-xs text-muted">
           {goal.targetDate && `Projected ${formatDay(projected)} · `}

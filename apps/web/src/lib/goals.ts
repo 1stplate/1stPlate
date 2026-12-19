@@ -66,6 +66,10 @@ export function useGoalMutations() {
         (await ok(api.goals[":id"].$patch({ param: { id }, json }))).json(),
       onSuccess,
     }),
+    abandon: useMutation({
+      mutationFn: async (id: string) => (await ok(api.goals[":id"].abandon.$post({ param: { id } }))).json(),
+      onSuccess,
+    }),
     remove: useMutation({
       mutationFn: async (id: string) => {
         await ok(api.goals[":id"].$delete({ param: { id } }));
