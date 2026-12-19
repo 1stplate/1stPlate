@@ -32,7 +32,7 @@ export function describeItem(item: Item, unit: UnitSystem, value?: number): { na
     case "water":
       return { name: "Water", note: `${formatWater(item.amountL, unit)} ${waterUnit(unit)}`, icon: "water" };
     case "mood":
-      return { name: "Mood", note: value === undefined ? null : `${formatMood(value)} ${moodLabel(value)}`, icon: "recovery" };
+      return { name: "Mood", note: value === undefined ? null : `${formatMood(value)} ${moodLabel(value)}`, icon: "readiness" };
     case "weight":
       return { name: "Weigh-in", note: value === undefined ? null : `${formatWeight(value, unit)} ${weightUnit(unit)}`, icon: "weight" };
   }

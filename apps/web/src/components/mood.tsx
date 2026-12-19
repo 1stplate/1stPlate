@@ -322,7 +322,7 @@ function ReadinessCard({
     <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       {logMood && <MoodLogTarget target={ref} />}
       <Link href="/readiness" className="flex items-center gap-2 text-muted hover:text-foreground">
-        <Icon name="recovery" size={15} />
+        <Icon name="readiness" size={15} />
         <span className="label">{label}</span>
       </Link>
       {children}

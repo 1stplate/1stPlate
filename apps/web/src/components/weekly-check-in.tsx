@@ -415,7 +415,7 @@ export function CheckInDueCard() {
       className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft p-4 hover:bg-raised md:p-4.5"
     >
       <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
-        <Icon name="recovery" size={17} />
+        <Icon name="readiness" size={17} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold">Weekly check-in</span>
