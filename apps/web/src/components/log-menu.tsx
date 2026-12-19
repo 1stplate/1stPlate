@@ -14,7 +14,7 @@ type Item = { label: string; icon: IconName; href?: string; log?: QuickLog };
 
 /**
  * Dashboard's main button: pick what to log. Weight and mood open on the dashboard's tiles;
- * with those tiles turned off they go to the profile and Recovery pages instead.
+ * with those tiles turned off they go to the profile and Readiness pages instead.
  */
 export function LogMenu({
   workoutInProgress,
@@ -40,7 +40,7 @@ export function LogMenu({
     { label: "Food", icon: "nutrition", href: "/nutrition", log: "food" },
     { label: "Water", icon: "water", href: "/nutrition", log: "water" },
     weightOnPage ? { label: "Weight", icon: "weight", log: "weight" } : { label: "Weight", icon: "weight", href: "/profile" },
-    moodOnPage ? { label: "Mood", icon: "recovery", log: "mood" } : { label: "Mood", icon: "recovery", href: "/recovery" },
+    moodOnPage ? { label: "Mood", icon: "recovery", log: "mood" } : { label: "Mood", icon: "recovery", href: "/readiness" },
     { label: "Progress photo", icon: "camera", href: "/profile/photos" },
   ];
 

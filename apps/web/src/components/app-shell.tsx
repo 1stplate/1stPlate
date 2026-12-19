@@ -21,7 +21,7 @@ const areas: Area[] = [
   { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/fitness/workout", match: "/fitness", label: "Fitness", icon: "fitness" },
   { href: "/nutrition", match: "/nutrition", label: "Nutrition", icon: "nutrition" },
-  { href: "/recovery", match: "/recovery", label: "Recovery", icon: "recovery" },
+  { href: "/readiness", match: "/readiness", label: "Readiness", icon: "recovery" },
   { href: "/profile", match: "/profile", label: "Profile", icon: "profile" },
 ];
 

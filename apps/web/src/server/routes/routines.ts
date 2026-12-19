@@ -582,7 +582,7 @@ export const routineRoutes = new Hono<AuthEnv>()
           else await removeMeasurement(tx, userId, sourceId);
           break;
         case "mood":
-          // The day's one mood check-in, the same one the Recovery page shows.
+          // The day's one mood check-in, the same one the Readiness page shows.
           if (checked) await writeMood(tx, userId, day, value!, timeZone);
           else await clearMood(tx, userId, day);
           break;

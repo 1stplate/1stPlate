@@ -3,8 +3,8 @@ import { signUp } from "./sign-up";
 
 test.beforeEach(async ({ context, baseURL }) => signUp(context, baseURL!));
 
-test("add a medication on Recovery and take it", async ({ page }) => {
-  await page.goto("/recovery");
+test("add a medication on Readiness and take it", async ({ page }) => {
+  await page.goto("/readiness");
   await page.getByRole("button", { name: "Add medication" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Ibuprofen");
   await page.getByRole("textbox", { name: "Dose" }).fill("200");

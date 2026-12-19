@@ -411,7 +411,7 @@ export function CheckInDueCard() {
   if (!state?.due) return null;
   return (
     <Link
-      href="/recovery/weekly"
+      href="/readiness/weekly"
       className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft p-4 hover:bg-raised md:p-4.5"
     >
       <span className="flex size-9 items-center justify-center rounded-lg border border-line bg-raised text-accent">
@@ -426,12 +426,12 @@ export function CheckInDueCard() {
   );
 }
 
-/** Recovery page link to the weekly check-in, with the latest scores. */
+/** Readiness page link to the weekly check-in, with the latest scores. */
 export function WeeklyCheckInLink() {
   const checkIns = useWeeklyCheckIns();
   const latest = checkIns.data?.at(-1);
   return (
-    <Link href="/recovery/weekly" className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 hover:bg-raised">
+    <Link href="/readiness/weekly" className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 hover:bg-raised">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-semibold">Weekly check-in</span>
         <span className="truncate font-mono text-xs text-muted">

@@ -180,7 +180,7 @@ function SettingsSection({ settings }: { settings: Settings }) {
               routines
             </Link>{" "}
             with days and a time, and at 9:00 on your{" "}
-            <Link href="/recovery/weekly" className="font-medium text-accent">
+            <Link href="/readiness/weekly" className="font-medium text-accent">
               weekly check-in
             </Link>{" "}
             day.

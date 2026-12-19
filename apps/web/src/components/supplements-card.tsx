@@ -58,7 +58,7 @@ function toBody(f: Form, kind: Kind): { body: SupplementBody } | { error: string
   };
 }
 
-/** The user's supplements (Nutrition page) or medications (Recovery page), what was taken today, and a way to take one now. */
+/** The user's supplements (Nutrition page) or medications (Readiness page), what was taken today, and a way to take one now. */
 export function SupplementsCard({ timeZone, kind = "supplement" }: { timeZone: string; kind?: Kind }) {
   const all = useSupplements();
   const stack = { ...all, data: all.data?.filter((s) => s.kind === kind) };

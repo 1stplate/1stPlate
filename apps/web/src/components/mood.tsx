@@ -61,7 +61,7 @@ export const MoodPicker = (props: Omit<Parameters<typeof ScorePicker>[0], "kind"
 const HISTORY_DAYS = 30;
 const KINDS: CheckInKind[] = ["mood", "stress"];
 
-/** Recovery page: mood and stress for one day (today unless another is picked), then the last 30 days of each. */
+/** Readiness page: mood and stress for one day (today unless another is picked), then the last 30 days of each. */
 export function CheckIns() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
@@ -241,8 +241,8 @@ function TodayScore({ kind, today, heading }: { kind: CheckInKind; today: string
   );
 }
 
-/** A dashboard tile with a link to the Recovery page as its label. */
-function RecoveryCard({
+/** A dashboard tile with a link to the Readiness page as its label. */
+function ReadinessCard({
   label,
   className,
   logMood,
@@ -258,7 +258,7 @@ function RecoveryCard({
   return (
     <div ref={ref} className={`flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       {logMood && <MoodLogTarget target={ref} />}
-      <Link href="/recovery" className="flex items-center gap-2 text-muted hover:text-foreground">
+      <Link href="/readiness" className="flex items-center gap-2 text-muted hover:text-foreground">
         <Icon name="recovery" size={15} />
         <span className="label">{label}</span>
       </Link>
@@ -276,20 +276,20 @@ function MoodLogTarget({ target }: { target: React.RefObject<HTMLDivElement | nu
 export function CheckInTile({ kind, className = "" }: { kind: CheckInKind; className?: string }) {
   const today = useToday();
   return (
-    <RecoveryCard label={CHECK_INS[kind].title} className={className} logMood={kind === "mood"}>
+    <ReadinessCard label={CHECK_INS[kind].title} className={className} logMood={kind === "mood"}>
       <TodayScore kind={kind} today={today} />
-    </RecoveryCard>
+    </ReadinessCard>
   );
 }
 
 /** Dashboard tile: today's mood and stress together. */
-export function RecoveryTile({ className = "", logMood = true }: { className?: string; logMood?: boolean }) {
+export function ReadinessTile({ className = "", logMood = true }: { className?: string; logMood?: boolean }) {
   const today = useToday();
   return (
-    <RecoveryCard label="Recovery" className={className} logMood={logMood}>
+    <ReadinessCard label="Readiness" className={className} logMood={logMood}>
       {KINDS.map((kind) => (
         <TodayScore key={kind} kind={kind} today={today} heading />
       ))}
-    </RecoveryCard>
+    </ReadinessCard>
   );
 }

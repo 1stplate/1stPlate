@@ -9,7 +9,7 @@ only records where things stand.
 
 - **Status**: Backlog, Up next, In progress, Done. Closing an issue (or
   merging a PR that says `Closes #n`) moves it to Done.
-- **Area**: Platform, Dashboard, Fitness, Nutrition, Recovery, Profile: the
+- **Area**: Platform, Dashboard, Fitness, Nutrition, Readiness, Profile: the
   part of the app an item is for. Platform is everything app-wide (accounts,
   desktop, mobile, infrastructure).
 - **Views**: Backlog (everything not done; group it by Area to see each part
@@ -28,7 +28,7 @@ project every six hours (`pnpm roadmap:sync` does it on demand).
 
 The guiding order of work: each phase ends with something usable every day.
 Training first, then nutrition, then one dashboard across everything, then
-mobile, then recovery. Paid add-ons are optional and never gate the core.
+mobile, then readiness. Paid add-ons are optional and never gate the core.
 
 ## Where things stand (12 December 2026)
 
@@ -62,10 +62,10 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams
   or as calories and percentages. Calories burned in the day's workouts
-  (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Recovery has daily
+  (estimated, or entered from a watch) add to the calorie target. It also tracks water and supplements. Readiness has daily
   mood (-2 to 2; 0 is okay) and stress (-2 to 2; 0 is moderate) check-ins, each with a note,
   for today or any past day. Mood also shows on the dashboard. Medications are
-  tracked on Recovery like supplements: dose, taken today, and scheduled
+  tracked on Readiness like supplements: dose, taken today, and scheduled
   through routines ([#57](https://github.com/1stplate/1stplate/issues/57)). A weekly
   check-in scores health, finance, connection and pursuit 1 to 10 (or their
   sub-areas) on a chosen day, with a spider chart and week-over-week changes.
@@ -92,7 +92,7 @@ mobile, then recovery. Paid add-ons are optional and never gate the core.
   ([#62](https://github.com/1stplate/1stplate/issues/62)).
 - With `SIGNUP_ALERT_EMAIL` set, the owner is emailed the name and address of
   each new account ([#61](https://github.com/1stplate/1stplate/issues/61)).
-- The app is split into five areas: Dashboard, Fitness, Nutrition, Recovery
+- The app is split into five areas: Dashboard, Fitness, Nutrition, Readiness
   and Profile. The look is
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the
   device; the finish (Raw Steel by default, Graphite, Patina, Notebook) is a profile
