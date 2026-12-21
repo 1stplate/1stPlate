@@ -10,7 +10,7 @@
 | Database | `1stplate-db`: unmanaged Fly Postgres, 1 GB volume, region `lax` |
 | Database name and user | `firstplate` (Fly's attach command rejects names that start with a digit) |
 | Backup role | `backup`: read-only (`pg_read_all_data`), used only by the backup workflow |
-| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ANTHROPIC_API_KEY`, `AI_MODEL` |
+| Secrets on the app | `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM`, `SIGNUP_ALERT_EMAIL`, `PURGE_SECRET`, `HOSTED_PLANS`, `LICENSE_SIGNING_KEY`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_COACH_MODEL` |
 | Email | Resend, sending as `no-reply-1stplate@palouse.ai` (see below) |
 | Admin area | https://admin.1stplate.com (see below) |
 
@@ -91,6 +91,10 @@ scan button doesn't show. `AI_MODEL` defaults to `claude-haiku-5-5`:
 ```sh
 fly secrets set -a 1stplate ANTHROPIC_API_KEY=sk-ant-...
 ```
+
+The same key runs the in-app AI coach, on `AI_COACH_MODEL` (default
+`claude-sonnet-5-5`). People turn it on themselves. On the hosted instance
+Pro gets 50 messages a day and Athlete 200; Free needs their own key (#166).
 
 The sign-up confirmation also invites the new user to the community Discord.
 The invite link is `DISCORD_URL` in `apps/web/src/lib/links.ts`, which the

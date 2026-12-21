@@ -27,6 +27,14 @@ with backoff and kept 30 days. Events come from successful API writes
 (`apps/web/src/server/routes/_events.ts`), so the app, scripts and AI coaches
 all trigger them.
 
+The in-app coach keeps `coach_chat` (one conversation), `coach_message`
+(each turn exactly as sent to or from the model, so it replays unchanged;
+`text` is what the person sees) and `coach_change` (each change it made, with
+the API calls that undo it, or a delete waiting to be confirmed). Deleting a
+chat removes it for good, not a soft delete. `profile.coach_enabled` says the
+person turned it on. The export has the person's words, the replies and the
+changes, not tool calls.
+
 `push_subscription` is one device that gets push notifications, removed when
 the push service says it's gone. `notification_setting` holds when to send
 them (no row means the defaults). `routine_reminder` records each reminder

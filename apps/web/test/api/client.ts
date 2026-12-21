@@ -8,6 +8,8 @@ export type Client = {
   /** Calls `/api/v1<path>`; a body makes it JSON, or multipart when it is FormData. Returns the status and the parsed JSON (or null). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests check response shapes with asserts
   call: (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  /** Like `call`, but returns the response unread, for streams. */
+  raw: (method: string, path: string, body?: unknown) => Promise<Response>;
   email: string;
 };
 
@@ -45,6 +47,12 @@ export async function signUp(): Promise<Client> {
       const { status, body: parsed } = await request(cookie, method, `/api/v1${path}`, body, address);
       return { status, body: parsed };
     },
+    raw: (method, path, body) =>
+      fetch(`${origin}/api/v1${path}`, {
+        method,
+        headers: { origin, cookie, "x-forwarded-for": address, ...(body !== undefined && { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
   };
 }
 

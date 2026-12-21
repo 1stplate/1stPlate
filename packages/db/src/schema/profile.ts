@@ -28,6 +28,8 @@ export const profile = pgTable("profile", {
   dashboardHidden: text().array().notNull().default(["mood", "stress", "calendar"]),
   /** Whether the user agreed to send food photos to a vision model (label and meal scans). */
   aiPhotos: boolean().notNull().default(false),
+  /** Whether the user turned on the in-app AI coach, which sends their data to a model. */
+  coachEnabled: boolean().notNull().default(false),
   /** Ticking a set of the last exercise in a superset ticks the same set of the others. */
   supersetTickAll: boolean().notNull().default(false),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
