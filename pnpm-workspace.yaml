@@ -12,9 +12,15 @@ overrides:
   "@esbuild-kit/core-utils>esbuild": ^0.25.0
   # electron-builder (GHSA-g3hv-75wg-m249 and later).
   "minimatch@>=7.0.0 <11.0.10": ^11.0.10
-  # electron-builder: Windows command injection advisories. Its tar 7 (8 is a
-  # new API) and glob 7 wait for electron-builder itself (#136).
+  # electron-builder: Windows command injection advisories.
   "cross-spawn@>=7.0.0 <7.1.1": ^7.1.1
+  # electron-builder 26.18 pins old tar, semver, asar and universal (old asar
+  # brings glob 7). The newer versions keep the calls it makes (#136).
+  "tar@<8.0.2": ^8.1.10
+  "semver@>=7.0.0 <7.8.6": ^7.8.6
+  "@electron/asar@<4.0.0": ^4.3.4
+  "@electron/universal@<3.0.0": ^3.0.6
+  # Left: glob 7 under electron-winstaller (Squirrel), a target we don't build.
 onlyBuiltDependencies:
   - electron
   - esbuild
