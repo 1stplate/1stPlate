@@ -193,6 +193,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
   const [problem, setProblem] = useState<string>();
   const [picking, setPicking] = useState(!template);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
   useEffect(() => {
     if (!dirty) return;
@@ -205,6 +206,16 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
     setDraft(change);
     setDirty(true);
     setProblem(undefined);
+    setConfirmingCancel(false);
+  };
+  /** Back to the template list. Unsaved changes are dropped (the page stays mounted in the background). */
+  const cancel = () => {
+    if (dirty && !confirmingCancel) return setConfirmingCancel(true);
+    setDraft(toDraft(template, unit, folderId));
+    setDirty(false);
+    setConfirmingCancel(false);
+    setPicking(!template);
+    router.push("/fitness/workout");
   };
   const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
     update((d) => ({ ...d, exercises: d.exercises.map((e) => (e.id === id ? change(e) : e)) }));
@@ -372,6 +383,9 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
       <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!template && !dirty)}>
           {save.isPending ? "Saving…" : template ? "Save changes" : "Create template"}
+        </Button>
+        <Button type="button" variant={confirmingCancel ? "danger" : "secondary"} onClick={cancel}>
+          {confirmingCancel ? "Discard changes" : "Cancel"}
         </Button>
         {template && !dirty && save.isSuccess && <span className="text-sm text-muted">Saved</span>}
         {template && (

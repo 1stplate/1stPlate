@@ -905,11 +905,21 @@ function ExerciseCard({
           : `${t.reps || "–"} reps`;
       case "duration":
         return t.duration || "–";
-      case "distance_duration":
-        return (
-          ([t.distance && `${t.distance} ${labels.distance}`, t.duration].filter(Boolean).join(" in ") || "–") +
-          (t.weight && Number(t.weight) !== 0 ? `, ${t.weight} ${weightUnit(unit)} pack` : "")
-        );
+      case "distance_duration": {
+        // Short parts that stack on a phone: "2.5 mi", "49:50", "30 lb".
+        const parts = [
+          t.distance && `${t.distance} ${labels.distance}`,
+          t.duration,
+          t.weight && Number(t.weight) !== 0 && `${t.weight} ${weightUnit(unit)}`,
+        ].filter(Boolean) as string[];
+        if (parts.length < 2) return parts[0] || "–";
+        return parts.map((part, i) => (
+          <span key={i} className="block whitespace-nowrap sm:inline">
+            {i > 0 && <span className="hidden sm:inline"> · </span>}
+            {part}
+          </span>
+        ));
+      }
     }
   };
 
@@ -1007,7 +1017,7 @@ function ExerciseCard({
         <thead className="text-left text-xs text-muted">
           <tr>
             <th className="w-10 pb-1 font-medium">Set</th>
-            <th className="pb-1 font-medium">Previous</th>
+            <th className="pr-2 pb-1 font-medium">Previous</th>
             {fields.map((f) => (
               <th key={f} className="w-20 pb-1 font-medium">
                 {labels[f]}
