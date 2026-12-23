@@ -13,6 +13,8 @@ const STAPLES = new Set([
   "Deadlift (Barbell)",
   "Romanian Deadlift (Barbell)",
   "Bent Over Row (Barbell)",
+  "Bent Over Row (Dumbbell)",
+  "Overhead Press (Barbell)",
   "Hip Thrust (Barbell)",
   "Shoulder Press (Dumbbell)",
   "Bicep Curl (Dumbbell)",

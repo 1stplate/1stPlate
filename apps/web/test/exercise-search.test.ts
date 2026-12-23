@@ -19,6 +19,10 @@ test("exercise search: common lifts come first", () => {
   assert.ok(top("overhead tricep extension", 10).includes("Overhead Triceps Extension (Dumbbell)"));
   assert.equal(top("dead hang", 1)[0], "Dead Hang");
   assert.equal(top("mobility", 1)[0], "Mobility");
+  assert.equal(top("overhead press", 1)[0], "Overhead Press (Barbell)");
+  assert.deepEqual(top("overhead press dumbbell", 1), ["Overhead Press (Dumbbell)"]);
+  assert.equal(top("dumbbell row", 1)[0], "Bent Over Row (Dumbbell)");
+  assert.equal(top("wide grip pull up", 1)[0], "Wide-Grip Pull-Up");
 });
 
 test("exercise search: every word must match; empty keeps the order", () => {

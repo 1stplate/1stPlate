@@ -134,6 +134,7 @@
   {"id": "wheelchair-run-pace", "name": "Wheelchair Run Pace", "category": "outdoor", "trackingType": "distance_duration"},
   {"id": "wheelchair-walk-pace", "name": "Wheelchair Walk Pace", "category": "outdoor", "trackingType": "distance_duration"},
   {"id": "whitewater-rafting", "name": "Whitewater Rafting", "category": "water sports", "trackingType": "duration"},
+  {"id": "wide-grip-pull-up", "name": "Wide-Grip Pull-Up", "category": "strength", "equipment": "body only", "primaryMuscle": "lats", "secondaryMuscles": ["biceps", "middle back"], "trackingType": "bodyweight_reps"},
   {"id": "windsurfing", "name": "Windsurfing", "category": "water sports", "trackingType": "duration"},
   {"id": "wrestling", "name": "Wrestling", "category": "martial arts", "trackingType": "duration"},
   {"id": "yoga", "name": "Yoga", "category": "mind and body", "trackingType": "duration"}
