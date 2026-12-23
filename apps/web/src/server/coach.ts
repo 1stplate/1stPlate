@@ -1,0 +1,360 @@
+import "server-only";
+import Anthropic from "@anthropic-ai/sdk";
+import { schema } from "@1stplate/db";
+import { and, asc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import { type ApiCall, runWithUndo } from "./coach-undo";
+import { db } from "./db";
+import { apiAs, type Call, COACH_INSTRUCTIONS, type CoachTool, coachTools } from "./mcp";
+
+const { coachChange, coachChat, coachMessage, profile } = schema;
+
+type User = Parameters<typeof apiAs>[0];
+type Block = Anthropic.Beta.BetaContentBlockParam;
+
+/**
+ * The in-app AI coach: a chat that uses the same tools as the MCP server. Set
+ * ANTHROPIC_API_KEY to turn it on; AI_COACH_MODEL picks the model. Bringing
+ * your own key is planned (#166).
+ */
+export const DEFAULT_COACH_MODEL = "claude-sonnet-5-5";
+export const coachModel = () => process.env.AI_COACH_MODEL?.trim() || DEFAULT_COACH_MODEL;
+export const coachAvailable = () => Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+
+/** Model calls in one turn, so a confused turn can't run up the bill. */
+const MAX_STEPS = 12;
+
+/** Built on first use: `mcp.ts` imports the API, which imports this, so its exports aren't ready at load. */
+const system = () => `You are the coach in 1stPlate, a fitness tracker. You talk with one person about their training, food, body and wellbeing, using the tools to read and change their data.
+
+${COACH_INSTRUCTIONS}
+
+In this app:
+- Keep replies short and plain. Use the person's units.
+- When the person tells you what they did or ate, log it straight away. Each change shows in the app with an Undo button, so don't ask first.
+- The delete tools don't delete: they show the person a card to confirm. Say what you asked them to confirm.
+- Look at their data before giving advice, and base suggestions on it.
+- Don't diagnose or give medical advice. For blood work, medications, pain, injuries or symptoms, say what the data shows and suggest they talk to a doctor.
+- Each message from the person starts with a <context> block from the app: the date and time where they are, and anything they did to your changes since your last reply.`;
+
+let client: Anthropic | undefined;
+// Created on first use; the SDK reads ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL itself.
+const anthropic = () => (client ??= new Anthropic({ maxRetries: 2 }));
+
+const EMPTY_INPUT = { type: "object", properties: {} } as const;
+
+/** The tools as the model sees them. Same order every time, so the prompt caches. */
+function modelTools(tools: CoachTool[]): Anthropic.Beta.BetaTool[] {
+  return tools.map((t) => {
+    const js = t.config.inputSchema
+      ? (z.toJSONSchema(t.config.inputSchema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>)
+      : { ...EMPTY_INPUT };
+    delete js.$schema;
+    return {
+      name: t.name,
+      description: `${t.config.title}. ${t.config.description}`,
+      input_schema: js as Anthropic.Beta.BetaTool.InputSchema,
+      eager_input_streaming: true,
+    };
+  });
+}
+
+/** What the app tells the person while a turn runs. */
+export type CoachEvent =
+  | { type: "text"; delta: string }
+  | { type: "tool"; name: string; title: string }
+  | { type: "change"; change: ChangeView }
+  | { type: "error"; error: "refused" | "failed" | "too_long" }
+  | { type: "done" };
+
+export type ChangeView = { id: string; tool: string; summary: string; status: "done" | "undone" | "confirm" | "declined"; canUndo: boolean };
+
+export const changeView = (c: typeof coachChange.$inferSelect): ChangeView => ({
+  id: c.id,
+  tool: c.tool,
+  summary: c.summary,
+  status: c.status,
+  canUndo: c.status === "done" && c.undo !== null,
+});
+
+/** A tool's JSON result, or its text when it isn't JSON. */
+function resultOf(text: string) {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
+}
+
+/** "Log food: Eggs", from the tool's title and a name in its input or result. */
+function summarize(tool: CoachTool, args: Record<string, unknown>, result: unknown) {
+  const named = (v: unknown): string | undefined =>
+    v && typeof v === "object" && "name" in v && typeof v.name === "string" ? v.name : undefined;
+  const nested = Object.values(args).find((v) => named(v));
+  const name = named(args) ?? named(nested) ?? named(result) ?? (typeof args.day === "string" ? args.day : undefined);
+  return name ? `${tool.config.title}: ${name}` : tool.config.title;
+}
+
+/** Turns running now, by chat: one at a time per chat. */
+const running = new Set<string>();
+export const isRunning = (chatId: string) => running.has(chatId);
+
+/** Messages the person sent today on this instance's key, in their time zone. */
+async function hostedToday(userId: string, executor: Pick<typeof db, "select">) {
+  const [prefs] = await executor.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
+  const tz = prefs?.timezone ?? "UTC";
+  const startOfDay = sql`(date_trunc('day', now() at time zone ${tz}) at time zone ${tz})`;
+  const [{ count }] = await executor
+    .select({ count: sql<number>`count(*)`.mapWith(Number) })
+    .from(coachMessage)
+    .where(and(eq(coachMessage.userId, userId), eq(coachMessage.source, "hosted"), isNotNull(coachMessage.text), gte(coachMessage.createdAt, startOfDay)));
+  return count;
+}
+export const coachUsedToday = (userId: string) => hostedToday(userId, db);
+
+/** The context block that starts each of the person's messages. */
+async function contextFor(executor: Pick<typeof db, "select" | "update">, userId: string, chatId: string) {
+  const [prefs] = await executor.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
+  const timeZone = prefs?.timezone ?? "UTC";
+  const now = new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(new Date());
+  const lines = [`Now: ${now} (${timeZone}).`];
+  const told = await executor
+    .update(coachChange)
+    .set({ told: true })
+    .where(and(eq(coachChange.chatId, chatId), eq(coachChange.told, false)))
+    .returning({ summary: coachChange.summary, status: coachChange.status });
+  const said = { undone: "undid", declined: "declined to delete", done: "confirmed", confirm: "" } as const;
+  for (const c of told) lines.push(`The person ${said[c.status]}: ${c.summary}.`);
+  return `<context>\n${lines.join("\n")}\n</context>`;
+}
+
+/**
+ * The conversation so far, as sent to the model. A turn cut off between a
+ * tool call and its result (the server stopped) gets an error result, so the
+ * history stays valid.
+ */
+async function history(chatId: string): Promise<Anthropic.Beta.BetaMessageParam[]> {
+  const rows = await db
+    .select({ role: coachMessage.role, content: coachMessage.content })
+    .from(coachMessage)
+    .where(eq(coachMessage.chatId, chatId))
+    .orderBy(asc(coachMessage.createdAt));
+  const messages = rows.map((r) => ({ role: r.role, content: r.content as Block[] }));
+  const last = messages.at(-1);
+  if (last?.role === "assistant") {
+    const pending = last.content.filter((b): b is Anthropic.Beta.BetaToolUseBlockParam => b.type === "tool_use");
+    if (pending.length) {
+      messages.push({
+        role: "user",
+        content: pending.map((b) => ({ type: "tool_result" as const, tool_use_id: b.id, is_error: true, content: "Interrupted." })),
+      });
+    }
+  }
+  return messages;
+}
+
+async function save(chatId: string, userId: string, row: Omit<typeof coachMessage.$inferInsert, "chatId" | "userId">) {
+  await db.insert(coachMessage).values({ chatId, userId, ...row });
+}
+
+/** Run one tool call: reads run, changes run and are recorded, deletes wait for the person. */
+async function runTool(
+  block: Anthropic.Beta.BetaToolUseBlock,
+  tools: Map<string, CoachTool>,
+  call: Call,
+  ctx: { chatId: string; userId: string; emit: (e: CoachEvent) => void },
+): Promise<Anthropic.Beta.BetaToolResultBlockParam> {
+  const error = (content: string) => ({ type: "tool_result" as const, tool_use_id: block.id, is_error: true, content });
+  const tool = tools.get(block.name) ?? tools.get(block.name.toLowerCase());
+  if (!tool) return error(`No tool named "${block.name}".`);
+  const parsed = (tool.config.inputSchema ?? z.object({})).safeParse(block.input);
+  // Inputs stream unchecked, so check them here; a bad one goes back for the model to fix.
+  if (!parsed.success) return error(JSON.stringify({ INVALID_INPUT: z.prettifyError(parsed.error) }));
+  const args = parsed.data as Record<string, unknown>;
+  const ok = (content: string) => ({ type: "tool_result" as const, tool_use_id: block.id, content });
+
+  try {
+    if (tool.config.annotations.readOnlyHint) {
+      ctx.emit({ type: "tool", name: tool.name, title: tool.config.title });
+      return ok((await tool.run(args)).content[0].text);
+    }
+    if (tool.config.annotations.destructiveHint) {
+      const [change] = await db
+        .insert(coachChange)
+        .values({
+          chatId: ctx.chatId,
+          userId: ctx.userId,
+          toolUseId: block.id,
+          tool: tool.name,
+          summary: summarize(tool, args, null),
+          status: "confirm",
+          apply: { tool: tool.name, args },
+        })
+        .returning();
+      ctx.emit({ type: "change", change: changeView(change) });
+      return ok("Not deleted yet: the person was shown a card to confirm or decline it.");
+    }
+    let text = "";
+    const { result, undo } = await runWithUndo(tool.name, args, call, async () => {
+      text = (await tool.run(args)).content[0].text;
+      return resultOf(text);
+    });
+    const [change] = await db
+      .insert(coachChange)
+      .values({ chatId: ctx.chatId, userId: ctx.userId, toolUseId: block.id, tool: tool.name, summary: summarize(tool, args, result), status: "done", undo })
+      .returning();
+    ctx.emit({ type: "change", change: changeView(change) });
+    return ok(text);
+  } catch (err) {
+    return error(err instanceof Error ? err.message : String(err));
+  }
+}
+
+/**
+ * Start a turn: save the person's message, unless the chat is busy with
+ * another turn or today's limit on this instance's key is used up.
+ * One at a time per account, so two at once can't both take the last message.
+ */
+export async function beginTurn(opts: { userId: string; chatId: string; text: string; source: "hosted" | "own_key" | null; limit: number | null }) {
+  const { userId, chatId, text } = opts;
+  if (running.has(chatId)) return "busy" as const;
+  running.add(chatId);
+  try {
+    const ok = await db.transaction(async (tx) => {
+      if (opts.source === "hosted" && opts.limit !== null) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`coach:${userId}`}))`);
+        if ((await hostedToday(userId, tx)) >= opts.limit) return false;
+      }
+      const context = await contextFor(tx, userId, chatId);
+      await tx.insert(coachMessage).values({
+        chatId,
+        userId,
+        role: "user",
+        text,
+        source: opts.source,
+        content: [
+          { type: "text", text: context },
+          { type: "text", text },
+        ],
+      });
+      await tx
+        .update(coachChat)
+        .set({ title: sql`coalesce(${coachChat.title}, ${text.slice(0, 60)})`, updatedAt: new Date() })
+        .where(eq(coachChat.id, chatId));
+      return true;
+    });
+    if (!ok) {
+      running.delete(chatId);
+      return "limit_reached" as const;
+    }
+    return "started" as const;
+  } catch (err) {
+    running.delete(chatId);
+    throw err;
+  }
+}
+
+/** Run the rest of a turn `beginTurn` started: model calls and tools until the coach answers. */
+export async function runTurn(opts: { user: User; origin: string; chatId: string; emit: (e: CoachEvent) => void }) {
+  const { user, chatId, emit } = opts;
+  try {
+    const call = apiAs(user, opts.origin);
+    const list = coachTools(call);
+    const tools = new Map(list.map((t) => [t.name, t]));
+    const toolDefs = modelTools(list);
+    let retries = 0;
+
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const stream = anthropic().beta.messages.stream({
+        model: coachModel(),
+        max_tokens: 64000,
+        betas: ["server-side-fallback-2026-07-01"],
+        // On a refusal the API retries on another model where that can help.
+        fallbacks: "default",
+        output_config: { effort: "medium" },
+        // Caches the tools, instructions and history up to the newest message.
+        cache_control: { type: "ephemeral" },
+        system: system(),
+        tools: toolDefs,
+        messages: await history(chatId),
+      });
+      stream.on("text", (delta) => emit({ type: "text", delta }));
+
+      let message: Anthropic.Beta.BetaMessage;
+      try {
+        message = await stream.finalMessage();
+        retries = 0;
+      } catch (err) {
+        // A tool input that couldn't be parsed, or a dropped connection: try the step again.
+        if (err instanceof Anthropic.APIError || retries++ >= 2) throw err;
+        step--;
+        continue;
+      }
+
+      const toolUses = message.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+      const said = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+      // A refusal or a cut-off input can leave a tool call half-written: keep the words, never run it.
+      const runnable = message.stop_reason !== "refusal" && message.stop_reason !== "max_tokens";
+      const content = (runnable ? message.content : message.content.filter((b) => b.type !== "tool_use")) as Block[];
+      if (content.length) await save(chatId, user.id, { role: "assistant", content, text: said || null, model: message.model });
+
+      if (message.stop_reason === "refusal") return emit({ type: "error", error: "refused" });
+      if (message.stop_reason === "max_tokens") return emit({ type: "error", error: "too_long" });
+      if (toolUses.length === 0) return emit({ type: "done" });
+
+      // One at a time: changes can depend on what came before.
+      const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      for (const block of toolUses) results.push(await runTool(block, tools, call, { chatId, userId: user.id, emit }));
+      await save(chatId, user.id, { role: "user", content: results, text: null });
+    }
+    emit({ type: "error", error: "too_long" });
+  } catch (err) {
+    console.error("coach: turn failed", err instanceof Error ? err.message : err);
+    emit({ type: "error", error: "failed" });
+  } finally {
+    running.delete(chatId);
+  }
+}
+
+/**
+ * Set a change's status, only if it is still `from`: a second tap does nothing.
+ * `told` false means the coach hears about it next turn; a rollback passes true.
+ */
+async function claim(id: string, from: "done" | "undone" | "confirm", to: "done" | "undone" | "confirm" | "declined", told = false) {
+  const [row] = await db
+    .update(coachChange)
+    .set({ status: to, told })
+    .where(and(eq(coachChange.id, id), eq(coachChange.status, from)))
+    .returning();
+  return row;
+}
+
+/** Undo a change by running its undo calls. Null when it was already undone. */
+export async function undoChange(user: User, origin: string, change: typeof coachChange.$inferSelect) {
+  const row = await claim(change.id, "done", "undone");
+  if (!row) return null;
+  const call = apiAs(user, origin);
+  try {
+    for (const c of (change.undo ?? []) as ApiCall[]) await call(c.method, c.path, c.body);
+  } catch (err) {
+    await claim(change.id, "undone", "done", true).catch(() => {});
+    throw err;
+  }
+  return row;
+}
+
+/** Make or decline a delete the coach asked the person to confirm. Null when it was already settled. */
+export async function settleDelete(user: User, origin: string, change: typeof coachChange.$inferSelect, confirm: boolean) {
+  const row = await claim(change.id, "confirm", confirm ? "done" : "declined");
+  if (!row || !confirm) return row ?? null;
+  const { tool: name, args } = change.apply as { tool: string; args: Record<string, unknown> };
+  try {
+    const tool = coachTools(apiAs(user, origin)).find((t) => t.name === name);
+    if (!tool) throw new Error(`unknown tool ${name}`);
+    await tool.run(args);
+  } catch (err) {
+    await claim(change.id, "done", "confirm", true).catch(() => {});
+    throw err;
+  }
+  return row;
+}

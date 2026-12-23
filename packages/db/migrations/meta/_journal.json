@@ -302,6 +302,13 @@
       "when": 1797694199514,
       "tag": "0042_goal_abandoned",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797873690918,
+      "tag": "0043_strong_thena",
+      "breakpoints": true
     }
   ]
 }

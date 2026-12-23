@@ -159,6 +159,21 @@ const DOCS: Record<string, Doc> = {
   "POST /notifications/devices/remove": { summary: "Remove a device by its endpoint" },
   "DELETE /notifications/devices/{id}": { summary: "Remove a device" },
   "POST /notifications/test": { summary: "Send a test notification to every device" },
+
+  "GET /coach": { summary: "AI coach: whether it is available and on, and today's messages", description: "A `today.limit` of 0 means the plan doesn't include it on this instance." },
+  "PUT /coach": { summary: "Turn the AI coach on or off", description: "While on, messages and the data the coach reads go to the AI model." },
+  "GET /coach/chats": { summary: "Coach chats, newest first" },
+  "POST /coach/chats": { summary: "Start a chat" },
+  "DELETE /coach/chats": { summary: "Delete every chat for good" },
+  "GET /coach/chats/{id}": { summary: "A chat: your messages and the coach's replies, with the changes it made" },
+  "DELETE /coach/chats/{id}": { summary: "Delete a chat for good" },
+  "POST /coach/chats/{id}/messages": {
+    summary: "Send a message",
+    description: "The reply streams as server-sent events: `text` (a piece of the reply), `tool` (it is reading something), `change` (it changed your data), `error` and `done`. 409 while it is still answering the last one.",
+  },
+  "POST /coach/changes/{id}/undo": { summary: "Undo a change the coach made" },
+  "POST /coach/changes/{id}/confirm": { summary: "Confirm a delete the coach asked for" },
+  "POST /coach/changes/{id}/decline": { summary: "Decline a delete the coach asked for" },
 };
 
 /** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */

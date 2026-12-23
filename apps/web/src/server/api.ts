@@ -9,6 +9,7 @@ import { accountRoutes } from "./routes/account";
 import { bloodRoutes } from "./routes/blood";
 import { adminRoutes } from "./routes/admin";
 import { connectionRoutes } from "./routes/connections";
+import { coachRoutes } from "./routes/coach";
 import { cronRoutes } from "./routes/cron";
 import { exerciseRoutes } from "./routes/exercises";
 import { foodLogRoutes, mealRoutes } from "./routes/food-log";
@@ -95,6 +96,7 @@ export const api = new Hono()
   .route("/scan", scanRoutes)
   .route("/strength", strengthRoutes)
   .route("/plan", planRoutes)
+  .route("/coach", coachRoutes)
   .route("/connections", connectionRoutes)
   .route("/webhooks", webhookRoutes)
   .route("/notifications", notificationRoutes)

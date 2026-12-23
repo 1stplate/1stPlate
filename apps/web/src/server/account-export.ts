@@ -1,6 +1,6 @@
 import "server-only";
 import { schema } from "@1stplate/db";
-import { asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db } from "./db";
 
 const {
@@ -41,6 +41,9 @@ const {
   notificationSetting,
   pushSubscription,
   aiScan,
+  coachChange,
+  coachChat,
+  coachMessage,
 } = schema;
 
 /** Group rows under the key they belong to. */
@@ -169,6 +172,19 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     .from(aiScan)
     .where(eq(aiScan.userId, userId))
     .orderBy(asc(aiScan.createdAt));
+
+  // The person's words and the coach's replies; tool calls and results are left out.
+  const coachChats = await db.select().from(coachChat).where(eq(coachChat.userId, userId)).orderBy(asc(coachChat.createdAt));
+  const coachMessages = await db
+    .select({ chatId: coachMessage.chatId, role: coachMessage.role, text: coachMessage.text, source: coachMessage.source, model: coachMessage.model, createdAt: coachMessage.createdAt })
+    .from(coachMessage)
+    .where(and(eq(coachMessage.userId, userId), isNotNull(coachMessage.text)))
+    .orderBy(asc(coachMessage.createdAt));
+  const coachChanges = await db
+    .select({ chatId: coachChange.chatId, tool: coachChange.tool, summary: coachChange.summary, status: coachChange.status, createdAt: coachChange.createdAt })
+    .from(coachChange)
+    .where(eq(coachChange.userId, userId))
+    .orderBy(asc(coachChange.createdAt));
 
   const notes = await db
     .select({ exerciseId: exerciseNote.exerciseId, note: exerciseNote.note, updatedAt: exerciseNote.updatedAt, deletedAt: exerciseNote.deletedAt })
@@ -314,6 +330,7 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     progressPhotos: photos,
     /** Food photos read by a vision model. The photos themselves were never kept. */
     aiScans: scans,
+    coach: { chats: coachChats, messages: coachMessages, changes: coachChanges },
   };
 
   if (audience === "admin") {

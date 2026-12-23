@@ -23,16 +23,18 @@ export type Limits = {
   mcp: boolean;
   /** Food photos read by a vision model (labels and meals) a day. Null: no limit. */
   aiScansPerDay: number | null;
+  /** Messages to the in-app AI coach on this instance's key a day. Null: no limit. 0: own key only. */
+  coachMessagesPerDay: number | null;
 };
 
 export const LIMITS: Record<Tier, Limits> = {
-  free: { progressPhotosPerDay: 2, strengthInsights: false, mcp: false, aiScansPerDay: 5 },
-  pro: { progressPhotosPerDay: 10, strengthInsights: true, mcp: true, aiScansPerDay: 30 },
-  athlete: { progressPhotosPerDay: null, strengthInsights: true, mcp: true, aiScansPerDay: 100 },
+  free: { progressPhotosPerDay: 2, strengthInsights: false, mcp: false, aiScansPerDay: 5, coachMessagesPerDay: 0 },
+  pro: { progressPhotosPerDay: 10, strengthInsights: true, mcp: true, aiScansPerDay: 30, coachMessagesPerDay: 50 },
+  athlete: { progressPhotosPerDay: null, strengthInsights: true, mcp: true, aiScansPerDay: 100, coachMessagesPerDay: 200 },
 };
 
 /** What applies where plans are not enforced (desktop, self-hosted): everything, unlimited. */
-export const NO_LIMITS: Limits = { progressPhotosPerDay: null, strengthInsights: true, mcp: true, aiScansPerDay: null };
+export const NO_LIMITS: Limits = { progressPhotosPerDay: null, strengthInsights: true, mcp: true, aiScansPerDay: null, coachMessagesPerDay: null };
 
 /** Longest a licence key may run, in days. Keys can't be revoked offline, so they expire instead. */
 export const MAX_KEY_DAYS = 366;

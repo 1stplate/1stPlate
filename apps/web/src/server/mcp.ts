@@ -48,12 +48,12 @@ const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 const DELETE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 
-/**
- * An MCP server for one user. Every tool goes through the public API as that
- * user, so validation, ownership checks and limits are the API's own.
- */
-export function coachServer(user: User, origin: string) {
-  async function call(method: string, path: string, body?: unknown) {
+/** A call to the API: `/api/v1<path>`, resolving to the parsed JSON (or null). */
+export type Call = (method: string, path: string, body?: unknown) => Promise<unknown>;
+
+/** Calls the API as `user`, in process. */
+export function apiAs(user: User, origin: string): Call {
+  return async (method, path, body) => {
     const request = asUser(
       new Request(new URL(`/api/v1${path}`, origin), {
         method,
@@ -68,7 +68,27 @@ export function coachServer(user: User, origin: string) {
       throw new Error(`${method} ${path} failed (${response.status}): ${JSON.stringify(data)}`);
     }
     return data;
-  }
+  };
+}
+
+type Annotations = typeof READ | typeof WRITE | typeof DELETE;
+type ToolResult = ReturnType<typeof text>;
+
+/** One coach tool: what MCP clients see and the in-app coach uses. */
+export type CoachTool = {
+  name: string;
+  config: { title: string; description: string; inputSchema?: z.ZodObject; annotations: Annotations };
+  run: (args: Record<string, unknown>) => Promise<ToolResult>;
+};
+
+export { INSTRUCTIONS as COACH_INSTRUCTIONS };
+
+/**
+ * The tools for one user. Every tool goes through the public API with `call`,
+ * so validation, ownership checks and limits are the API's own. Shared by the
+ * MCP server and the in-app coach (`server/coach.ts`).
+ */
+export function coachTools(call: Call): CoachTool[] {
   const q = (params: Record<string, string | number | undefined>) => {
     const s = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined) s.set(k, String(v));
@@ -76,8 +96,14 @@ export function coachServer(user: User, origin: string) {
     return str ? `?${str}` : "";
   };
 
-  const server = new McpServer({ name: "1stplate", version: "1.0.0" }, { instructions: INSTRUCTIONS });
-  const tool = server.registerTool.bind(server);
+  const tools: CoachTool[] = [];
+  function tool<S extends z.ZodObject>(
+    name: string,
+    config: { title: string; description: string; inputSchema?: S; annotations: Annotations },
+    run: (args: z.output<S>) => Promise<ToolResult>,
+  ) {
+    tools.push({ name, config, run: run as CoachTool["run"] });
+  }
 
   // --- Overview and profile ---
 
@@ -805,5 +831,15 @@ export function coachServer(user: User, origin: string) {
     async ({ day }) => text(await call("DELETE", `/weekly-check-ins/${day}`)),
   );
 
+  return tools;
+}
+
+/** An MCP server for one user. */
+export function coachServer(user: User, origin: string) {
+  const server = new McpServer({ name: "1stplate", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  for (const t of coachTools(apiAs(user, origin))) {
+    // Tools without an input schema are called with no arguments.
+    server.registerTool(t.name, t.config, ((args: Record<string, unknown>) => t.run(t.config.inputSchema ? args : {})) as never);
+  }
   return server;
 }
