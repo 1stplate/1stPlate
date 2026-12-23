@@ -39,6 +39,30 @@ function sse(reply: Reply, model: string) {
   return events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
 }
 
+/** The same reply as an OpenAI-compatible server streams it: text and tool calls in pieces. */
+function openAiSse(reply: Reply) {
+  const chunks: unknown[] = [];
+  const delta = (d: unknown, finish: string | null = null) => chunks.push({ choices: [{ index: 0, delta: d, finish_reason: finish }] });
+  if (reply.text) {
+    const half = Math.ceil(reply.text.length / 2);
+    delta({ role: "assistant", content: reply.text.slice(0, half) });
+    delta({ content: reply.text.slice(half) });
+  }
+  (reply.tools ?? []).forEach((t, index) => {
+    const args = JSON.stringify(t.input);
+    delta({ tool_calls: [{ index, id: `call_${index}x${crypto.randomUUID().slice(0, 8)}`, type: "function", function: { name: t.name, arguments: "" } }] });
+    delta({ tool_calls: [{ index, function: { arguments: args.slice(0, 5) } }] });
+    delta({ tool_calls: [{ index, function: { arguments: args.slice(5) } }] });
+  });
+  delta({}, reply.tools?.length ? "tool_calls" : "stop");
+  return chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join("") + "data: [DONE]\n\n";
+}
+
+const BAD_KEY = "sk-bad-key-000000000000";
+
+/** The API key a request carried, in either header the SDK uses. */
+const keyOf = (headers: Record<string, string | undefined>) => headers["x-api-key"] ?? headers.authorization?.replace(/^Bearer /, "");
+
 let stub: Server;
 let me: Client;
 let available = false;
@@ -49,8 +73,18 @@ before(async () => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      const request = JSON.parse(body);
+      // Checking a key before it's saved.
+      if (req.method === "GET") {
+        const bad = req.headers["x-api-key"] === BAD_KEY || req.headers.authorization === `Bearer ${BAD_KEY}`;
+        res.writeHead(bad ? 401 : 200, { "content-type": "application/json" });
+        return res.end(JSON.stringify(bad ? { type: "error", error: { type: "authentication_error", message: "invalid key" } } : { data: [], has_more: false, first_id: null, last_id: null }));
+      }
+      const request = { ...JSON.parse(body), headers: req.headers };
       requests.push(request);
+      if (req.url?.startsWith("/v1/openai/")) {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        return res.end(openAiSse(replies.shift() ?? { text: "Done." }));
+      }
       const reply = replies.shift() ?? { text: "Done." };
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(sse(reply, request.model));
@@ -65,8 +99,8 @@ before(async () => {
 after(() => stub.close());
 
 /** Send a message and collect the streamed events. */
-async function send(chatId: string, text: string) {
-  const res = await me.raw("POST", `/coach/chats/${chatId}/messages`, { text });
+async function send(chatId: string, text: string, as = me) {
+  const res = await as.raw("POST", `/coach/chats/${chatId}/messages`, { text });
   if (res.status !== 200) return { status: res.status, events: [] as { event: string; data: any }[], body: JSON.parse(await res.text()) }; // eslint-disable-line @typescript-eslint/no-explicit-any -- checked with asserts
   const events = (await res.text())
     .split("\n\n")
@@ -78,8 +112,8 @@ async function send(chatId: string, text: string) {
   return { status: 200, events, body: null };
 }
 
-async function newChat() {
-  const res = await me.call("POST", "/coach/chats");
+async function newChat(as = me) {
+  const res = await as.call("POST", "/coach/chats");
   assert.equal(res.status, 201);
   return res.body.id as string;
 }
@@ -229,4 +263,89 @@ test("coach: someone else's chat is not found", async (t) => {
   const chat = await newChat();
   assert.equal((await other.call("GET", `/coach/chats/${chat}`)).status, 404);
   assert.equal((await other.call("DELETE", `/coach/chats/${chat}`)).status, 404);
+});
+
+test("coach: on your own Anthropic key, never shown again", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const own = await signUp();
+  const rejected = await own.call("PUT", "/ai-key", { provider: "anthropic", key: BAD_KEY });
+  assert.equal(rejected.status, 422);
+  assert.equal(rejected.body.error, "key_rejected");
+
+  const key = "sk-ant-own-coach-key-1234";
+  const saved = await own.call("PUT", "/ai-key", { provider: "anthropic", key });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal(saved.body.key.hint, "1234");
+  assert.ok(!JSON.stringify(saved.body).includes(key));
+  assert.ok(!JSON.stringify((await own.call("GET", "/ai-key")).body).includes(key));
+  const exported = await own.raw("GET", "/account/export");
+  if (exported.status === 200) assert.ok(!(await exported.text()).includes(key), "not in the export");
+
+  const status = await own.call("PUT", "/coach", { enabled: true });
+  assert.equal(status.body.ownKey, true);
+  assert.equal(status.body.sentTo, "Anthropic");
+  const chat = await newChat(own);
+  requests = [];
+  replies = [{ text: "Hi." }];
+  const sent = await send(chat, "Hello", own);
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.equal(keyOf(requests[0].headers), key);
+  assert.equal((await own.call("GET", "/coach")).body.today.used, 0, "own-key messages don't count");
+
+  // Changing only the model keeps the saved key.
+  const model = await own.call("PUT", "/ai-key", { provider: "anthropic", model: "claude-opus-5-5" });
+  assert.equal(model.status, 200, JSON.stringify(model.body));
+  requests = [];
+  await send(chat, "Again", own);
+  assert.equal(requests[0].model, "claude-opus-5-5");
+  assert.equal(keyOf(requests[0].headers), key);
+
+  assert.equal((await own.call("DELETE", "/ai-key")).status, 204);
+  assert.equal((await own.call("GET", "/ai-key")).body.key, null);
+  assert.equal((await own.call("GET", "/coach")).body.ownKey, false);
+});
+
+test("coach: on an OpenAI-compatible server, then back on Anthropic in the same chat", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const own = await signUp();
+  const baseUrl = `${stubUrl.origin}/v1/openai`;
+  const saved = await own.call("PUT", "/ai-key", { provider: "openai", key: "sk-oai-own-key-5678", baseUrl, model: "test-model" });
+  // The stand-in is on a private address, which a shared server refuses.
+  if (saved.status === 400) return assert.equal(saved.body.error, "invalid_url");
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  await own.call("PUT", "/coach", { enabled: true });
+  assert.equal((await own.call("GET", "/coach")).body.sentTo, "127.0.0.1:4010");
+
+  const chat = await newChat(own);
+  requests = [];
+  replies = [{ tools: [{ name: "log_mood", input: { day: DAY, score: 2 } }] }, { text: "Logged your mood." }];
+  const sent = await send(chat, "Feeling great", own);
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  const change = sent.events.find((e) => e.event === "change")?.data.change;
+  assert.ok(change, JSON.stringify(sent.events));
+  assert.equal(sent.events.filter((e) => e.event === "text").map((e) => e.data.delta).join(""), "Logged your mood.");
+  assert.deepEqual((await own.call("GET", `/mood?from=${DAY}&to=${DAY}`)).body.map((m: { score: number }) => m.score), [2]);
+
+  const [first, second] = requests;
+  assert.equal(first.model, "test-model");
+  assert.equal(first.headers.authorization, "Bearer sk-oai-own-key-5678");
+  assert.equal(first.messages[0].role, "system");
+  assert.ok(first.tools.some((tool: { type: string; function: { name: string } }) => tool.type === "function" && tool.function.name === "log_mood"));
+  const call = second.messages.find((m: { role: string }) => m.role === "assistant").tool_calls[0];
+  assert.equal(call.function.name, "log_mood");
+  assert.deepEqual(JSON.parse(call.function.arguments), { day: DAY, score: 2 });
+  assert.equal(second.messages.at(-1).role, "tool");
+  assert.equal(second.messages.at(-1).tool_call_id, call.id);
+
+  assert.equal((await own.call("POST", `/coach/changes/${change.id}/undo`)).status, 200);
+
+  // Switch to Anthropic: the same chat goes on, its tool calls in Anthropic's form.
+  assert.equal((await own.call("PUT", "/ai-key", { provider: "anthropic", key: "sk-ant-own-coach-key-9999" })).status, 200);
+  requests = [];
+  replies = [{ text: "Still here." }];
+  assert.equal((await send(chat, "Thanks", own)).status, 200);
+  const history = requests[0].messages;
+  const toolUse = history.flatMap((m: { content: { type: string; id?: string }[] }) => m.content).find((b: { type: string }) => b.type === "tool_use");
+  assert.equal(toolUse.id, call.id);
+  assert.match(history.at(-1).content[0].text, /The person undid: Log mood/);
 });

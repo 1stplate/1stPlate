@@ -24,8 +24,14 @@ import {
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" });
 
-/** Messages left today on this instance's key, or null when there's no limit. */
-const leftToday = (s: CoachStatus) => (s.today.limit === null ? null : Math.max(0, s.today.limit - s.today.used));
+/** Messages left today on this instance's key, or null when there's no limit (or the person uses their own key). */
+const leftToday = (s: CoachStatus) => (s.ownKey || s.today.limit === null ? null : Math.max(0, s.today.limit - s.today.used));
+
+const ownKeyLink = (
+  <Link href="/profile/ai-key" className="font-medium text-accent">
+    Use your own AI key
+  </Link>
+);
 
 /** Use ChatGPT, Claude or another AI app instead, through Profile → Connections. */
 function ConnectCard() {
@@ -43,7 +49,7 @@ function ConnectCard() {
 }
 
 /** Asks the person to turn the coach on, saying what it sees and where it goes. */
-function TurnOn() {
+function TurnOn({ sentTo }: { sentTo: string }) {
   const set = useSetCoach();
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
@@ -53,7 +59,7 @@ function TurnOn() {
         blood work and medications.
       </p>
       <p className="text-sm text-muted">
-        Your messages and the data it reads are sent to Anthropic to answer you. Changes show with an Undo button, and it asks before deleting anything. It
+        Your messages and the data it reads are sent to {sentTo} to answer you. Changes show with an Undo button, and it asks before deleting anything. It
         isn&apos;t medical advice.
       </p>
       <div>
@@ -70,24 +76,33 @@ function TurnOn() {
 export function CoachHome() {
   const status = useCoachStatus();
   const s = status.data;
+  // Pro or Athlete on this instance's key, or the person's own key.
+  const usable = !!s?.available && (s.ownKey || s.today.limit !== 0);
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <PageHeader title="Coach" />
       {status.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{status.isError && "Could not load the coach. Reload to try again."}</ErrorText>
       {s && !s.available && (
-        <p className="rounded-xl border border-line bg-surface p-4 text-sm">The AI coach isn&apos;t set up on this server. You can still connect ChatGPT or Claude.</p>
-      )}
-      {s?.available && s.today.limit === 0 && (
         <p className="rounded-xl border border-line bg-surface p-4 text-sm">
-          The AI coach is part of the Pro plan. Bringing your own AI key is coming soon.{" "}
+          The AI coach isn&apos;t set up on this server. {ownKeyLink}, or connect ChatGPT or Claude.
+        </p>
+      )}
+      {s?.available && !usable && (
+        <p className="rounded-xl border border-line bg-surface p-4 text-sm">
+          The AI coach is part of the Pro plan.{" "}
           <Link href="/profile" className="font-medium text-accent">
             See your plan
           </Link>
+          , or{" "}
+          <Link href="/profile/ai-key" className="font-medium text-accent">
+            use your own AI key
+          </Link>
+          .
         </p>
       )}
-      {s?.available && s.today.limit !== 0 && !s.enabled && <TurnOn />}
-      {s?.available && s.today.limit !== 0 && s.enabled && <Chats status={s} />}
+      {usable && !s.enabled && <TurnOn sentTo={s.sentTo} />}
+      {usable && s.enabled && <Chats status={s} />}
       {s && <ConnectCard />}
       {s?.enabled && <Settings />}
     </div>
@@ -108,6 +123,11 @@ function Chats({ status }: { status: CoachStatus }) {
           New chat
         </Button>
         {left !== null && <span className="text-sm text-muted">{left === 0 ? "No messages left today" : `${left} messages left today`}</span>}
+        {status.ownKey && (
+          <Link href="/profile/ai-key" className="text-sm text-muted hover:text-foreground">
+            On your own AI key
+          </Link>
+        )}
       </div>
       <ErrorText>{create.isError && "Could not start a chat. Try again."}</ErrorText>
       {chats.data && chats.data.length > 0 && (
@@ -163,6 +183,7 @@ const ERRORS: Record<string, string> = {
   coach_needs_plan: "The AI coach is part of the Pro plan.",
   coach_unavailable: "The AI coach isn't set up on this server.",
   failed: "Something went wrong. Try again.",
+  own_key_failed: "Your AI key didn't work. Check it in Profile, under Your AI key.",
 };
 
 type Pending = { text: string; reply: string; reading: string | null; changes: Change[] };

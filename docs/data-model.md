@@ -35,6 +35,12 @@ chat removes it for good, not a soft delete. `profile.coach_enabled` says the
 person turned it on. The export has the person's words, the replies and the
 changes, not tool calls.
 
+`ai_key` holds a person's own AI key, one per account: the provider
+(`anthropic`, or `openai` with an optional `base_url` for compatible servers),
+the model, and the key encrypted (`server/secret-box.ts`). The API and the
+export never return the key, only its last 4 characters. `ai_scan.own_key`
+marks scans made on it, which don't count toward the daily limit.
+
 `push_subscription` is one device that gets push notifications, removed when
 the push service says it's gone. `notification_setting` holds when to send
 them (no row means the defaults). `routine_reminder` records each reminder

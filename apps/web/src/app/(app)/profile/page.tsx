@@ -126,7 +126,7 @@ export default function ProfilePage() {
                   <option value="off">Off</option>
                 </Select>
               </Field>
-              <p className="text-sm text-muted">Photos are sent to Anthropic to read and aren&apos;t kept.</p>
+              <p className="text-sm text-muted">Photos are sent to {scans.data.sentTo} to read and aren&apos;t kept.</p>
             </div>
           )}
           <ErrorText>{save.isError && "Could not save. Try again."}</ErrorText>
@@ -146,6 +146,7 @@ export default function ProfilePage() {
       <section className="flex flex-col gap-3">
         <h2 className="label">Connections</h2>
         <LinkCard href="/profile/connections" icon="spark" title="AI coach, API and webhooks" note="Connect Claude, scripts and other apps" />
+        <LinkCard href="/profile/ai-key" icon="key" title="Your AI key" note="Use your Anthropic or OpenAI key for the coach and photo scans" />
         <LinkCard href="/profile/import" icon="upload" title="Import history" note="From Strong, Hevy or a fitness.md file" />
         <LinkCard href="/api/v1/account/export" download icon="download" title="Download my data" note="Everything in your account, as a JSON file" />
       </section>

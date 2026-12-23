@@ -36,8 +36,9 @@ and commit the new file in `packages/db/migrations`.
 
 **API, webhooks and AI coaches:** see https://www.1stplate.com/developers.
 Make a token under Profile → Connections. Claude's connectors sign in through
-OAuth, which needs the instance on https or localhost. Webhooks only call
-public addresses unless you set `WEBHOOKS_ALLOW_PRIVATE=1`.
+OAuth, which needs the instance on https or localhost. Webhooks and
+people's own AI servers only reach public addresses unless you set
+`WEBHOOKS_ALLOW_PRIVATE=1` (the desktop app does, so a local model works).
 
 **Deploy to Fly.io:** see the comments at the top of [fly.toml](fly.toml).
 

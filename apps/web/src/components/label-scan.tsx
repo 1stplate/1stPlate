@@ -9,9 +9,12 @@ import { useReadLabel, useScanStatus, useSetScans } from "@/lib/scan";
 /** Asks the person to turn photo scans on, saying where the photo goes. */
 export function ScanOptIn({ what }: { what: string }) {
   const turnOn = useSetScans();
+  const sentTo = useScanStatus().data?.sentTo ?? "Anthropic";
   return (
     <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-sm">
-      <p>{what} The photo is sent to Anthropic to read and isn&apos;t kept.</p>
+      <p>
+        {what} The photo is sent to {sentTo} to read and isn&apos;t kept.
+      </p>
       <div>
         <Button type="button" variant="secondary" disabled={turnOn.isPending} onClick={() => turnOn.mutate(true)}>
           Turn on photo scans
@@ -27,7 +30,8 @@ export function PhotoButton({ label, busy, onPhoto }: { label: string; busy?: st
   const status = useScanStatus();
   const input = useRef<HTMLInputElement>(null);
   const today = status.data?.today;
-  const left = !today || today.limit === null ? null : Math.max(0, today.limit - today.used);
+  // No limit on the person's own key.
+  const left = !today || today.limit === null || status.data?.ownKey ? null : Math.max(0, today.limit - today.used);
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="secondary" disabled={Boolean(busy) || left === 0} onClick={() => input.current?.click()} className="flex items-center gap-2">

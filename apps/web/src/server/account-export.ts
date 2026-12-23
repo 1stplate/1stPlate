@@ -41,6 +41,7 @@ const {
   notificationSetting,
   pushSubscription,
   aiScan,
+  aiKey,
   coachChange,
   coachChat,
   coachMessage,
@@ -168,10 +169,15 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
   ]);
 
   const scans = await db
-    .select({ kind: aiScan.kind, model: aiScan.model, createdAt: aiScan.createdAt })
+    .select({ kind: aiScan.kind, model: aiScan.model, ownKey: aiScan.ownKey, createdAt: aiScan.createdAt })
     .from(aiScan)
     .where(eq(aiScan.userId, userId))
     .orderBy(asc(aiScan.createdAt));
+  // The key itself is left out.
+  const [ownAiKey] = await db
+    .select({ provider: aiKey.provider, baseUrl: aiKey.baseUrl, model: aiKey.model, hint: aiKey.hint, createdAt: aiKey.createdAt, updatedAt: aiKey.updatedAt })
+    .from(aiKey)
+    .where(eq(aiKey.userId, userId));
 
   // The person's words and the coach's replies; tool calls and results are left out.
   const coachChats = await db.select().from(coachChat).where(eq(coachChat.userId, userId)).orderBy(asc(coachChat.createdAt));
@@ -330,6 +336,8 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     progressPhotos: photos,
     /** Food photos read by a vision model. The photos themselves were never kept. */
     aiScans: scans,
+    /** Your own AI key's settings, without the key. */
+    aiKey: ownAiKey ?? null,
     coach: { chats: coachChats, messages: coachMessages, changes: coachChanges },
   };
 

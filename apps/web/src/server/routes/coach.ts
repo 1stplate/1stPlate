@@ -3,7 +3,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { beginTurn, type ChangeView, changeView, coachAvailable, coachModel, coachUsedToday, isRunning, runTurn, settleDelete, undoChange } from "../coach";
+import { beginTurn, type ChangeView, changeView, coachAvailable, coachModel, DEFAULT_COACH_MODEL, coachUsedToday, isRunning, runTurn, settleDelete, undoChange } from "../coach";
+import { ownKey, providerName } from "../ai";
 import { db } from "../db";
 import { getPlan } from "../plans";
 import { type AuthEnv, requireUser } from "./_auth";
@@ -19,21 +20,28 @@ export const coachInput = {
   message: z.object({ text: z.string().trim().min(1).max(4000) }),
 };
 
-async function status(userId: string) {
-  const [[prefs], { limits }, used] = await Promise.all([
+/** The status the app shows, and the person's own key if they have one. */
+async function load(userId: string) {
+  const [[prefs], { limits }, used, own] = await Promise.all([
     db.select({ enabled: profile.coachEnabled }).from(profile).where(eq(profile.userId, userId)),
     getPlan(userId),
     coachUsedToday(userId),
+    ownKey(userId),
   ]);
-  return {
-    /** This instance has an AI model set up for the coach. */
-    available: coachAvailable(),
+  const status = {
+    /** The coach can run: this instance has a model set up, or the person has their own key. */
+    available: coachAvailable() || own !== null,
     /** The person turned the coach on (it sends their data to the model). */
     enabled: prefs?.enabled ?? false,
-    model: coachModel(),
+    /** The person's own key is used, with no daily limit. */
+    ownKey: own !== null,
+    model: own ? (own.model ?? DEFAULT_COACH_MODEL) : coachModel(),
+    /** Where messages and data go. */
+    sentTo: providerName(own),
     /** Messages on this instance's key today. A limit of 0 means the plan doesn't include it. */
     today: { used, limit: limits.coachMessagesPerDay },
   };
+  return { status, own };
 }
 
 const ownedChat = (userId: string, id: string) => and(eq(coachChat.id, id), eq(coachChat.userId, userId));
@@ -78,7 +86,7 @@ async function readChat(chatId: string) {
 /** The in-app AI coach: settings, chats, and the changes it made. */
 export const coachRoutes = new Hono<AuthEnv>()
   .use(requireUser)
-  .get("/", async (c) => c.json(await status(c.get("user").id), 200))
+  .get("/", async (c) => c.json((await load(c.get("user").id)).status, 200))
   .put("/", validate("json", coachInput.settings), async (c) => {
     const userId = c.get("user").id;
     const coachEnabled = c.req.valid("json").enabled;
@@ -86,7 +94,7 @@ export const coachRoutes = new Hono<AuthEnv>()
       .insert(profile)
       .values({ userId, coachEnabled })
       .onConflictDoUpdate({ target: profile.userId, set: { coachEnabled, updatedAt: new Date() } });
-    return c.json(await status(userId), 200);
+    return c.json((await load(userId)).status, 200);
   })
 
   // Newest first.
@@ -132,12 +140,18 @@ export const coachRoutes = new Hono<AuthEnv>()
     const { id } = c.req.valid("param");
     const [chat] = await db.select({ id: coachChat.id }).from(coachChat).where(ownedChat(user.id, id));
     if (!chat) return c.json({ error: "not_found" }, 404);
-    const s = await status(user.id);
+      const { status: s, own } = await load(user.id);
     if (!s.available) return c.json({ error: "coach_unavailable" }, 503);
     if (!s.enabled) return c.json({ error: "coach_off" }, 403);
-    if (s.today.limit === 0) return c.json({ error: "coach_needs_plan" }, 403);
+    if (!own && s.today.limit === 0) return c.json({ error: "coach_needs_plan" }, 403);
 
-    const begun = await beginTurn({ userId: user.id, chatId: id, text: c.req.valid("json").text, source: "hosted", limit: s.today.limit });
+    const begun = await beginTurn({
+      userId: user.id,
+      chatId: id,
+      text: c.req.valid("json").text,
+      source: own ? "own_key" : "hosted",
+      limit: own ? null : s.today.limit,
+    });
     if (begun === "busy") return c.json({ error: "busy" }, 409);
     if (begun === "limit_reached") return c.json({ error: "limit_reached", limit: s.today.limit }, 403);
 
@@ -148,7 +162,7 @@ export const coachRoutes = new Hono<AuthEnv>()
       const emit = (e: Parameters<Parameters<typeof runTurn>[0]["emit"]>[0]) => {
         sending = sending.then(() => stream.writeSSE({ event: e.type, data: JSON.stringify(e) })).catch(() => {});
       };
-      await runTurn({ user, origin, chatId: id, emit });
+      await runTurn({ user, origin, chatId: id, key: own, emit });
       await sending;
     });
   })
