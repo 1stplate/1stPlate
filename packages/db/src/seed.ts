@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { sql } from "drizzle-orm";
 import { createDb } from "./index.ts";
 import { exercise, food, foodSearchText, foodServing } from "./schema/index.ts";
 
@@ -31,7 +32,11 @@ function trackingTypeFor(e: SeedExercise): TrackingType {
   return "weight_reps";
 }
 
-/** Load the built-in exercise library. Existing rows are left untouched, so this is safe on every boot. */
+/**
+ * Load the built-in exercise library, safe on every boot. New rows are added;
+ * existing built-in rows only take the seed's name, so a rename in the seed
+ * file reaches existing installs.
+ */
 export async function seedExercises(url: string, seedFolder: string) {
   const db = createDb(url, { max: 1 });
   try {
@@ -53,6 +58,15 @@ export async function seedExercises(url: string, seedFolder: string) {
           })),
         )
         .onConflictDoNothing({ target: [exercise.source, exercise.sourceId] });
+      const names = sql.join(
+        rows.map((e) => sql`(${e.id}, ${e.name})`),
+        sql`, `,
+      );
+      await db.execute(sql`
+        UPDATE ${exercise} SET name = seed.name, updated_at = now()
+        FROM (VALUES ${names}) AS seed(source_id, name)
+        WHERE ${exercise.source} = ${source} AND ${exercise.sourceId} = seed.source_id
+          AND ${exercise.ownerId} IS NULL AND ${exercise.name} <> seed.name`);
     }
   } finally {
     await db.$client.end();

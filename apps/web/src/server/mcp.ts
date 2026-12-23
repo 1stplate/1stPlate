@@ -1,6 +1,7 @@
 import "server-only";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { searchExercises } from "@/lib/exercise-search";
 import { METRIC_NAMES } from "@/lib/metrics";
 import { api } from "./api";
 import { asUser } from "./routes/_auth";
@@ -155,11 +156,11 @@ export function coachTools(call: Call): CoachTool[] {
     },
     async ({ query, muscle, equipment, limit }) => {
       type Row = { name: string; primaryMuscle: string | null; equipment: string | null };
-      const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
       const has = (value: string | null, want?: string) => !want || (value ?? "").toLowerCase().includes(want.toLowerCase());
       const all = (await call("GET", "/exercises")) as Row[];
-      const found = all.filter(
-        (e) => words.every((w) => e.name.toLowerCase().includes(w)) && has(e.primaryMuscle, muscle) && has(e.equipment, equipment),
+      const found = searchExercises(
+        all.filter((e) => has(e.primaryMuscle, muscle) && has(e.equipment, equipment)),
+        query ?? "",
       );
       return text({ total: found.length, exercises: found.slice(0, limit) });
     },
