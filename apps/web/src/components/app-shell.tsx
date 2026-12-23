@@ -16,12 +16,13 @@ import { useCurrentWorkout, useNow } from "@/lib/workouts";
 
 type Area = { href: string; match: string; label: string; icon: IconName };
 
-/** The five areas of the app. Fitness opens on the workout screen. */
+/** The areas of the app. Fitness opens on the workout screen. */
 const areas: Area[] = [
   { href: "/dashboard", match: "/dashboard", label: "Dashboard", icon: "dashboard" },
   { href: "/fitness/workout", match: "/fitness", label: "Fitness", icon: "fitness" },
   { href: "/nutrition", match: "/nutrition", label: "Nutrition", icon: "nutrition" },
   { href: "/readiness", match: "/readiness", label: "Readiness", icon: "readiness" },
+  { href: "/coach", match: "/coach", label: "Coach", icon: "chat" },
   { href: "/profile", match: "/profile", label: "Profile", icon: "profile" },
 ];
 

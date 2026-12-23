@@ -56,6 +56,10 @@ function HostedPlan({ plan }: { plan: Plan }) {
             value: plan.limits.strengthInsights ? "Included" : "Pro and up",
           },
           {
+            label: "AI coach",
+            value: plan.limits.coachMessagesPerDay === 0 ? "Pro and up" : perDay(plan.limits.coachMessagesPerDay).replace("a day", "messages a day"),
+          },
+          {
             label: "AI coach connections (MCP)",
             value: plan.limits.mcp ? "Included" : "Pro and up",
           },
