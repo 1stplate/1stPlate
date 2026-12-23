@@ -174,6 +174,9 @@ const DOCS: Record<string, Doc> = {
   "POST /coach/changes/{id}/undo": { summary: "Undo a change the coach made" },
   "POST /coach/changes/{id}/confirm": { summary: "Confirm a delete the coach asked for" },
   "POST /coach/changes/{id}/decline": { summary: "Decline a delete the coach asked for" },
+  "GET /ai-key": { summary: "Your own AI key: provider, model and its last 4 characters", description: "The key itself is never returned." },
+  "PUT /ai-key": { summary: "Save your own AI key", description: "Used for the coach and photo scans in place of this instance's, with no daily limit. Checked with the provider first: 422 `key_rejected` or `unreachable` when it doesn't work." },
+  "DELETE /ai-key": { summary: "Remove your own AI key" },
 };
 
 /** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */

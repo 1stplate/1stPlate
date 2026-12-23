@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { labelDraft } from "@/lib/label";
 import { MAX_ITEMS, servingKg } from "@/lib/meal";
+import { type OwnKey, ownKey, providerName } from "../ai";
 import { db } from "../db";
 import { Busy, imageForModel, MAX_UPLOAD_BYTES, NotAnImage } from "../photos";
 import { getPlan } from "../plans";
@@ -12,32 +13,40 @@ import { searchFoods } from "./foods";
 
 const { profile } = schema;
 
-async function status(userId: string) {
-  const [[prefs], { limits }, used] = await Promise.all([
+/** The status the app shows, and the person's own key if they have one. */
+async function load(userId: string) {
+  const [[prefs], { limits }, used, own] = await Promise.all([
     db.select({ aiPhotos: profile.aiPhotos }).from(profile).where(eq(profile.userId, userId)),
     getPlan(userId),
     scansUsedToday(userId),
+    ownKey(userId),
   ]);
-  return {
-    /** This instance has a vision model set up. */
-    available: visionAvailable(),
+  const status = {
+    /** Scans can run: this instance has a vision model set up, or the person has their own key. */
+    available: visionAvailable() || own !== null,
     /** The user agreed to send food photos to it (profile `aiPhotos`). */
     enabled: prefs?.aiPhotos ?? false,
+    /** The person's own key is used, with no daily limit. */
+    ownKey: own !== null,
+    /** Where photos go. */
+    sentTo: providerName(own),
+    /** Scans on this instance's key today. */
     today: { used, limit: limits.aiScansPerDay },
   };
+  return { status, own };
 }
 
 /**
  * The checks every scan makes, then the uploaded photo made ready for the
  * model and one of today's scans taken. A response instead when any check fails.
  */
-async function prepare(c: Context<AuthEnv>, kind: "label" | "meal"): Promise<{ image: ModelImage } | { response: Response }> {
+async function prepare(c: Context<AuthEnv>, kind: "label" | "meal"): Promise<{ image: ModelImage; key: OwnKey | null } | { response: Response }> {
   const userId = c.get("user").id;
-  const s = await status(userId);
+  const { status: s, own } = await load(userId);
   if (!s.available) return { response: c.json({ error: "scans_unavailable" }, 503) };
   if (!s.enabled) return { response: c.json({ error: "scans_off" }, 403) };
   const limited = () => ({ response: c.json({ error: "limit_reached", limit: s.today.limit }, 403) });
-  if (s.today.limit !== null && s.today.used >= s.today.limit) return limited();
+  if (!own && s.today.limit !== null && s.today.used >= s.today.limit) return limited();
 
   let form: FormData;
   try {
@@ -57,8 +66,8 @@ async function prepare(c: Context<AuthEnv>, kind: "label" | "meal"): Promise<{ i
     if (err instanceof Busy) return { response: c.json({ error: "busy" }, 503, { "Retry-After": "5" }) };
     throw err;
   }
-  if (!(await takeScan(userId, kind, s.today.limit))) return limited();
-  return { image };
+  if (!(await takeScan(userId, kind, s.today.limit, own))) return limited();
+  return { image, key: own };
 }
 
 /** Food photos read by a vision model. The photo is sent to the model provider and not stored. */
@@ -69,12 +78,12 @@ export const scanRoutes = new Hono<AuthEnv>()
     throw err;
   })
   // Whether scans are available and turned on, and today's usage.
-  .get("/", async (c) => c.json(await status(c.get("user").id), 200))
+  .get("/", async (c) => c.json((await load(c.get("user").id)).status, 200))
   // multipart/form-data with `file`: a photo of a nutrition label. Returns a draft food, per serving, to check before saving.
   .post("/label", async (c) => {
     const ready = await prepare(c, "label");
     if ("response" in ready) return ready.response;
-    const read = await readLabel(ready.image);
+    const read = await readLabel(ready.image, ready.key);
     if (!read.isLabel) return c.json({ error: "not_a_label" }, 422);
     return c.json(labelDraft(read), 200);
   })
@@ -82,7 +91,7 @@ export const scanRoutes = new Hono<AuthEnv>()
   .post("/meal", async (c) => {
     const ready = await prepare(c, "meal");
     if ("response" in ready) return ready.response;
-    const read = await readMeal(ready.image);
+    const read = await readMeal(ready.image, ready.key);
     if (!read.isFood || (read.items.length === 0 && !read.label)) return c.json({ error: "no_food" }, 422);
     const userId = c.get("user").id;
     const items = await Promise.all(

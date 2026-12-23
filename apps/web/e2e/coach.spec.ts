@@ -47,6 +47,11 @@ test.beforeAll(async () => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
+      // Checking a key before it's saved.
+      if (req.method === "GET") {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end(JSON.stringify({ data: [], has_more: false, first_id: null, last_id: null }));
+      }
       const request = JSON.parse(body);
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(sse(reply(request.messages), request.model));
@@ -89,4 +94,23 @@ test("turn on the coach, log a mood by chat, and undo it", async ({ page }) => {
   // The chat is listed on the Coach page.
   await page.getByRole("link", { name: "← Coach" }).click();
   await expect(page.getByRole("link", { name: /Feeling good, slept well/ })).toBeVisible();
+});
+
+test("use your own AI key", async ({ page }) => {
+  await page.goto("/profile");
+  await page.getByRole("link", { name: /Your AI key/ }).click();
+  await page.getByRole("textbox", { name: "API key" }).or(page.getByLabel("API key")).fill("sk-ant-e2e-own-key-4321");
+  await page.getByRole("button", { name: "Save key" }).click();
+  await expect(page.getByText("…4321")).toBeVisible();
+  await expect(page.getByText("1stPlate's defaults")).toBeVisible();
+
+  await page.goto("/coach");
+  await expect(page.getByText("sent to Anthropic")).toBeVisible();
+  await page.getByRole("button", { name: "Turn on the coach" }).click();
+  await expect(page.getByRole("link", { name: "On your own AI key" })).toBeVisible();
+
+  await page.getByRole("link", { name: "On your own AI key" }).click();
+  await page.getByRole("button", { name: "Remove key" }).click();
+  await page.getByRole("button", { name: "Tap again to remove" }).click();
+  await expect(page.getByRole("button", { name: "Save key" })).toBeVisible();
 });

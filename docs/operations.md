@@ -94,7 +94,13 @@ fly secrets set -a 1stplate ANTHROPIC_API_KEY=sk-ant-...
 
 The same key runs the in-app AI coach, on `AI_COACH_MODEL` (default
 `claude-sonnet-5-5`). People turn it on themselves. On the hosted instance
-Pro gets 50 messages a day and Athlete 200; Free needs their own key (#166).
+Pro gets 50 messages a day and Athlete 200.
+
+Anyone can use their own key instead (Profile → Your AI key): Anthropic,
+OpenAI or an OpenAI-compatible server. Their key runs the coach and scans
+with no daily limit. Keys are encrypted with a key made from
+`BETTER_AUTH_SECRET`. On a shared server, a compatible server must be at a
+public https address.
 
 The sign-up confirmation also invites the new user to the community Discord.
 The invite link is `DISCORD_URL` in `apps/web/src/lib/links.ts`, which the
@@ -324,7 +330,7 @@ the app at it (`fly postgres attach`, then update `DATABASE_URL`).
 
 - Backup role password: `ALTER ROLE backup PASSWORD '...'` as `postgres`, then `gh secret set BACKUP_DB_PASSWORD`.
 - Fly token: `fly tokens list -a 1stplate-db`, revoke `github-backups`, create a new one, `gh secret set FLY_BACKUP_TOKEN`.
-- `BETTER_AUTH_SECRET`: also encrypts the OAuth signing keys in `jwks`. After changing it, delete the `jwks` rows so new keys are made; connected AI apps may need to connect again.
+- `BETTER_AUTH_SECRET`: also encrypts the OAuth signing keys in `jwks` and people's own AI keys. After changing it, delete the `jwks` rows so new keys are made; connected AI apps may need to connect again, and people enter their AI keys again.
 - Encryption key: `age-keygen`, update `BACKUP_AGE_RECIPIENT`. Keep the old private key until the last dump made with it has expired (30 days).
 
 ## Known gaps

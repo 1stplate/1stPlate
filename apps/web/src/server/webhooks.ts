@@ -67,7 +67,10 @@ const publicOnly = new Agent({
   },
 });
 
-/** A problem with a webhook URL, or null when it's fine to save. */
+/** What outgoing calls to URLs people entered go through: public addresses only, unless private ones are allowed. */
+export const outboundDispatcher = () => (allowPrivate() ? undefined : publicOnly);
+
+/** A problem with a URL people entered (webhooks, AI servers), or null when it's fine to save. */
 export function urlProblem(raw: string): string | null {
   let url: URL;
   try {
@@ -148,7 +151,7 @@ async function send(url: string, secret: string, event: string, deliveryId: stri
     },
     body,
     // @ts-expect-error undici's dispatcher option isn't in the DOM fetch types.
-    dispatcher: allowPrivate() ? undefined : publicOnly,
+    dispatcher: outboundDispatcher(),
   });
   await response.body?.cancel().catch(() => {});
   return response.status;

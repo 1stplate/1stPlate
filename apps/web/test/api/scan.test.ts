@@ -15,6 +15,9 @@ let reply: Record<string, unknown> = {};
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- request bodies are checked with asserts
 let lastRequest: any;
 
+/** The API key a request carried, in either header the SDK uses. */
+const keyOf = (headers: Record<string, string | undefined>) => headers["x-api-key"] ?? headers.authorization?.replace(/^Bearer /, "");
+
 let stub: Server;
 let me: Client;
 let available = false;
@@ -24,7 +27,15 @@ before(async () => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
-      lastRequest = JSON.parse(body);
+      const json = (data: unknown) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(data));
+      };
+      // Checking a key before it's saved.
+      if (req.method === "GET") return json({ data: [], has_more: false, first_id: null, last_id: null });
+      lastRequest = { ...JSON.parse(body), headers: req.headers };
+      // An OpenAI-compatible server, which may wrap the JSON in a code fence.
+      if (req.url?.startsWith("/v1/openai/")) return json({ choices: [{ message: { content: `Here it is:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\`` } }] });
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
         JSON.stringify({
@@ -135,4 +146,29 @@ test("meal scan: lists foods with a weight and matches to pick from", async (t) 
 
   reply = { isFood: false, items: [], label: null };
   assert.equal((await me.call("POST", "/scan/meal", photo())).body.error, "no_food");
+});
+
+test("scans: on your own key, with no daily limit", async (t) => {
+  if (!available) return t.skip("no vision model set up on the server");
+  const own = await signUp();
+  await own.call("PATCH", "/profile", { aiPhotos: true });
+  const saved = await own.call("PUT", "/ai-key", { provider: "anthropic", key: "sk-ant-own-scan-key-1234" });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal((await own.call("GET", "/scan")).body.ownKey, true);
+
+  reply = label;
+  assert.equal((await own.call("POST", "/scan/label", photo())).status, 200);
+  assert.equal(keyOf(lastRequest.headers), "sk-ant-own-scan-key-1234");
+  assert.equal((await own.call("GET", "/scan")).body.today.used, 0, "own-key scans don't count");
+
+  // An OpenAI-compatible server here is on a private address: refused on a shared server.
+  const local = await own.call("PUT", "/ai-key", { provider: "openai", key: "sk-local", baseUrl: `${stubUrl.origin}/v1/openai`, model: "vision-model" });
+  if (local.status === 400) return assert.equal(local.body.error, "invalid_url");
+  assert.equal(local.status, 200, JSON.stringify(local.body));
+  const read = await own.call("POST", "/scan/label", photo());
+  assert.equal(read.status, 200, JSON.stringify(read.body));
+  assert.equal(read.body.perServing.energyKcal, 140);
+  assert.equal(lastRequest.model, "vision-model");
+  assert.equal(lastRequest.headers.authorization, "Bearer sk-local");
+  assert.match(lastRequest.messages[0].content[0].image_url.url, /^data:image\/jpeg;base64,/);
 });
