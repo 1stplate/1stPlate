@@ -41,6 +41,8 @@ const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
   theme: z.enum(profile.theme.enumValues).optional(),
+  /** Background of the Glass finish. */
+  glassScene: z.enum(profile.glassScene.enumValues).optional(),
   sectionsOpen: z.boolean().optional(),
   /** Agree to send food photos to a vision model for label and meal scans. */
   aiPhotos: z.boolean().optional(),
@@ -62,6 +64,7 @@ const columns = {
   unitSystem: profile.unitSystem,
   timezone: profile.timezone,
   theme: profile.theme,
+  glassScene: profile.glassScene,
   sectionsOpen: profile.sectionsOpen,
   aiPhotos: profile.aiPhotos,
   supersetTickAll: profile.supersetTickAll,

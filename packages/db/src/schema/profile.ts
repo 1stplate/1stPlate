@@ -4,6 +4,8 @@ import { user } from "./auth.ts";
 export const unitSystem = pgEnum("unit_system", ["metric", "imperial"]);
 /** Colour finish for the UI. Light or dark follows the device; this picks the palette. */
 export const theme = pgEnum("theme", ["steel", "graphite", "patina", "notebook", "glass"]);
+/** What sits behind the Glass finish. */
+export const glassScene = pgEnum("glass_scene", ["lake", "blossom", "lavender"]);
 /** Used only for energy-expenditure estimates. */
 export const sex = pgEnum("sex", ["female", "male"]);
 
@@ -16,6 +18,7 @@ export const profile = pgTable("profile", {
   /** IANA zone, e.g. "Australia/Perth". Decides which calendar day a record belongs to. */
   timezone: text().notNull().default("UTC"),
   theme: theme().notNull().default("steel"),
+  glassScene: glassScene().notNull().default("lake"),
   /** Whether collapsible sections, like dashboard routines, start open or closed. */
   sectionsOpen: boolean().notNull().default(true),
   /** Metres. Body weight is a time series, so it lives in `measurement` as `body_mass`. */

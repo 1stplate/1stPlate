@@ -17,11 +17,11 @@ import { DISCORD_URL, ROADMAP_URL } from "@/lib/links";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { scanKey, useScanStatus } from "@/lib/scan";
 import { useProfile } from "@/lib/profile";
-import { applyTheme, type Theme, THEMES } from "@/lib/theme";
+import { applyTheme, GLASS_SCENES, type GlassScene, type Theme, THEMES } from "@/lib/theme";
 import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 type Profile = InferResponseType<typeof api.profile.$get, 200>;
-type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
+type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "glassScene" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -36,12 +36,12 @@ export default function ProfilePage() {
     mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
     // The finish saves as soon as it is picked. Show it straight away; put the old one back if the save fails.
     onMutate: (json) => {
-      const previous = profile.data?.theme;
-      if (json.theme) applyTheme(json.theme);
+      const previous = profile.data;
+      if (previous && (json.theme || json.glassScene)) applyTheme(json.theme ?? previous.theme, json.glassScene ?? previous.glassScene);
       return { previous };
     },
     onError: (_err, json, context) => {
-      if (json.theme && context?.previous) applyTheme(context.previous);
+      if ((json.theme || json.glassScene) && context?.previous) applyTheme(context.previous.theme, context.previous.glassScene);
     },
     onSuccess: (data, json) => {
       queryClient.setQueryData(["profile"], data);
@@ -88,8 +88,10 @@ export default function ProfilePage() {
 
           <FinishPicker
             value={profile.data.theme}
+            scene={profile.data.glassScene}
             disabled={save.isPending}
             onChange={(theme) => save.mutate({ theme })}
+            onScene={(glassScene) => save.mutate({ glassScene })}
           />
           <Field label="Collapsible sections start">
             <Select
@@ -315,12 +317,16 @@ function FormActions({ pending, onCancel }: { pending: boolean; onCancel: () => 
 /** One line showing the current finish; opens to the choices. */
 function FinishPicker({
   value,
+  scene,
   disabled,
   onChange,
+  onScene,
 }: {
   value: Theme;
+  scene: GlassScene;
   disabled: boolean;
   onChange: (theme: Theme) => void;
+  onScene: (scene: GlassScene) => void;
 }) {
   const [open, setOpen] = useState(false);
   const current = THEMES.find((t) => t.id === value) ?? THEMES[0];
@@ -337,7 +343,7 @@ function FinishPicker({
       >
         <span className="flex gap-1" aria-hidden="true">
           {THEMES.map((t) => (
-            <span key={t.id} data-theme={t.id} className="size-3 rounded-full border border-line bg-accent" />
+            <span key={t.id} data-theme={t.id} data-scene={scene} className="size-3 rounded-full border border-line bg-accent" />
           ))}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
@@ -359,6 +365,7 @@ function FinishPicker({
                 role="radio"
                 aria-checked={selected}
                 data-theme={t.id}
+                data-scene={scene}
                 disabled={disabled}
                 onClick={() => {
                   onChange(t.id);
@@ -380,6 +387,29 @@ function FinishPicker({
                   <span className="text-sm font-semibold">{t.name}</span>
                   <span className="text-xs text-muted">{t.blurb}</span>
                 </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {value === "glass" && (
+        <div role="radiogroup" aria-label="Glass background" className="grid grid-cols-3 gap-3">
+          {GLASS_SCENES.map((s) => {
+            const selected = scene === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-theme="glass"
+                data-scene={s.id}
+                disabled={disabled}
+                onClick={() => onScene(s.id)}
+                className={`flex h-24 items-end rounded-xl border p-2 text-foreground ${selected ? "border-accent ring-1 ring-accent" : "border-line hover:border-muted"}`}
+              >
+                <span className="rounded-md bg-(--t-bar) px-2 py-0.5 text-xs font-semibold">{s.name}</span>
               </button>
             );
           })}

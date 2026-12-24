@@ -114,7 +114,7 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   and Profile. The look is
   "bare metal": matte greys, one accent, Geist type. Light or dark follows the
   device; the finish (Raw Steel by default, Graphite, Patina, Notebook, Glass) is a profile
-  setting.
+  setting. Glass has a choice of background: Lake, Blossom or Lavender.
 - Admin area for the instance owner: a list of every account with sign-up
   date, last activity and workout count. On the hosted instance it is served
   from admin.1stplate.com; self-hosters get it at `/admin` (see
