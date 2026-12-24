@@ -101,7 +101,10 @@ test("reorder, note and preview a template", async ({ page }) => {
   await page.getByRole("textbox", { name: "Sticky note for Back Squat (Barbell)" }).fill("Knees out");
 
   // Dragging shows only names, so one short move passes both others.
-  const grip = (await page.getByTitle("Drag to move").first().boundingBox())!;
+  // Typing the note can scroll the handle off screen.
+  const handle = page.getByTitle("Drag to move").first();
+  await handle.scrollIntoViewIfNeeded();
+  const grip = (await handle.boundingBox())!;
   const x = grip.x + grip.width / 2;
   const y = grip.y + grip.height / 2;
   await page.mouse.move(x, y);
