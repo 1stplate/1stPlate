@@ -318,7 +318,7 @@ function DayPicker() {
     <label className="flex items-center gap-2 self-start text-sm whitespace-nowrap text-muted">
       Check-in day
       <Select
-        className="w-auto"
+        className="w-auto!"
         value={profile.data.checkInDay}
         onChange={async (e) => {
           setError(false);

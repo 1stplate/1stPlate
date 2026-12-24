@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,7 +9,8 @@ import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Icon } from "@/components/icons";
 import { type IntervalPlan, IntervalSetup } from "@/components/interval-timer";
-import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
+import { StickyNote } from "@/components/sticky-note";
+import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useDragSort } from "@/lib/drag-sort";
 import { useUnitSystem } from "@/lib/profile";
@@ -54,11 +55,29 @@ type DraftExercise = {
   intervals: IntervalPlan | null;
   /** Auto increase in the user's weight unit, as text; "" = off. */
   progression: string;
+  /** An older note that is not a sticky note yet; saving makes it one. */
   notes: string;
   sets: DraftSet[];
 };
 
-type Draft = { name: string; notes: string; folderId: string; exercises: DraftExercise[] };
+type Draft = {
+  name: string;
+  notes: string;
+  folderId: string;
+  exercises: DraftExercise[];
+  /** Sticky notes changed here, by exercise id: an exercise has one, wherever it appears. */
+  stickies: Record<string, string>;
+};
+
+const MAX_NOTE = 1000;
+
+/** The sticky note to show for an exercise, given the `saved` one: older template notes are added to it if they fit. */
+function stickyFor(d: Draft, exerciseId: string, saved: string) {
+  const older = d.exercises.flatMap((e) => (e.exerciseId === exerciseId && e.notes.trim() ? [e.notes.trim()] : []));
+  const joined = [...new Set([saved, ...older])].filter(Boolean).join("\n");
+  const fits = joined.length <= MAX_NOTE;
+  return { note: d.stickies[exerciseId] ?? (fits ? joined : saved), fits };
+}
 
 const timedType = (t: TrackingType) => t === "duration" || t === "distance_duration";
 
@@ -85,11 +104,12 @@ const emptySet = (): DraftSet => ({
 });
 
 function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: string): Draft {
-  if (!t) return { name: "", notes: "", folderId, exercises: [] };
+  if (!t) return { name: "", notes: "", folderId, exercises: [], stickies: {} };
   return {
     name: t.name,
     notes: t.notes ?? "",
     folderId: t.folderId ?? "",
+    stickies: {},
     exercises: t.exercises.map((e, i, all) => {
       const prev = all[i - 1];
       return {
@@ -121,8 +141,8 @@ function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: stri
   };
 }
 
-/** Request body from the form, or the first problem found. */
-function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } {
+/** Request body from the form, or the first problem found. `saved` holds the sticky notes as last saved. */
+function toBody(d: Draft, unit: UnitSystem, saved: Record<string, string>): { body: Body } | { error: string } {
   if (!d.name.trim()) return { error: "Give the template a name." };
   const exercises: NonNullable<Body["exercises"]> = [];
   let group = 0;
@@ -158,6 +178,8 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       });
     }
     const inGroup = e.linked || startsGroup;
+    const sticky = stickyFor(d, e.exerciseId, saved[e.exerciseId] ?? "");
+    const note = sticky.note.trim();
     exercises.push({
       id: e.id,
       exerciseId: e.exerciseId,
@@ -165,7 +187,9 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
       restSeconds: e.restSeconds,
       intervals: timedType(e.trackingType) ? e.intervals : null,
       progressionKg: e.progression && e.trackingType === "weight_reps" ? toKg(Number(e.progression), unit) : null,
-      notes: e.notes.trim() || null,
+      notes: sticky.fits ? null : e.notes.trim() || null,
+      // Left out when unchanged, so a newer one saved elsewhere stays.
+      ...(note !== (saved[e.exerciseId] ?? "") && { stickyNote: note || null }),
       sets,
     });
   }
@@ -186,7 +210,7 @@ function detach(list: DraftExercise[], index: number): DraftExercise[] {
 }
 
 /**
- * `e` as a different exercise, keeping its sets, rest, notes and superset. If
+ * `e` as a different exercise, keeping its sets, rest and superset. If
  * the new one is tracked differently, set values they don't share are cleared.
  */
 function replaceExercise(e: DraftExercise, by: { id: string; name: string; trackingType: TrackingType }): DraftExercise {
@@ -246,6 +270,20 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
     setPicking(!template);
     router.push("/fitness/workout");
   };
+  // Exercises added here may already have a sticky note.
+  const exerciseIds = [...new Set(draft.exercises.map((e) => e.exerciseId))];
+  const known = new Map(template?.exercises.map((e) => [e.exerciseId, e.stickyNote ?? ""]));
+  const added = exerciseIds.filter((id) => !known.has(id));
+  const details = useQueries({
+    queries: added.map((id) => ({
+      queryKey: ["exercises", id],
+      queryFn: async () => (await ok(api.exercises[":id"].$get({ param: { id } }))).json(),
+    })),
+  });
+  const savedStickies: Record<string, string> = {
+    ...Object.fromEntries(known),
+    ...Object.fromEntries(added.map((id, i) => [id, details[i]?.data?.stickyNote ?? ""])),
+  };
   const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
     update((d) => ({ ...d, exercises: d.exercises.map((e) => (e.id === id ? change(e) : e)) }));
   const refresh = () => void queryClient.invalidateQueries({ queryKey: templatesKey, exact: true });
@@ -257,6 +295,15 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
         : (await ok(api.templates.$post({ json: { ...body, id: crypto.randomUUID() } }))).json(),
     onSuccess: (saved) => {
       setDirty(false);
+      // Older notes are sticky notes now; drop the changes that were saved.
+      const now = new Map(saved.exercises.map((e) => [e.exerciseId, e.stickyNote ?? ""]));
+      const kept = new Map(saved.exercises.map((e) => [e.id, e.notes ?? ""]));
+      setDraft((d) => ({
+        ...d,
+        exercises: d.exercises.map((e) => ({ ...e, notes: kept.get(e.id) ?? e.notes })),
+        stickies: Object.fromEntries(Object.entries(d.stickies).filter(([id, note]) => now.get(id) !== note.trim())),
+      }));
+      for (const id of now.keys()) void queryClient.invalidateQueries({ queryKey: ["exercises", id], exact: true });
       queryClient.setQueryData([...templatesKey, saved.id], saved);
       refresh();
       // Routines show template names.
@@ -291,7 +338,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
   });
 
   function submit() {
-    const result = toBody(draft, unit);
+    const result = toBody(draft, unit, savedStickies);
     if ("error" in result) return setProblem(result.error);
     save.mutate(result.body);
   }
@@ -357,7 +404,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
 
       {draft.exercises.length === 0 && !picking && <p className="text-sm text-muted">No exercises yet.</p>}
 
-      <ol className="flex flex-col">
+      <ol {...sort.list} className="flex flex-col">
         {draft.exercises.map((e, i) => (
           <li key={e.id} {...sort.item(i)} className={`${e.linked ? "" : i > 0 ? "mt-3" : ""} data-dragging:shadow-lg`}>
             <ExerciseCard
@@ -368,6 +415,9 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
               canLink={i > 0}
               inSuperset={e.linked || draft.exercises[i + 1]?.linked === true}
               onChange={(change) => updateExercise(e.id, change)}
+              sticky={stickyFor(draft, e.exerciseId, savedStickies[e.exerciseId] ?? "").note}
+              onSticky={(note) => update((d) => ({ ...d, stickies: { ...d.stickies, [e.exerciseId]: note } }))}
+              compact={sort.dragging}
               onMove={(by) => move(i, i + by)}
               handle={sort.handle(i)}
               onRemove={() => update((d) => ({ ...d, exercises: detach(d.exercises, i) }))}
@@ -409,6 +459,11 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
       )}
 
       <ErrorText>{problem ?? (save.isError && "Could not save the template. Try again.")}</ErrorText>
+      {confirmingDelete && <p className="text-sm text-muted">Routines that include it will lose it.</p>}
+      <ErrorText>
+        {remove.isError && "Could not delete the template. Try again."}
+        {copy.isError && "Could not duplicate the template. Try again."}
+      </ErrorText>
       <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!template && !dirty)}>
           {save.isPending ? "Saving…" : template ? "Save changes" : "Create template"}
@@ -447,11 +502,6 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
           </span>
         )}
       </ActionBar>
-      {confirmingDelete && <p className="text-sm text-muted">Routines that include it will lose it.</p>}
-      <ErrorText>
-        {remove.isError && "Could not delete the template. Try again."}
-        {copy.isError && "Could not duplicate the template. Try again."}
-      </ErrorText>
     </form>
   );
 }
@@ -471,6 +521,9 @@ function ExerciseCard({
   onChange,
   onMove,
   handle,
+  sticky,
+  onSticky,
+  compact,
   onRemove,
 }: {
   exercise: DraftExercise;
@@ -482,6 +535,11 @@ function ExerciseCard({
   inSuperset: boolean;
   onChange: (change: (e: DraftExercise) => DraftExercise) => void;
   onMove: (by: -1 | 1) => void;
+  /** The user's sticky note on this exercise. */
+  sticky: string;
+  onSticky: (note: string) => void;
+  /** Show only the name, while the list is being reordered. */
+  compact: boolean;
   /** Props for the drag handle. */
   handle: ReturnType<ReturnType<typeof useDragSort>["handle"]>;
   onRemove: () => void;
@@ -529,7 +587,7 @@ function ExerciseCard({
 
   return (
     <div
-      className={`flex flex-col gap-3 rounded-xl border bg-surface p-4 ${
+      className={`flex flex-col gap-3 rounded-xl border bg-surface ${compact ? "px-4 py-2.5" : "p-4"} ${
         inSuperset
           ? "border-l-4 border-line border-l-accent"
           : "border-line"
@@ -549,7 +607,7 @@ function ExerciseCard({
             {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
           </div>
         </div>
-        <div className="flex shrink-0">
+        <div className={compact ? "hidden" : "flex shrink-0"}>
           <button type="button" className={small} disabled={first} onClick={() => onMove(-1)} aria-label={`Move ${e.name} up`}>
             ↑
           </button>
@@ -571,221 +629,216 @@ function ExerciseCard({
         </div>
       </div>
 
-      {replacing && (
-        <ExercisePicker
-          single
-          onPick={(x) => {
-            onChange((old) => replaceExercise(old, x));
-            setReplacing(false);
-            setSettingIntervals(false);
-          }}
-          onDone={() => setReplacing(false)}
-        />
-      )}
+      {/* Hidden rather than removed, so open panels keep what is typed in them. */}
+      <div className={compact ? "hidden" : "contents"}>
+        {replacing && (
+          <ExercisePicker
+            single
+            onPick={(x) => {
+              onChange((old) => replaceExercise(old, x));
+              setReplacing(false);
+              setSettingIntervals(false);
+            }}
+            onDone={() => setReplacing(false)}
+          />
+        )}
 
-      <table className="w-full text-sm">
-        <thead className="text-left text-xs text-muted">
-          <tr>
-            <th className="w-12 pb-1 font-medium">Set</th>
-            {columns.map((c) => (
-              <th key={c.key} className="pb-1 font-medium">
-                {capitalize(c.label)}
-              </th>
-            ))}
-            <th className="w-8" />
-          </tr>
-        </thead>
-        <tbody>
-          {e.sets.map((s, n) => {
-            const mark = setTypeMarks[s.setType] ?? String(++working);
-            const style = setTypeStyles[s.setType];
-            return [
-              <tr key={s.id} className={style.row}>
-                <td className={`py-1 pr-2 pl-2 ${style.stripe}`}>
-                  <button
-                    type="button"
-                    className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
-                    title={`${setTypeLabels[s.setType]}${s.targetRpe ? `, RPE ${s.targetRpe}` : ""}. Tap for type and effort.`}
-                    aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type and effort`}
-                    aria-expanded={options === s.id}
-                    onClick={() => setOptions((o) => (o === s.id ? null : s.id))}
-                  >
-                    {mark}
-                    {s.targetRpe !== null && <span className="text-[10px] font-normal text-muted">@{s.targetRpe}</span>}
-                  </button>
-                </td>
-                {columns.map((c) => (
-                  <td key={c.key} className="py-1 pr-2">
-                    <Input
-                      aria-label={`Set ${n + 1} ${c.label}`}
-                      inputMode={c.key === "reps" ? "numeric" : "decimal"}
-                      list={c.key === "duration" ? DURATION_LIST_ID : undefined}
-                      placeholder={c.placeholder}
-                      value={s[c.key]}
-                      className="px-2 py-1 text-sm"
-                      onFocus={selectAll}
-                      onChange={(ev) => setValue(s.id, { [c.key]: ev.target.value })}
-                    />
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted">
+            <tr>
+              <th className="w-12 pb-1 font-medium">Set</th>
+              {columns.map((c) => (
+                <th key={c.key} className="pb-1 font-medium">
+                  {capitalize(c.label)}
+                </th>
+              ))}
+              <th className="w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {e.sets.map((s, n) => {
+              const mark = setTypeMarks[s.setType] ?? String(++working);
+              const style = setTypeStyles[s.setType];
+              return [
+                <tr key={s.id} className={style.row}>
+                  <td className={`py-1 pr-2 pl-2 ${style.stripe}`}>
+                    <button
+                      type="button"
+                      className={`flex w-8 flex-col items-center rounded-md py-1 leading-tight font-medium tabular-nums hover:bg-raised ${style.mark}`}
+                      title={`${setTypeLabels[s.setType]}${s.targetRpe ? `, RPE ${s.targetRpe}` : ""}. Tap for type and effort.`}
+                      aria-label={`Set ${n + 1}: ${setTypeLabels[s.setType]}. Change type and effort`}
+                      aria-expanded={options === s.id}
+                      onClick={() => setOptions((o) => (o === s.id ? null : s.id))}
+                    >
+                      {mark}
+                      {s.targetRpe !== null && <span className="text-[10px] font-normal text-muted">@{s.targetRpe}</span>}
+                    </button>
                   </td>
-                ))}
-                <td className="py-1 text-right">
-                  <button
-                    type="button"
-                    className={smallDanger}
-                    aria-label={`Remove set ${n + 1}`}
-                    onClick={() => onChange((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
-                  >
-                    ×
-                  </button>
-                </td>
-              </tr>,
-              options === s.id && (
-                <tr key={`${s.id}-options`}>
-                  <td colSpan={columns.length + 2} className="pb-2">
-                    <div className="flex flex-col gap-2 rounded-lg border border-line p-2">
-                      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set type">
-                        {SET_TYPE_ORDER.map((t) => (
-                          <button
-                            key={t}
-                            type="button"
-                            aria-pressed={s.setType === t}
-                            className={s.setType === t ? chip(true) : `${chip(false)} ${setTypeStyles[t].mark}`}
-                            onClick={() => {
-                              setSet(s.id, { setType: t });
-                              setOptions(null);
-                            }}
-                          >
-                            {setTypeLabels[t]}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Target effort (RPE)">
-                        <span className="text-xs text-muted" title="Rate of perceived exertion: 10 is all-out">
-                          RPE
-                        </span>
-                        {[...new Set([...RPE_OPTIONS, ...(s.targetRpe === null ? [] : [s.targetRpe])])]
-                          .sort((a, b) => a - b)
-                          .map((r) => (
+                  {columns.map((c) => (
+                    <td key={c.key} className="py-1 pr-2">
+                      <Input
+                        aria-label={`Set ${n + 1} ${c.label}`}
+                        inputMode={c.key === "reps" ? "numeric" : "decimal"}
+                        list={c.key === "duration" ? DURATION_LIST_ID : undefined}
+                        placeholder={c.placeholder}
+                        value={s[c.key]}
+                        className="px-2 py-1 text-sm"
+                        onFocus={selectAll}
+                        onChange={(ev) => setValue(s.id, { [c.key]: ev.target.value })}
+                      />
+                    </td>
+                  ))}
+                  <td className="py-1 text-right">
+                    <button
+                      type="button"
+                      className={smallDanger}
+                      aria-label={`Remove set ${n + 1}`}
+                      onClick={() => onChange((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
+                    >
+                      ×
+                    </button>
+                  </td>
+                </tr>,
+                options === s.id && (
+                  <tr key={`${s.id}-options`}>
+                    <td colSpan={columns.length + 2} className="pb-2">
+                      <div className="flex flex-col gap-2 rounded-lg border border-line p-2">
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Set type">
+                          {SET_TYPE_ORDER.map((t) => (
                             <button
-                              key={r}
+                              key={t}
                               type="button"
-                              aria-pressed={s.targetRpe === r}
-                              className={chip(s.targetRpe === r)}
-                              onClick={() => setSet(s.id, { targetRpe: s.targetRpe === r ? null : r })}
+                              aria-pressed={s.setType === t}
+                              className={s.setType === t ? chip(true) : `${chip(false)} ${setTypeStyles[t].mark}`}
+                              onClick={() => {
+                                setSet(s.id, { setType: t });
+                                setOptions(null);
+                              }}
                             >
-                              {r}
+                              {setTypeLabels[t]}
                             </button>
                           ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Target effort (RPE)">
+                          <span className="text-xs text-muted" title="Rate of perceived exertion: 10 is all-out">
+                            RPE
+                          </span>
+                          {[...new Set([...RPE_OPTIONS, ...(s.targetRpe === null ? [] : [s.targetRpe])])]
+                            .sort((a, b) => a - b)
+                            .map((r) => (
+                              <button
+                                key={r}
+                                type="button"
+                                aria-pressed={s.targetRpe === r}
+                                className={chip(s.targetRpe === r)}
+                                onClick={() => setSet(s.id, { targetRpe: s.targetRpe === r ? null : r })}
+                              >
+                                {r}
+                              </button>
+                            ))}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                </tr>
-              ),
-            ];
-          })}
-        </tbody>
-      </table>
+                    </td>
+                  </tr>
+                ),
+              ];
+            })}
+          </tbody>
+        </table>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <button
-          type="button"
-          className="font-medium text-foreground hover:underline"
-          onClick={() =>
-            onChange((x) => {
-              const prev = x.sets.at(-1);
-              // A new set copies the last one, which is usually what comes next.
-              const next = prev ? { ...prev, id: crypto.randomUUID() } : emptySet();
-              return { ...x, sets: [...x.sets, next] };
-            })
-          }
-        >
-          + Add set
-        </button>
-        <label className="flex items-center gap-2 text-muted">
-          Rest
-          <Select
-            className="w-auto px-2 py-1 text-sm"
-            value={e.restSeconds ?? ""}
-            onChange={(ev) =>
-              onChange((x) => ({ ...x, restSeconds: ev.target.value ? Number(ev.target.value) : null }))
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <button
+            type="button"
+            className="font-medium text-foreground hover:underline"
+            onClick={() =>
+              onChange((x) => {
+                const prev = x.sets.at(-1);
+                // A new set copies the last one, which is usually what comes next.
+                const next = prev ? { ...prev, id: crypto.randomUUID() } : emptySet();
+                return { ...x, sets: [...x.sets, next] };
+              })
             }
           >
-            <option value="">Default</option>
-            {restOptions.map((s) => (
-              <option key={s} value={s}>
-                {formatDuration(s)}
-              </option>
-            ))}
-          </Select>
-        </label>
-        {e.trackingType === "weight_reps" && (
-          <label
-            className="flex items-center gap-2 text-muted"
-            title="Starts from last time's weights, and adds this when every working set hit its reps"
-          >
-            Auto increase
+            + Add set
+          </button>
+          <label className="flex items-center gap-2 text-muted">
+            Rest
             <Select
-              className="w-auto px-2 py-1 text-sm"
-              value={e.progression}
-              onChange={(ev) => onChange((x) => ({ ...x, progression: ev.target.value }))}
+              className="w-auto! py-1! pl-2! text-sm"
+              value={e.restSeconds ?? ""}
+              onChange={(ev) =>
+                onChange((x) => ({ ...x, restSeconds: ev.target.value ? Number(ev.target.value) : null }))
+              }
             >
-              <option value="">Off</option>
-              {progressionOptions.map((p) => (
-                <option key={p} value={p}>
-                  +{p} {weightUnit(unit)}
+              <option value="">Default</option>
+              {restOptions.map((s) => (
+                <option key={s} value={s}>
+                  {formatDuration(s)}
                 </option>
               ))}
             </Select>
           </label>
-        )}
-        {timedType(e.trackingType) && !settingIntervals && (
-          <span className="flex items-center gap-2 text-muted">
-            <button type="button" className="hover:text-foreground" onClick={() => setSettingIntervals(true)}>
-              {e.intervals
-                ? `Intervals ${formatDuration(e.intervals.work)} on, ${formatDuration(e.intervals.rest)} off × ${e.intervals.rounds}`
-                : "Set intervals"}
-            </button>
-            {e.intervals && (
-              <button type="button" aria-label="Remove intervals" className="text-danger" onClick={() => onChange((x) => ({ ...x, intervals: null }))}>
-                ×
+          {e.trackingType === "weight_reps" && (
+            <label
+              className="flex items-center gap-2 text-muted"
+              title="Starts from last time's weights, and adds this when every working set hit its reps"
+            >
+              Auto increase
+              <Select
+                className="w-auto! py-1! pl-2! text-sm"
+                value={e.progression}
+                onChange={(ev) => onChange((x) => ({ ...x, progression: ev.target.value }))}
+              >
+                <option value="">Off</option>
+                {progressionOptions.map((p) => (
+                  <option key={p} value={p}>
+                    +{p} {weightUnit(unit)}
+                  </option>
+                ))}
+              </Select>
+            </label>
+          )}
+          {timedType(e.trackingType) && !settingIntervals && (
+            <span className="flex items-center gap-2 text-muted">
+              <button type="button" className="hover:text-foreground" onClick={() => setSettingIntervals(true)}>
+                {e.intervals
+                  ? `Intervals ${formatDuration(e.intervals.work)} on, ${formatDuration(e.intervals.rest)} off × ${e.intervals.rounds}`
+                  : "Set intervals"}
               </button>
-            )}
-          </span>
+              {e.intervals && (
+                <button type="button" aria-label="Remove intervals" className="text-danger" onClick={() => onChange((x) => ({ ...x, intervals: null }))}>
+                  ×
+                </button>
+              )}
+            </span>
+          )}
+          {canLink && (
+            <label className="flex items-center gap-2 text-muted">
+              <input
+                type="checkbox"
+                checked={e.linked}
+                onChange={(ev) => onChange((x) => ({ ...x, linked: ev.target.checked }))}
+              />
+              Superset with above
+            </label>
+          )}
+        </div>
+        {settingIntervals && (
+          <IntervalSetup
+            exerciseId={e.exerciseId}
+            initial={e.intervals}
+            saving
+            onCancel={() => setSettingIntervals(false)}
+            onStart={(plan) => {
+              setSettingIntervals(false);
+              onChange((x) => ({ ...x, intervals: plan }));
+            }}
+          />
         )}
-        {canLink && (
-          <label className="flex items-center gap-2 text-muted">
-            <input
-              type="checkbox"
-              checked={e.linked}
-              onChange={(ev) => onChange((x) => ({ ...x, linked: ev.target.checked }))}
-            />
-            Superset with above
-          </label>
-        )}
+        <ClosedNotes filled={!!sticky} label="Sticky note">
+          <StickyNote name={e.name} value={sticky} onChange={onSticky} />
+        </ClosedNotes>
       </div>
-      {settingIntervals && (
-        <IntervalSetup
-          exerciseId={e.exerciseId}
-          initial={e.intervals}
-          saving
-          onCancel={() => setSettingIntervals(false)}
-          onStart={(plan) => {
-            setSettingIntervals(false);
-            onChange((x) => ({ ...x, intervals: plan }));
-          }}
-        />
-      )}
-      <ClosedNotes filled={!!e.notes}>
-        <Textarea
-          aria-label={`Notes for ${e.name}`}
-          placeholder="Notes, copied into each workout"
-          value={e.notes}
-          maxLength={1000}
-          rows={1}
-          onChange={(ev) => onChange((x) => ({ ...x, notes: ev.target.value }))}
-          className="field-sizing-content resize-none text-sm"
-        />
-      </ClosedNotes>
     </div>
   );
 }

@@ -5,9 +5,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
+import { ApiError, checkExercises, excluded, saveStickyNote, type Tx } from "./_shared";
 
-const { exercise, routineItem, template, templateExercise, templateFolder, templateSet, workout } = schema;
+const { exercise, exerciseNote, routineItem, template, templateExercise, templateFolder, templateSet, workout } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -44,7 +44,15 @@ const exerciseBody = z.object({
     .default(null),
   /** Kilograms added to last time's weights when every working set hit its target reps. Null = off. */
   progressionKg: z.number().min(0).max(100).nullable().default(null),
+  /** Copied into each workout as that workout's note. */
   notes: text(1000).nullable().default(null),
+  stickyNote: z
+    .string()
+    .trim()
+    .max(1000)
+    .nullable()
+    .optional()
+    .describe("The user's sticky note on this exercise, shown every time they do it, in any workout. Use this for cues. Null clears it; leave it out to keep it."),
   sets: z.array(setBody).max(50).default([]),
 });
 
@@ -90,6 +98,8 @@ async function writeContent(tx: Tx, userId: string, templateId: string, exercise
     throw new ApiError(400, "duplicate_id");
   }
   await checkExercises(tx, userId, rows.map((r) => r.exerciseId));
+  const stickies = new Map(rows.flatMap((r) => (r.stickyNote === undefined ? [] : [[r.exerciseId, r.stickyNote] as const])));
+  for (const [exerciseId, note] of stickies) await saveStickyNote(tx, userId, exerciseId, note);
 
   const now = new Date();
   const revive = { updatedAt: now, deletedAt: null };
@@ -196,6 +206,7 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
       intervals: templateExercise.intervals,
       progressionKg: templateExercise.progressionKg,
       notes: templateExercise.notes,
+      stickyNote: exerciseNote.note,
       exercise: {
         name: exercise.name,
         trackingType: exercise.trackingType,
@@ -205,6 +216,10 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
     })
     .from(templateExercise)
     .innerJoin(exercise, eq(exercise.id, templateExercise.exerciseId))
+    .leftJoin(
+      exerciseNote,
+      and(eq(exerciseNote.exerciseId, templateExercise.exerciseId), eq(exerciseNote.userId, userId), isNull(exerciseNote.deletedAt)),
+    )
     .where(and(eq(templateExercise.templateId, id), isNull(templateExercise.deletedAt)))
     .orderBy(asc(templateExercise.position));
 

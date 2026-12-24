@@ -114,6 +114,9 @@ function toBody(d: Draft, unit: UnitSystem): { body: Body } | { error: string } 
   };
 }
 
+/** Add menus fit their label, not their longest option, and match the button beside them. */
+const addSelect = "w-auto! max-w-full field-sizing-content text-sm font-medium";
+
 /** Create a routine (no `routine`) or edit one. */
 export function RoutineEditor({ routine }: { routine?: RoutineDetail }) {
   const unit = useProfile().data?.unitSystem;
@@ -354,7 +357,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         ))}
       </ol>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-stretch gap-2">
         <Button
           type="button"
           variant="secondary"
@@ -362,14 +365,14 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         >
           Add task
         </Button>
-        <Select aria-label="Add something to log" value="" onChange={(e) => addLog(e.target.value)} className="w-auto!">
+        <Select aria-label="Add something to log" value="" onChange={(e) => addLog(e.target.value)} className={addSelect}>
           <option value="">Log something…</option>
           <option value="water">Water</option>
           <option value="weight">Weigh-in</option>
           <option value="mood">Mood</option>
         </Select>
         {(stack.data?.length ?? 0) > 0 ? (
-          <Select aria-label="Add a supplement or medication" value="" onChange={(e) => addSupplement(e.target.value)} className="w-auto!">
+          <Select aria-label="Add a supplement or medication" value="" onChange={(e) => addSupplement(e.target.value)} className={addSelect}>
             <option value="">{stack.data!.some((s) => s.kind === "medication") ? "Add supplement or medication…" : "Add supplement…"}</option>
             {(["supplement", "medication"] as const).map((kind) => {
               const list = stack.data!.filter((s) => s.kind === kind);
@@ -389,7 +392,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           </Select>
         ) : (
           stack.isSuccess && (
-            <Link href="/nutrition" className="text-sm font-medium text-accent">
+            <Link href="/nutrition" className="self-center text-sm font-medium text-accent">
               Add supplements →
             </Link>
           )
@@ -399,7 +402,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
             aria-label="Add a workout template"
             value=""
             onChange={(e) => addTemplate(e.target.value)}
-            className="w-auto!"
+            className={addSelect}
           >
             <option value="">Add workout template…</option>
             {folders.map((f) => {
@@ -422,7 +425,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           </Select>
         ) : (
           library.isSuccess && (
-            <Link href={`${TEMPLATES_PATH}/new`} className="text-sm font-medium text-accent">
+            <Link href={`${TEMPLATES_PATH}/new`} className="self-center text-sm font-medium text-accent">
               Make a workout template →
             </Link>
           )
@@ -430,6 +433,10 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
       </div>
 
       <ErrorText>{problem ?? (save.isError && "Could not save the routine. Try again.")}</ErrorText>
+      <ErrorText>
+        {remove.isError && "Could not delete the routine. Try again."}
+        {copy.isError && "Could not duplicate the routine. Try again."}
+      </ErrorText>
       <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!routine && !dirty)}>
           {save.isPending ? "Saving…" : routine ? "Save changes" : "Create routine"}
@@ -465,10 +472,6 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
           </span>
         )}
       </ActionBar>
-      <ErrorText>
-        {remove.isError && "Could not delete the routine. Try again."}
-        {copy.isError && "Could not duplicate the routine. Try again."}
-      </ErrorText>
     </form>
   );
 }

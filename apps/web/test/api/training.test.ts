@@ -34,6 +34,20 @@ test("templates: create, read, replace, delete", async () => {
   assert.equal((await me.call("GET", `/templates/${id}`)).status, 404);
 });
 
+test("templates: a sticky note belongs to the exercise", async () => {
+  const made = await me.call("POST", "/templates", { name: "Cues", exercises: [{ exerciseId, stickyNote: "Elbows in", sets: [{}] }] });
+  assert.equal(made.body.exercises[0].stickyNote, "Elbows in");
+  assert.equal(made.body.exercises[0].notes, null);
+  assert.equal((await me.call("GET", `/exercises/${exerciseId}`)).body.stickyNote, "Elbows in");
+  assert.equal((await other.call("GET", `/exercises/${exerciseId}`)).body.stickyNote, null, "someone else doesn't see it");
+
+  const kept = await me.call("PUT", `/templates/${made.body.id}`, { name: "Cues", exercises: [{ exerciseId, sets: [{}] }] });
+  assert.equal(kept.body.exercises[0].stickyNote, "Elbows in", "left out, it stays");
+  const cleared = await me.call("PUT", `/templates/${made.body.id}`, { name: "Cues", exercises: [{ exerciseId, stickyNote: null, sets: [{}] }] });
+  assert.equal(cleared.body.exercises[0].stickyNote, null);
+  await me.call("DELETE", `/templates/${made.body.id}`);
+});
+
 test("templates: intervals carry into a workout started from them", async () => {
   const intervals = { work: 60, rest: 30, rounds: 8 };
   const made = await me.call("POST", "/templates", { name: "Rope", exercises: [{ exerciseId, intervals, sets: [{}] }] });

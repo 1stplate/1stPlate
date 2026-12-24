@@ -65,7 +65,14 @@ test("replace an exercise in a template and keep its sets", async ({ page }) => 
   await replace("Back Squat (Barbell)", "Bench Press (Barbell)");
   const [bench, ...rest] = await saved();
   expect(rest).toEqual([]);
-  expect(bench).toEqual({ ...before.exercises[0], exerciseId: idOf("Bench Press (Barbell)"), exercise: bench.exercise });
+  // The older template note becomes the exercise's sticky note.
+  expect(bench).toEqual({
+    ...before.exercises[0],
+    exerciseId: idOf("Bench Press (Barbell)"),
+    exercise: bench.exercise,
+    notes: null,
+    stickyNote: "Slow",
+  });
   expect(bench.exercise.name).toBe("Bench Press (Barbell)");
 
   // Tracked differently: reps stay, the weight goes.
@@ -73,4 +80,54 @@ test("replace an exercise in a template and keep its sets", async ({ page }) => 
   const [pushUp] = await saved();
   expect(pushUp.sets).toEqual(bench.sets.map((s: object) => ({ ...s, targetWeightKg: null })));
   expect(pushUp.restSeconds).toBe(120);
+});
+
+test("reorder, note and preview a template", async ({ page }) => {
+  const exercises = await (await page.request.get("/api/v1/exercises")).json();
+  const names = ["Back Squat (Barbell)", "Bench Press (Barbell)", "Push-Up"];
+  const set = { targetRepsMin: 8, targetRepsMax: 12 };
+  const res = await page.request.post("/api/v1/templates", {
+    data: {
+      name: "Full body",
+      exercises: names.map((name) => ({ exerciseId: exercises.find((e: { name: string }) => e.name === name).id, sets: Array(6).fill(set) })),
+    },
+  });
+  const { id } = await res.json();
+  await page.goto(`/fitness/templates/${id}`);
+
+  const headings = page.getByRole("listitem").getByRole("heading");
+  await expect(headings).toHaveText(names);
+  await page.getByRole("button", { name: "+ Sticky note" }).first().click();
+  await page.getByRole("textbox", { name: "Sticky note for Back Squat (Barbell)" }).fill("Knees out");
+
+  // Dragging shows only names, so one short move passes both others.
+  const grip = (await page.getByTitle("Drag to move").first().boundingBox())!;
+  const x = grip.x + grip.width / 2;
+  const y = grip.y + grip.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 10);
+  await expect(page.getByRole("textbox", { name: "Set 1 Reps" })).toHaveCount(0);
+  await page.mouse.move(x, y + 170, { steps: 5 });
+  await page.mouse.up();
+  await expect(headings).toHaveText([names[1], names[2], names[0]]);
+  await expect(page.getByRole("textbox", { name: "Set 1 Reps" })).toHaveCount(3);
+
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const saved = await (await page.request.get(`/api/v1/templates/${id}`)).json();
+  expect(saved.exercises.map((e: { stickyNote: string | null }) => e.stickyNote)).toEqual([null, null, "Knees out"]);
+
+  await page.goto("/fitness/workout");
+  await page.getByRole("button", { name: "Full body options" }).click();
+  await page.getByRole("button", { name: "Preview" }).click();
+  const preview = page.getByRole("dialog", { name: "Full body preview" });
+  await expect(preview.getByText("6 × 8-12 reps")).toHaveCount(3);
+  await preview.getByRole("button", { name: "Close" }).click();
+  await expect(preview).toHaveCount(0);
+
+  // Only the exercise with a sticky note shows one.
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: /^Sticky note for/ })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Sticky note for Back Squat (Barbell)" })).toHaveValue("Knees out");
 });

@@ -40,6 +40,16 @@ export async function checkExercises(tx: Tx, userId: string, ids: string[]) {
   if (found.length !== referenced.length) throw new ApiError(400, "unknown_exercise");
 }
 
+/** Saves the user's sticky note on an exercise; null or empty clears it. */
+export async function saveStickyNote(tx: Tx | typeof db, userId: string, exerciseId: string, note: string | null) {
+  const { exerciseNote } = schema;
+  const values = { note: note ?? "", deletedAt: note ? null : new Date() };
+  await tx
+    .insert(exerciseNote)
+    .values({ userId, exerciseId, ...values })
+    .onConflictDoUpdate({ target: [exerciseNote.userId, exerciseNote.exerciseId], set: { ...values, updatedAt: new Date() } });
+}
+
 /** The user's time zone, which decides the calendar day a record belongs to. */
 export async function timeZoneOf(userId: string) {
   const { profile } = schema;

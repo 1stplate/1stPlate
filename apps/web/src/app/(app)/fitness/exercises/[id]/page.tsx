@@ -147,7 +147,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
               {kinds.length > 1 && (
                 <Select
                   aria-label="Chart measure"
-                  className="w-auto px-2 py-1 text-sm"
+                  className="w-auto! py-1! pl-2! text-sm"
                   value={kind}
                   onChange={(ev) => setKind(ev.target.value as RecordKind)}
                 >
