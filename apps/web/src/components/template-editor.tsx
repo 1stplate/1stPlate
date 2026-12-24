@@ -62,6 +62,14 @@ type Draft = { name: string; notes: string; folderId: string; exercises: DraftEx
 
 const timedType = (t: TrackingType) => t === "duration" || t === "distance_duration";
 
+/** The set fields each tracking type shows, in column order. */
+const SET_FIELDS: Record<TrackingType, ("reps" | "weight" | "duration" | "distance")[]> = {
+  weight_reps: ["weight", "reps"],
+  bodyweight_reps: ["reps"],
+  duration: ["duration"],
+  distance_duration: ["distance", "duration"],
+};
+
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 /** Auto increase choices, in the user's weight unit. */
 const PROGRESSION_OPTIONS: Record<"kg" | "lb", string[]> = { kg: ["1", "2.5", "5"], lb: ["2.5", "5", "10"] };
@@ -175,6 +183,27 @@ function detach(list: DraftExercise[], index: number): DraftExercise[] {
   return list
     .filter((_, i) => i !== index)
     .map((e, i) => (i === 0 || (i === index && !removed.linked) ? { ...e, linked: false } : e));
+}
+
+/**
+ * `e` as a different exercise, keeping its sets, rest, notes and superset. If
+ * the new one is tracked differently, set values they don't share are cleared.
+ */
+function replaceExercise(e: DraftExercise, by: { id: string; name: string; trackingType: TrackingType }): DraftExercise {
+  const next = { ...e, exerciseId: by.id, name: by.name, trackingType: by.trackingType };
+  if (by.trackingType === e.trackingType) return next;
+  const kept = SET_FIELDS[by.trackingType].filter((f) => SET_FIELDS[e.trackingType].includes(f));
+  return {
+    ...next,
+    sets: e.sets.map((s) => ({
+      ...s,
+      reps: "",
+      weight: "",
+      duration: "",
+      distance: "",
+      ...Object.fromEntries(kept.map((f) => [f, s[f]])),
+    })),
+  };
 }
 
 /** Create a template (no `template`) or edit one. `folderId` is the folder a new one goes in. */
@@ -458,6 +487,7 @@ function ExerciseCard({
   onRemove: () => void;
 }) {
   const [settingIntervals, setSettingIntervals] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const setSet = (id: string, patch: Partial<DraftSet>) =>
     onChange((x) => ({ ...x, sets: x.sets.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 
@@ -476,19 +506,15 @@ function ExerciseCard({
     ? PROGRESSION_OPTIONS[weightUnit(unit)]
     : [...PROGRESSION_OPTIONS[weightUnit(unit)], e.progression].sort((a, b) => Number(a) - Number(b));
 
-  const columns: { key: "reps" | "weight" | "duration" | "distance"; label: string; placeholder: string }[] =
-    {
-      weight_reps: [
-        { key: "weight", label: weightUnit(unit), placeholder: "–" } as const,
-        { key: "reps", label: "Reps", placeholder: "8-12" } as const,
-      ],
-      bodyweight_reps: [{ key: "reps", label: "Reps", placeholder: "8-12" } as const],
-      duration: [{ key: "duration", label: "Time", placeholder: "1:00" } as const],
-      distance_duration: [
-        { key: "distance", label: distanceUnit(unit), placeholder: "–" } as const,
-        { key: "duration", label: "Time", placeholder: "20:00" } as const,
-      ],
-    }[e.trackingType];
+  const columns = SET_FIELDS[e.trackingType].map(
+    (key) =>
+      ({
+        weight: { key, label: weightUnit(unit), placeholder: "–" },
+        reps: { key, label: "Reps", placeholder: "8-12" },
+        distance: { key, label: distanceUnit(unit), placeholder: "–" },
+        duration: { key, label: "Time", placeholder: e.trackingType === "duration" ? "1:00" : "20:00" },
+      })[key],
+  );
 
   const restOptions = e.restSeconds !== null && !REST_OPTIONS.includes(e.restSeconds)
     ? [...REST_OPTIONS, e.restSeconds].sort((a, b) => a - b)
@@ -530,11 +556,32 @@ function ExerciseCard({
           <button type="button" className={small} disabled={last} onClick={() => onMove(1)} aria-label={`Move ${e.name} down`}>
             ↓
           </button>
+          <button
+            type="button"
+            className={small}
+            onClick={() => setReplacing((r) => !r)}
+            aria-expanded={replacing}
+            aria-label={`Replace ${e.name}`}
+          >
+            Replace
+          </button>
           <button type="button" className={smallDanger} onClick={onRemove} aria-label={`Remove ${e.name}`}>
             Remove
           </button>
         </div>
       </div>
+
+      {replacing && (
+        <ExercisePicker
+          single
+          onPick={(x) => {
+            onChange((old) => replaceExercise(old, x));
+            setReplacing(false);
+            setSettingIntervals(false);
+          }}
+          onDone={() => setReplacing(false)}
+        />
+      )}
 
       <table className="w-full text-sm">
         <thead className="text-left text-xs text-muted">
