@@ -88,15 +88,15 @@
   }
 }
 
-/* Type per finish; only Notebook changes it. */
+/* Type per finish; Notebook and Glass change it. */
 :root {
   --t-font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --t-font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 /*
- * Notebook: pencil on ruled paper, blue ink, highlighter for "done". The only
- * finish that also changes type and shape (see the Notebook section below).
+ * Notebook: pencil on ruled paper, blue ink, highlighter for "done". It also
+ * changes type and shape (see the Notebook section below).
  */
 [data-theme="notebook"] {
   --t-bg: #f7f4ea;
@@ -130,6 +130,46 @@
     --t-danger-soft: rgb(255 138 122 / 0.12);
     --t-rule: rgb(255 255 255 / 0.06);
     --t-margin: rgb(255 138 122 / 0.25);
+  }
+}
+
+/*
+ * Glass: see-through panels over a mountain lake (public/glass-*.svg). Its
+ * shape, blur and backdrop are in the Glass section below.
+ */
+[data-theme="glass"] {
+  --t-bg: #cfe2f3;
+  --t-surface: rgb(255 255 255 / 0.62);
+  --t-raised: rgb(255 255 255 / 0.6);
+  --t-line: rgb(20 50 90 / 0.16);
+  --t-text: #0c1b2e;
+  --t-muted: #3a4c63;
+  --t-accent: #0a55b0;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(10 85 176 / 0.13);
+  --t-danger: #a81c12;
+  --t-danger-soft: rgb(168 28 18 / 0.1);
+  --t-bar: rgb(235 244 252 / 0.84);
+  --t-shine: rgb(255 255 255 / 0.7);
+  --t-scene: linear-gradient(rgb(255 255 255 / 0.18), rgb(255 255 255 / 0.18)), url("/glass-light.svg");
+  --t-font-mono: var(--font-geist-sans), system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="glass"] {
+    --t-bg: #0d1f45;
+    --t-surface: rgb(10 20 46 / 0.56);
+    --t-raised: rgb(255 255 255 / 0.1);
+    --t-line: rgb(255 255 255 / 0.16);
+    --t-text: #f5f8ff;
+    --t-muted: #bccae6;
+    --t-accent: #6cc8ff;
+    --t-on-accent: #06182e;
+    --t-accent-soft: rgb(108 200 255 / 0.18);
+    --t-danger: #ff9d8f;
+    --t-danger-soft: rgb(255 157 143 / 0.16);
+    --t-bar: rgb(10 20 46 / 0.82);
+    --t-shine: rgb(255 255 255 / 0.14);
+    --t-scene: linear-gradient(rgb(6 14 38 / 0.5), rgb(6 14 38 / 0.5)), url("/glass-dark.svg");
   }
 }
 
@@ -217,6 +257,107 @@ body {
   font-weight: 700;
   /* Caveat runs small; match Geist's x-height so layouts keep their size. */
   font-size-adjust: 0.5;
+}
+
+/*
+ * Glass shape. Unlayered, so these win over Tailwind utilities. Panels blur
+ * what is behind them, corners are rounder, and the navigation floats.
+ */
+html[data-theme="glass"] body::before {
+  content: "";
+  position: fixed;
+  /* Taller than the screen, so phone browser bars sliding away show no gap. */
+  inset: 0 0 auto;
+  height: 100lvh;
+  z-index: -1;
+  background: var(--t-scene) center / cover no-repeat;
+}
+html[data-theme="glass"] body {
+  background: none;
+}
+html[data-theme="glass"] {
+  background: var(--t-bg);
+}
+/* The finish picker's preview. */
+button[data-theme="glass"] {
+  background: var(--t-scene) center / cover no-repeat;
+}
+html[data-theme="glass"] :is(.bg-surface.rounded-xl, .bg-accent-soft.rounded-xl, .bg-surface.shadow-lg, aside.bg-surface, nav.bg-surface) {
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--t-shine), 0 8px 28px rgb(4 12 32 / 0.14);
+}
+/* Outlined boxes that sit straight on the page in other finishes need a fill here. */
+html[data-theme="glass"] main .border.rounded-xl:not(.bg-surface, .bg-raised, .bg-background, .bg-accent-soft, .bg-accent, .rounded-xl .rounded-xl) {
+  background: var(--t-surface);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+/* Blur would trap a menu's click-away layer inside the card, so an open menu's card goes without. */
+html[data-theme="glass"] main .border.rounded-xl:has(.fixed) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--t-bg) 88%, transparent);
+}
+/* Things that float over content are less see-through, so text behind doesn't show. */
+html[data-theme="glass"] :is(.bg-surface.shadow-lg, aside.bg-surface, nav.bg-surface) {
+  background: var(--t-bar);
+}
+html[data-theme="glass"] .bg-surface.shadow-lg {
+  background: color-mix(in srgb, var(--t-bg) 90%, transparent);
+}
+html[data-theme="glass"] main .sticky.bg-background,
+html[data-theme="glass"] [aria-hidden].fixed.bg-background {
+  background: var(--t-bar);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+html[data-theme="glass"] .rounded-xl {
+  border-radius: 1.375rem;
+}
+html[data-theme="glass"] :is(.rounded-lg, .rounded-md) {
+  border-radius: 0.875rem;
+}
+/* Every number and label in one typeface, with figures that line up. */
+html[data-theme="glass"] .font-mono {
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme="glass"] .label {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[data-theme="glass"] option {
+  background: var(--t-bg);
+  color: var(--t-text);
+}
+@media (min-width: 48rem) {
+  html[data-theme="glass"] {
+    --sidebar-w: 16.5rem;
+  }
+  html[data-theme="glass"] aside.bg-surface {
+    inset: 0.75rem auto 0.75rem 0.75rem;
+    width: 15rem;
+    border: 1px solid var(--t-line);
+    border-radius: 1.75rem;
+  }
+}
+@media (max-width: 47.99rem) {
+  html[data-theme="glass"]:not([data-typing]) {
+    --tabbar-h: calc(4.625rem + max(0.5rem, env(safe-area-inset-bottom)));
+  }
+  html[data-theme="glass"] nav.bg-surface {
+    margin: 0 0.75rem max(0.5rem, env(safe-area-inset-bottom));
+    padding: 0.25rem;
+    border: 1px solid var(--t-line);
+    border-radius: 1.75rem;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme="glass"] {
+    --t-surface: var(--t-bg);
+    --t-bar: var(--t-bg);
+  }
 }
 
 /* Small all-caps labels in mono: section eyebrows, tags, stat captions. */
