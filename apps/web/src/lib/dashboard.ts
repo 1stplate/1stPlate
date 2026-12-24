@@ -5,6 +5,7 @@ import { useProfile } from "@/lib/profile";
 
 /** Dashboard widgets in page order. Keep the ids in step with `DASHBOARD_WIDGETS` in `server/routes/profile.ts`. */
 export const WIDGETS = [
+  { id: "health", name: "Health score", note: "Your score and fitness age" },
   { id: "check-in", name: "Weekly check-in", note: "Shows when your check-in is due" },
   { id: "routines", name: "Routines", note: "Today's routines" },
   { id: "goals", name: "Goals", note: "Progress toward your goals" },

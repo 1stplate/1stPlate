@@ -19,6 +19,7 @@ const isTimeZone = (tz: string) => {
 
 /** Widgets the dashboard can show or hide. */
 export const DASHBOARD_WIDGETS = [
+  "health",
   "check-in",
   "routines",
   "goals",

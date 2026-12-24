@@ -2,6 +2,7 @@
 
 import { BloodWorkLink } from "@/components/blood";
 import { CheckIns } from "@/components/mood";
+import { HealthLink } from "@/components/health";
 import { MeasurementLinks } from "@/components/measurements";
 import { SleepLink } from "@/components/sleep";
 import { SupplementsCard } from "@/components/supplements-card";
@@ -14,6 +15,7 @@ export default function ReadinessPage() {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
       <PageHeader title="Readiness" />
+      <HealthLink />
       <CheckIns />
       <SleepLink />
       <WeeklyCheckInLink />
