@@ -1,10 +1,10 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, desc, eq, gte, isNull, lt } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { BLOOD_PREFIX } from "@/lib/blood";
-import { inRange, METRIC_NAMES, METRICS } from "@/lib/metrics";
+import { GOAL_METRICS, inRange, METRIC_NAMES, METRICS, type Metric } from "@/lib/metrics";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 
@@ -65,6 +65,30 @@ export const measurementRoutes = new Hono<AuthEnv>()
       .orderBy(desc(measurement.recordedAt))
       .limit(limit);
     return c.json(rows, 200);
+  })
+  // Body, size and heart metrics with anything logged: the latest value and the one before.
+  .get("/latest", async (c) => {
+    const ranked = db.$with("ranked").as(
+      db
+        .select({ ...columns, n: sql<number>`row_number() over (partition by ${measurement.metric} order by ${measurement.recordedAt} desc)`.as("n") })
+        .from(measurement)
+        .where(and(eq(measurement.userId, c.get("user").id), inArray(measurement.metric, GOAL_METRICS), isNull(measurement.deletedAt))),
+    );
+    const rows = await db.with(ranked).select().from(ranked).where(lte(ranked.n, 2)).orderBy(ranked.metric, ranked.n);
+    return c.json(
+      rows
+        .filter((r) => Number(r.n) === 1)
+        .map((r) => {
+          const before = rows.find((p) => p.metric === r.metric && Number(p.n) === 2);
+          return {
+            metric: r.metric as Metric,
+            value: r.value,
+            recordedAt: r.recordedAt,
+            previous: before ? { value: before.value, recordedAt: before.recordedAt } : null,
+          };
+        }),
+      200,
+    );
   })
   .post("/", zValidator("json", createBody), async (c) => {
     const body = c.req.valid("json");

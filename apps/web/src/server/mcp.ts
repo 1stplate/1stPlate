@@ -14,6 +14,7 @@ import { goalInput } from "./routes/goals";
 import { importInput } from "./routes/import";
 import { measurementInput } from "./routes/measurements";
 import { moodInput } from "./routes/mood";
+import { sleepInput } from "./routes/sleep";
 import { stressInput } from "./routes/stress";
 import { LIFE_AREAS_TEXT, weeklyCheckInInput } from "./routes/weekly-check-ins";
 import { nutritionInput } from "./routes/nutrition";
@@ -616,7 +617,7 @@ export function coachTools(call: Call): CoachTool[] {
     "get_measurements",
     {
       title: "Measurements",
-      description: "Logged values of one metric (body mass in kg, body fat as a fraction, sizes in m, water in L, …), newest first.",
+      description: "Logged values of one metric (body mass in kg, body fat as a fraction, sizes in m, VO2 max in mL/kg/min, resting heart rate in bpm, HRV in ms, water in L), newest first.",
       inputSchema: z.object({
         metric: z.enum(METRIC_NAMES),
         from: z.iso.datetime({ offset: true }).optional(),
@@ -797,6 +798,34 @@ export function coachTools(call: Call): CoachTool[] {
     "delete_stress",
     { title: "Delete stress", description: "Delete a day's stress check-in.", inputSchema: z.object({ day: stressInput.day }), annotations: DELETE },
     async ({ day }) => text(await call("DELETE", `/stress/${day}`)),
+  );
+
+  tool(
+    "get_sleep",
+    {
+      title: "Sleep",
+      description: "Nights between two days, oldest first, with a score (0 to 100) and what made it up. A night belongs to the day the person woke up.",
+      inputSchema: z.object({ from: sleepInput.day, to: sleepInput.day }),
+      annotations: READ,
+    },
+    async ({ from, to }) => text(await call("GET", `/sleep${q({ from, to })}`)),
+  );
+
+  tool(
+    "log_sleep",
+    {
+      title: "Log sleep",
+      description: "Record a night's sleep under the day the person woke up, replacing any there. Times awake, deep and REM are in seconds; quality is 1 (awful) to 5 (great).",
+      inputSchema: z.object({ day: sleepInput.day, night: sleepInput.night }),
+      annotations: WRITE,
+    },
+    async ({ day, night }) => text(await call("PUT", `/sleep/${day}`, night)),
+  );
+
+  tool(
+    "delete_sleep",
+    { title: "Delete sleep", description: "Delete a night's sleep.", inputSchema: z.object({ day: sleepInput.day }), annotations: DELETE },
+    async ({ day }) => text(await call("DELETE", `/sleep/${day}`)),
   );
 
   tool(

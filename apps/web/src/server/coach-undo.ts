@@ -7,6 +7,7 @@ import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
 import { recipeInput } from "./routes/recipes";
 import { routineInput } from "./routes/routines";
+import { sleepInput } from "./routes/sleep";
 import { stressInput } from "./routes/stress";
 import { supplementInput } from "./routes/supplements";
 import { templateInput } from "./routes/templates";
@@ -160,6 +161,15 @@ export const UNDO: Record<string, UndoPlan> = {
 
   log_mood: daily("/mood", moodInput.checkIn),
   log_stress: daily("/stress", stressInput.checkIn),
+  log_sleep: {
+    before: async (args, call) => {
+      const day = String(args.day);
+      const [old] = (await call("GET", `/sleep?from=${day}&to=${day}`)) as unknown[];
+      if (!old) return [{ method: "DELETE", path: `/sleep/${day}` }];
+      const body = fit(sleepInput.night, old);
+      return body === null ? null : [{ method: "PUT", path: `/sleep/${day}`, body }];
+    },
+  },
   log_weekly_check_in: {
     before: async (args, call) => {
       const day = String(args.day);

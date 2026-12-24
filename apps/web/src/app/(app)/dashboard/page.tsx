@@ -10,6 +10,7 @@ import { type Entry, EntryRow, type Summary } from "@/components/day-entry";
 import { GoalsCard } from "@/components/goals-card";
 import { CheckInTile, ReadinessTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
+import { SleepTile } from "@/components/sleep";
 import { LogMenu } from "@/components/log-menu";
 import { TodayRoutines } from "@/components/today-routines";
 import { ErrorText, PageHeader } from "@/components/ui";
@@ -143,6 +144,8 @@ function Overview({
               case "recovery":
                 // Only one tile answers the Log menu's Mood.
                 return <ReadinessTile key={id} logMood={!shows("mood")} />;
+              case "sleep":
+                return <SleepTile key={id} />;
               case "blood":
                 return <BloodTile key={id} unit={unit} />;
             }
@@ -197,7 +200,7 @@ function BloodTile({ unit }: { unit: UnitSystem }) {
 }
 
 /** The tiles in the overview grid, in order. */
-const TILES = ["training", "body", "calories", "water", "mood", "stress", "recovery", "blood"] as const satisfies WidgetId[];
+const TILES = ["training", "body", "calories", "water", "mood", "stress", "recovery", "sleep", "blood"] as const satisfies WidgetId[];
 
 function Tile({
   icon,
