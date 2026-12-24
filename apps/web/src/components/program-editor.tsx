@@ -128,11 +128,18 @@ function toBody(d: Draft, unit: UnitSystem, program?: ProgramDetail): { body: Pr
   };
 }
 
-/** Build a program week by week, or change one. */
-export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDetail; unit: UnitSystem; onDone?: () => void }) {
+type Assigned = { save: (body: ProgramBody, onSuccess: () => void) => void; pending: boolean; failed: boolean };
+
+/** Build a program week by week, or change one. `assigned` saves a client's program instead of your own. */
+export function ProgramEditor({ program, unit, onDone, assigned }: { program?: ProgramDetail; unit: UnitSystem; onDone?: () => void; assigned?: Assigned }) {
   const router = useRouter();
   const { save } = useProgramMutations();
   const [draft, setDraft] = useState(() => toDraft(program, unit));
+  const [startDay, setStartDay] = useState(program?.startDay ?? "");
+  // A client's program holds copies in their templates, which aren't in this account's list.
+  const theirs = assigned
+    ? [...new Map(program?.sessions.flatMap((s) => (s.templateId && s.templateName ? [[s.templateId, s.templateName] as const] : []))).entries()].map(([id, name]) => ({ id, name }))
+    : [];
   const [dirty, setDirty] = useState(false);
   const [week, setWeek] = useState(0);
   const [open, setOpen] = useState<string>();
@@ -183,6 +190,11 @@ export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDeta
     e.preventDefault();
     const result = toBody(draft, unit, program);
     if ("error" in result) return setProblem(result.error);
+    if (assigned)
+      return assigned.save({ ...result.body, startDay: startDay || null }, () => {
+        setDirty(false);
+        onDone?.();
+      });
     save.mutate(
       { id: program?.id, body: result.body },
       {
@@ -207,6 +219,18 @@ export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDeta
           <Input inputMode="numeric" value={draft.weeks} onChange={(e) => update((d) => ({ ...d, weeks: e.target.value }))} />
         </Field>
       </div>
+      {assigned && (
+        <Field label="Week 1 starts">
+          <Input
+            type="date"
+            value={startDay}
+            onChange={(e) => {
+              setStartDay(e.target.value);
+              setDirty(true);
+            }}
+          />
+        </Field>
+      )}
       <Field label="Notes">
         <Textarea rows={2} maxLength={2000} placeholder="Optional" value={draft.notes} onChange={(e) => update((d) => ({ ...d, notes: e.target.value }))} />
       </Field>
@@ -263,6 +287,7 @@ export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDeta
               {open === s.id && (
                 <SessionFields
                   session={s}
+                  theirs={theirs}
                   unit={unit}
                   onChange={(c) => updateSession(s.id, c)}
                   onRemove={() => update((d) => ({ ...d, sessions: d.sessions.filter((x) => x.id !== s.id) }))}
@@ -283,10 +308,10 @@ export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDeta
         </div>
       </section>
 
-      <ErrorText>{problem ?? (save.isError && "Could not save. Try again.")}</ErrorText>
+      <ErrorText>{problem ?? ((save.isError || assigned?.failed) && "Could not save. Try again.")}</ErrorText>
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : "Save program"}
+        <Button type="submit" disabled={save.isPending || assigned?.pending}>
+          {save.isPending || assigned?.pending ? "Saving…" : "Save program"}
         </Button>
         <Button type="button" variant="secondary" onClick={() => (onDone ? onDone() : router.push(PROGRAMS_PATH))}>
           Cancel
@@ -296,8 +321,8 @@ export function ProgramEditor({ program, unit, onDone }: { program?: ProgramDeta
   );
 }
 
-function SessionFields({ session: s, unit, onChange, onRemove }: { session: DraftSession; unit: UnitSystem; onChange: (c: Partial<DraftSession>) => void; onRemove: () => void }) {
-  const templates = useTemplates().data?.templates ?? [];
+function SessionFields({ session: s, theirs, unit, onChange, onRemove }: { session: DraftSession; theirs: { id: string; name: string }[]; unit: UnitSystem; onChange: (c: Partial<DraftSession>) => void; onRemove: () => void }) {
+  const templates = [...theirs, ...(useTemplates().data?.templates ?? [])];
   const [picking, setPicking] = useState(false);
   const setBlock = (key: string, c: Partial<DraftBlock>) => onChange({ blocks: s.blocks.map((b) => (b.key === key ? { ...b, ...c } : b)) });
   return (

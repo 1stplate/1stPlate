@@ -84,6 +84,9 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   coach, or from a built-in 5K, half marathon, marathon or strength meet
   program fitted to the event's date. Today's session and the countdown show on
   the dashboard ([#195](https://github.com/1stplate/1stplate/issues/195)).
+- People, on the Profile page: connect by a private invite link. Buddies see
+  each other's workouts. A coach sees what the client shares and can assign
+  workouts and programs.
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page

@@ -36,6 +36,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 import { supplement } from "./nutrition.ts";
+import { personLink } from "./people.ts";
 import { id, syncColumns } from "./_shared.ts";
 
 /** Which fields a set of this exercise records. */
@@ -311,9 +312,11 @@ export const program = pgTable(
     startDay: date({ mode: "string" }),
     eventId: uuid().references(() => trainingEvent.id, { onDelete: "set null" }),
     phases: jsonb().$type<ProgramPhase[]>().notNull().default([]),
+    /** The coaching link it was assigned through. That coach can change it while the link lasts. */
+    coachLinkId: uuid().references(() => personLink.id, { onDelete: "set null" }),
     ...syncColumns,
   },
-  (t) => [index().on(t.userId), index().on(t.eventId)],
+  (t) => [index().on(t.userId), index().on(t.eventId), index().on(t.coachLinkId)],
 );
 
 /** One session of a program: a template, or its own short list of exercises, or just a note. */

@@ -48,6 +48,7 @@ export function Programs() {
                   <span className="truncate font-semibold">{p.name}</span>
                   <span className="font-mono text-xs text-muted">
                     {programStatus(p, today)} · {p.done} of {p.sessions} done
+                    {p.coach && ` · from ${p.coach}`}
                   </span>
                 </span>
                 {p.event && p.event.day >= today && <span className="shrink-0 text-sm font-medium text-accent">{countdown(today, p.event.day)}</span>}

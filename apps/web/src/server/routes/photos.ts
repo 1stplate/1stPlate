@@ -81,6 +81,27 @@ async function usage(userId: string) {
   return { used, limit: limits.progressPhotosPerDay };
 }
 
+/** One photo's file, or null if there is none to show. */
+export async function photoFile(userId: string, id: string, size: "thumb" | "full") {
+  const [row] = await db
+    .select({ storageKey: progressPhoto.storageKey })
+    .from(progressPhoto)
+    .where(and(ownPhoto(userId, id), eq(progressPhoto.status, "ready")));
+  const storage = mediaStorage();
+  if (!row || !storage) return null;
+  const bytes = await storage.get(size === "thumb" ? thumbKey(row.storageKey) : fullKey(row.storageKey));
+  return bytes && { bytes: bytes as Uint8Array<ArrayBuffer>, type: CONTENT_TYPE };
+}
+
+/** Photos fit to show someone else: newest first, no notes, nothing taken down or held. */
+export const readyPhotos = (userId: string) =>
+  db
+    .select({ id: progressPhoto.id, takenAt: progressPhoto.takenAt, pose: progressPhoto.pose, width: progressPhoto.width, height: progressPhoto.height })
+    .from(progressPhoto)
+    .where(and(eq(progressPhoto.userId, userId), isNull(progressPhoto.deletedAt), eq(progressPhoto.status, "ready")))
+    .orderBy(desc(progressPhoto.takenAt))
+    .limit(200);
+
 export const photoRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   // Newest first, with today's usage and whether uploads are open on this instance.
@@ -219,17 +240,10 @@ export const photoRoutes = new Hono<AuthEnv>()
     return c.json({ deleted: true }, 200);
   })
   .get("/:id/image", zValidator("param", idParam), zValidator("query", imageQuery), async (c) => {
-    const [row] = await db
-      .select({ storageKey: progressPhoto.storageKey })
-      .from(progressPhoto)
-      .where(and(ownPhoto(c.get("user").id, c.req.valid("param").id), eq(progressPhoto.status, "ready")));
-    const storage = mediaStorage();
-    if (!row || !storage) return c.json({ error: "not_found" }, 404);
-    const key = c.req.valid("query").size === "thumb" ? thumbKey(row.storageKey) : fullKey(row.storageKey);
-    const bytes = await storage.get(key);
-    if (!bytes) return c.json({ error: "not_found" }, 404);
-    return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
-      "Content-Type": CONTENT_TYPE,
+    const file = await photoFile(c.get("user").id, c.req.valid("param").id, c.req.valid("query").size);
+    if (!file) return c.json({ error: "not_found" }, 404);
+    return c.body(file.bytes, 200, {
+      "Content-Type": file.type,
       // Private to this browser; a photo's file never changes.
       "Cache-Control": "private, max-age=3600",
       "Content-Disposition": "inline",

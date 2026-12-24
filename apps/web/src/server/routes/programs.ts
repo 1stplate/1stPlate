@@ -1,5 +1,5 @@
 import { schema } from "@1stplate/db";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, notInArray, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { buildStarter, fitToEvent, MAX_WEEKS, mondayOf, nextMonday, STARTER_IDS, STARTERS } from "@/lib/programs";
@@ -10,7 +10,7 @@ import { checkEvent } from "./events";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 import { validate as zValidator } from "./_validate";
 
-const { exercise, profile, program, programSession, template, trainingEvent, workout } = schema;
+const { exercise, personLink, profile, program, programSession, template, trainingEvent, user, workout } = schema;
 type Db = Tx | typeof db;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -56,9 +56,9 @@ const headBody = z.object({
   /** Every session, in any order. Ones left out are deleted. */
   sessions: z.array(sessionBody).max(MAX_WEEKS * 14).default([]),
 });
-type Content = z.infer<typeof headBody>;
+export type ProgramContent = z.infer<typeof headBody>;
 
-const whole = (p: Pick<Content, "weeks" | "phases" | "sessions">, ctx: z.RefinementCtx) => {
+const whole = (p: Pick<ProgramContent, "weeks" | "phases" | "sessions">, ctx: z.RefinementCtx) => {
   if (p.phases.length > 0 && p.phases.reduce((n, x) => n + x.weeks, 0) !== p.weeks)
     ctx.addIssue({ code: "custom", path: ["phases"], message: "The phases' weeks must add up to weeks" });
   if (p.sessions.some((s) => s.week >= p.weeks)) ctx.addIssue({ code: "custom", path: ["sessions"], message: "A session's week is past the end" });
@@ -108,6 +108,9 @@ const sessionColumns = {
 };
 const liveTemplate = and(eq(template.id, programSession.templateId), isNull(template.deletedAt));
 
+/** Who assigned the program, if a coach did and their account is still here. */
+const coachOf = sql<string | null>`(select u.name from ${personLink} l join ${user} u on u.id = l.a_id where l.id = "program"."coach_link_id")`;
+
 type SessionRow = { blocks: (typeof programSession.$inferSelect)["blocks"]; doneAt: Date | null; workoutId: string | null };
 
 /** Adds exercise names to blocks, and whether each session is done. */
@@ -138,6 +141,7 @@ export async function readProgram(tx: Db, userId: string, id: string) {
       startDay: program.startDay,
       phases: program.phases,
       eventId: program.eventId,
+      coach: coachOf,
       event: { id: trainingEvent.id, name: trainingEvent.name, day: trainingEvent.day },
       updatedAt: program.updatedAt,
     })
@@ -155,7 +159,7 @@ export async function readProgram(tx: Db, userId: string, id: string) {
 }
 
 /** Replace a program's sessions, keeping known ids so their done marks stay. */
-async function writeSessions(tx: Tx, userId: string, programId: string, sessions: Content["sessions"]) {
+async function writeSessions(tx: Tx, userId: string, programId: string, sessions: ProgramContent["sessions"]) {
   const rows = sessions.map((s, position) => ({ ...s, id: s.id ?? crypto.randomUUID(), programId, position }));
   const ids = rows.map((r) => r.id);
   if (new Set(ids).size !== ids.length) throw new ApiError(400, "duplicate_id");
@@ -193,7 +197,7 @@ async function writeSessions(tx: Tx, userId: string, programId: string, sessions
 
 const monday = (d: string | null) => (d === null ? null : mondayOf(d));
 
-export async function createProgram(tx: Tx, userId: string, { sessions, ...head }: Content & { id?: string }) {
+export async function createProgram(tx: Tx, userId: string, { sessions, ...head }: ProgramContent & { id?: string; coachLinkId?: string }) {
   if (head.eventId) await checkEvent(tx, userId, head.eventId);
   const [row] = await tx
     .insert(program)
@@ -205,8 +209,21 @@ export async function createProgram(tx: Tx, userId: string, { sessions, ...head 
   return (await readProgram(tx, userId, row.id))!;
 }
 
+/** Replace everything about a program. Undefined if it isn't theirs. */
+export async function saveProgram(tx: Tx, userId: string, id: string, { sessions, ...head }: ProgramContent) {
+  if (head.eventId) await checkEvent(tx, userId, head.eventId);
+  const [updated] = await tx
+    .update(program)
+    .set({ ...head, startDay: monday(head.startDay), updatedAt: new Date() })
+    .where(ownedBy(userId, id))
+    .returning({ id: program.id });
+  if (!updated) return undefined;
+  await writeSessions(tx, userId, id, sessions);
+  return readProgram(tx, userId, id);
+}
+
 /** A starter as a program body, fitted to an event or a start day. */
-async function starterContent(userId: string, id: (typeof STARTER_IDS)[number], o: z.infer<typeof starterBody>): Promise<Content> {
+async function starterContent(userId: string, id: (typeof STARTER_IDS)[number], o: z.infer<typeof starterBody>): Promise<ProgramContent> {
   const [prefs] = await db.select({ timezone: profile.timezone, unitSystem: profile.unitSystem }).from(profile).where(eq(profile.userId, userId));
   const today = dayKey(new Date(), prefs?.timezone ?? "UTC");
   const starter = STARTERS.find((s) => s.id === id)!;
@@ -259,41 +276,42 @@ export async function scheduledSessions(userId: string, from: string, to: string
   return complete(db, rows);
 }
 
+/** Programs with how much is done, the latest start first. */
+export async function listPrograms(userId: string, only?: SQL) {
+  const rows = await db
+    .select({
+      id: program.id,
+      name: program.name,
+      weeks: program.weeks,
+      startDay: program.startDay,
+      phases: program.phases,
+      coach: coachOf,
+      event: { id: trainingEvent.id, name: trainingEvent.name, day: trainingEvent.day },
+    })
+    .from(program)
+    .leftJoin(trainingEvent, eq(trainingEvent.id, program.eventId))
+    .where(and(eq(program.userId, userId), isNull(program.deletedAt), only))
+    .orderBy(sql`${program.startDay} desc nulls first`, desc(program.createdAt));
+  const sessions = rows.length
+    ? await db
+        .select({ programId: programSession.programId, doneAt: programSession.doneAt, workoutId: workoutOf })
+        .from(programSession)
+        .where(and(inArray(programSession.programId, rows.map((r) => r.id)), isNull(programSession.deletedAt)))
+    : [];
+  return rows.map((r) => {
+    const own = sessions.filter((s) => s.programId === r.id);
+    return { ...r, sessions: own.length, done: own.filter((s) => s.doneAt || s.workoutId).length };
+  });
+}
+
 export const programRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   .onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
     throw err;
   })
-  // Programs with how much is done, the latest start first.
   .get("/", async (c) => {
-    const userId = c.get("user").id;
-    const rows = await db
-      .select({
-        id: program.id,
-        name: program.name,
-        weeks: program.weeks,
-        startDay: program.startDay,
-        phases: program.phases,
-        event: { id: trainingEvent.id, name: trainingEvent.name, day: trainingEvent.day },
-      })
-      .from(program)
-      .leftJoin(trainingEvent, eq(trainingEvent.id, program.eventId))
-      .where(and(eq(program.userId, userId), isNull(program.deletedAt)))
-      .orderBy(sql`${program.startDay} desc nulls first`, desc(program.createdAt));
-    const sessions = rows.length
-      ? await db
-          .select({ programId: programSession.programId, doneAt: programSession.doneAt, workoutId: workoutOf })
-          .from(programSession)
-          .where(and(inArray(programSession.programId, rows.map((r) => r.id)), isNull(programSession.deletedAt)))
-      : [];
-    return c.json(
-      rows.map((r) => {
-        const own = sessions.filter((s) => s.programId === r.id);
-        return { ...r, sessions: own.length, done: own.filter((s) => s.doneAt || s.workoutId).length };
-      }),
-      200,
-    );
+    return c.json(await listPrograms(c.get("user").id), 200);
   })
   .get("/schedule", zValidator("query", rangeQuery), async (c) => {
     const { from, to } = c.req.valid("query");
@@ -319,18 +337,7 @@ export const programRoutes = new Hono<AuthEnv>()
   .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
-    const { sessions, ...head } = c.req.valid("json");
-    const row = await db.transaction(async (tx) => {
-      if (head.eventId) await checkEvent(tx, userId, head.eventId);
-      const [updated] = await tx
-        .update(program)
-        .set({ ...head, startDay: monday(head.startDay), updatedAt: new Date() })
-        .where(ownedBy(userId, id))
-        .returning({ id: program.id });
-      if (!updated) return undefined;
-      await writeSessions(tx, userId, id, sessions);
-      return readProgram(tx, userId, id);
-    });
+    const row = await db.transaction((tx) => saveProgram(tx, userId, id, c.req.valid("json")));
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(row, 200);
   })

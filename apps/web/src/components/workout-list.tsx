@@ -27,10 +27,13 @@ export function WorkoutList({
   workouts,
   timeZone,
   exercises = true,
+  base = "/fitness/history",
 }: {
   workouts: Summary[];
   timeZone: string;
   exercises?: boolean;
+  /** Where a workout's page lives. */
+  base?: string;
 }) {
   const day = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short", day: "numeric", month: "short" });
   const year = new Intl.DateTimeFormat(undefined, { timeZone, year: "numeric" });
@@ -42,7 +45,7 @@ export function WorkoutList({
         const y = year.format(started);
         return (
           <li key={w.id}>
-            <Link href={`/fitness/history/${w.id}`} className="block py-3 hover:bg-surface">
+            <Link href={`${base}/${w.id}`} className="block py-3 hover:bg-surface">
               <span className="flex items-baseline justify-between gap-3">
                 <span className="font-medium">{w.name}</span>
                 <span className="shrink-0 text-sm text-muted">

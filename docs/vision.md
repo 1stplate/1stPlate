@@ -22,7 +22,8 @@ you.
 4. **One picture.** Training, nutrition, body metrics and wellbeing share one
    timeline so they can be read together.
 5. **Private by default.** Health data is sensitive. Nothing is shared or sent
-   to third parties unless the user turns that on.
+   to third parties unless the user turns that on. A coach sees only what
+   their client picks, and either can end it at any time.
 
 ## Who it is for
 
@@ -50,6 +51,8 @@ lets a desktop or self-hosted copy use the hosted add-ons.
 
 ## Not goals
 
-- A social network or coaching marketplace.
+- A social network or coaching marketplace. You can connect with people you
+  already know, a workout buddy or your own coach, by private invite. There is
+  no feed, search, comments or public profile.
 - Recreating a commercial food database. We build on open data.
 - Medical advice or diagnosis.

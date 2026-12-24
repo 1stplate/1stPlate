@@ -257,6 +257,18 @@ async function nextPosition(tx: Tx, userId: string) {
   return (last?.position ?? -1) + 1;
 }
 
+export async function createTemplate(tx: Tx, userId: string, { exercises, ...head }: z.infer<typeof createBody>) {
+  await checkFolder(tx, userId, head.folderId);
+  const [created] = await tx
+    .insert(template)
+    .values({ ...head, userId, position: await nextPosition(tx, userId) })
+    .onConflictDoNothing()
+    .returning({ id: template.id });
+  if (!created) throw new ApiError(409, "id_conflict");
+  await writeContent(tx, userId, created.id, exercises);
+  return (await readTemplate(tx, userId, created.id))!;
+}
+
 export const templateRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   .onError((err, c) => {
@@ -375,19 +387,7 @@ export const templateRoutes = new Hono<AuthEnv>()
   })
   .post("/", zValidator("json", createBody), async (c) => {
     const userId = c.get("user").id;
-    const { exercises, ...head } = c.req.valid("json");
-    const row = await db.transaction(async (tx) => {
-      await checkFolder(tx, userId, head.folderId);
-      const [created] = await tx
-        .insert(template)
-        .values({ ...head, userId, position: await nextPosition(tx, userId) })
-        .onConflictDoNothing()
-        .returning({ id: template.id });
-      if (!created) throw new ApiError(409, "id_conflict");
-      await writeContent(tx, userId, created.id, exercises);
-      return readTemplate(tx, userId, created.id);
-    });
-    return c.json(row!, 201);
+    return c.json(await db.transaction((tx) => createTemplate(tx, userId, c.req.valid("json"))), 201);
   })
   // Copy a template as "<name> (copy)" in the same folder, at the end of the list.
   .post("/:id/copy", zValidator("param", idParam), async (c) => {
