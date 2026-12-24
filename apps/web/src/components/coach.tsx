@@ -186,7 +186,8 @@ const ERRORS: Record<string, string> = {
   own_key_failed: "Your AI key didn't work. Check it in Profile, under Your AI key.",
 };
 
-type Pending = { text: string; reply: string; reading: string | null; changes: Change[] };
+/** `after`: how many saved messages came before this one. */
+type Pending = { after: number; text: string; reply: string; reading: string | null; changes: Change[] };
 
 /** One chat: the conversation, the reply as it's written, and the box to type in. */
 export function ChatView({ id }: { id: string }) {
@@ -200,7 +201,9 @@ export function ChatView({ id }: { id: string }) {
   const [sure, setSure] = useState(false);
   const end = useRef<HTMLDivElement>(null);
 
-  const messages = chat.data?.messages ?? [];
+  const saved = chat.data?.messages ?? [];
+  // The saved copy of a pending message can load before the pending one is cleared; don't show both.
+  const messages = pending ? saved.slice(0, pending.after) : saved;
   // A block body: scrollIntoView can return a promise, which an effect mustn't.
   useEffect(() => {
     void end.current?.scrollIntoView({ block: "end" });
@@ -208,7 +211,7 @@ export function ChatView({ id }: { id: string }) {
 
   async function send(text: string) {
     setError(null);
-    setPending({ text, reply: "", reading: null, changes: [] });
+    setPending({ after: saved.length, text, reply: "", reading: null, changes: [] });
     try {
       await sendMessage(id, text, (e) => {
         if (e.type === "text") setPending((p) => p && { ...p, reply: p.reply + e.delta, reading: null });
