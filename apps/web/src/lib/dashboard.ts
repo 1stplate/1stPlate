@@ -7,6 +7,7 @@ import { useProfile } from "@/lib/profile";
 export const WIDGETS = [
   { id: "health", name: "Health score", note: "Your score and fitness age" },
   { id: "check-in", name: "Weekly check-in", note: "Shows when your check-in is due" },
+  { id: "program", name: "Program", note: "Today's session and your next event" },
   { id: "routines", name: "Routines", note: "Today's routines" },
   { id: "goals", name: "Goals", note: "Progress toward your goals" },
   { id: "training", name: "Training", note: "Workouts and sets this week" },

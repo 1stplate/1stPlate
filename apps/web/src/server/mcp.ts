@@ -3,10 +3,12 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { searchExercises } from "@/lib/exercise-search";
 import { METRIC_NAMES } from "@/lib/metrics";
+import { STARTER_IDS } from "@/lib/programs";
 import { api } from "./api";
 import { asUser } from "./routes/_auth";
 import { bloodInput } from "./routes/blood";
 import { exerciseInput } from "./routes/exercises";
+import { eventInput } from "./routes/events";
 import { foodLogInput } from "./routes/food-log";
 import { foodInput } from "./routes/foods";
 import { recipeInput } from "./routes/recipes";
@@ -19,6 +21,7 @@ import { stressInput } from "./routes/stress";
 import { LIFE_AREAS_TEXT, weeklyCheckInInput } from "./routes/weekly-check-ins";
 import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
+import { programInput } from "./routes/programs";
 import { routineInput } from "./routes/routines";
 import { supplementInput } from "./routes/supplements";
 import { templateInput } from "./routes/templates";
@@ -33,6 +36,8 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - On a rucking set, weightKg is the pack's weight.
 - Exercises are referenced by id. Find ids with search_exercises before building templates or workouts.
 - A template is a reusable workout (exercises with target sets). A routine is a checklist of tasks, templates, supplements, water, mood and weigh-ins, optionally scheduled on weekdays. Ticking a supplement, water, mood or weight item logs it; mood and weight need a value (-2 to 2, or kg).
+- A program is weeks of sessions leading up to an event (a race, a meet), dated from its start day. Each session has a template, or its own blocks (exercises with sets, reps, percent of their best one-rep max, distance or time), or just a note. To write one: ask for or create the event, look at their recent workouts and strength, then create_program with every week filled in: build gradually, make every fourth week easier, and taper before the event. create_starter_program makes a sound 5K, half marathon, marathon or strength meet program to use or change. Start a session with start_workout and programSessionId.
+- Sleep: one night per day, named by the day they woke up (log_sleep). The health score is worked out from everything logged (get_health_score).
 - A weekly check-in scores health, finance, connection and pursuit 1 to 10, each directly or through its sub-areas (then the area is their average). The day it's due is checkInDay in get_profile (0 = Monday).
 - Supplements and medications share the supplement tools; their kind tells them apart. They are scheduled only through routines. Find ids with list_supplements.
 - Import: import_history takes fitness.md or a Strong or Hevy export. Preview with dryRun first.
@@ -280,6 +285,100 @@ export function coachTools(call: Call): CoachTool[] {
   );
 
   // --- Routines ---
+
+  tool("list_events", { title: "Events", description: "Races, meets and other days they train for.", annotations: READ }, async () =>
+    text(await call("GET", "/events")),
+  );
+
+  tool(
+    "create_event",
+    { title: "Create event", description: "Add an event to train for: a name and day.", inputSchema: eventInput.create, annotations: WRITE },
+    async (args) => text(await call("POST", "/events", args)),
+  );
+
+  tool(
+    "update_event",
+    { title: "Update event", description: "Change an event's name, day or notes.", inputSchema: z.object({ id: z.uuid(), changes: eventInput.patch }), annotations: WRITE },
+    async ({ id, changes }) => text(await call("PATCH", `/events/${id}`, changes)),
+  );
+
+  tool(
+    "delete_event",
+    { title: "Delete event", description: "Delete an event. Programs built for it are kept.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/events/${id}`)),
+  );
+
+  tool("list_programs", { title: "Programs", description: "Training programs with their dates, phases and how many sessions are done.", annotations: READ }, async () =>
+    text(await call("GET", "/programs")),
+  );
+
+  tool(
+    "get_program",
+    { title: "Program", description: "A program with every session and what is done.", inputSchema: idArg, annotations: READ },
+    async ({ id }) => text(await call("GET", `/programs/${id}`)),
+  );
+
+  tool(
+    "create_program",
+    {
+      title: "Create program",
+      description:
+        "Create a training program with all its sessions. Weeks count from 0; weekday 0 is Monday. Set startDay to put it on their calendar, so its last week holds the event.",
+      inputSchema: programInput.create,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("POST", "/programs", args)),
+  );
+
+  tool(
+    "create_starter_program",
+    {
+      title: "Create starter program",
+      description: "Create a built-in program (5K, half marathon, marathon, strength meet), fitted to an event or starting on a day.",
+      inputSchema: programInput.starter.extend({ starter: z.enum(STARTER_IDS) }),
+      annotations: WRITE,
+    },
+    async ({ starter, ...body }) => text(await call("POST", `/programs/starters/${starter}`, body)),
+  );
+
+  tool(
+    "update_program",
+    {
+      title: "Update program",
+      description: "Replace a program and all its sessions. Read it first and send back every session, with its id, that should stay.",
+      inputSchema: z.object({ id: z.uuid(), program: programInput.content }),
+      annotations: WRITE,
+    },
+    async ({ id, program }) => text(await call("PUT", `/programs/${id}`, program)),
+  );
+
+  tool(
+    "move_program",
+    {
+      title: "Move program",
+      description: "Rename a program, change when it starts (null takes it off the calendar) or set its event.",
+      inputSchema: z.object({ id: z.uuid(), changes: programInput.patch }),
+      annotations: WRITE,
+    },
+    async ({ id, changes }) => text(await call("PATCH", `/programs/${id}`, changes)),
+  );
+
+  tool(
+    "check_program_session",
+    {
+      title: "Tick program session",
+      description: "Mark a program session done or not done, when there is no workout to log for it.",
+      inputSchema: z.object({ programId: z.uuid(), sessionId: z.uuid(), done: z.boolean() }),
+      annotations: WRITE,
+    },
+    async ({ programId, sessionId, done }) => text(await call("PUT", `/programs/${programId}/sessions/${sessionId}/done`, { done })),
+  );
+
+  tool(
+    "delete_program",
+    { title: "Delete program", description: "Delete a program. Workouts done from it are kept.", inputSchema: idArg, annotations: DELETE },
+    async ({ id }) => text(await call("DELETE", `/programs/${id}`)),
+  );
 
   tool("list_routines", { title: "Routines", description: "All routines with their items and schedules.", annotations: READ }, async () =>
     text(await call("GET", "/routines")),

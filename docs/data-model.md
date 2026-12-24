@@ -63,7 +63,8 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   deletes the `user` row, and every user-owned table goes with it:
   `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
   `template` (then `template_exercise`, `template_set`), `routine` (then
-  `routine_item`, `routine_check`), `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
+  `routine_item`, `routine_check`), `training_event`, `program` (then
+  `program_session`), `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
   `workout_set`), `exercise_note`, `exercise_alias` and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
@@ -166,6 +167,9 @@ template                      a saved workout
 routine                       a checklist, optionally scheduled on weekdays at one time
 ├─ routine_item               ordered; a task, template, supplement, water amount, mood or weigh-in
 └─ routine_check              an item ticked off on a calendar day
+training_event                a race, meet or other day to train for
+program                       weeks of sessions; start_day is week 1's Monday, null = not on the calendar
+└─ program_session            one session: a template, or its own `blocks`, or a note
 workout                       a performed session; ended_at null = in progress
 └─ workout_exercise           ordered
    └─ workout_set             actuals: weight, reps, duration, distance, RPE
@@ -195,6 +199,13 @@ Starting a workout from a template copies its exercises and sets into
 `workout.template_id` records which template it came from (for "last done").
 Started from a routine's template item, it also carries `routine_id` and
 `routine_day`, and finishing it ticks that item off for the day.
+
+A `program_session` sits on `week` (from 0) and `weekday` (0 = Monday), so its
+date is worked out from the program's `start_day`. A block's `percent` is of the
+best estimated one-rep max in the last 180 days; starting the session turns it
+into a weight. A session is done when `done_at` is set, or when a finished
+workout carries its id in `workout.program_session_id`. Built-in programs are
+worked out in `apps/web/src/lib/programs.ts`; creating one copies it.
 
 Ticking a supplement item logs a `supplement_intake`; ticking a water or
 weight item logs a `water` or `body_mass` measurement. These use source

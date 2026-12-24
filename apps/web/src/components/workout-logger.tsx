@@ -479,6 +479,7 @@ export function WorkoutLogger({
       intervals.stop();
       queryClient.setQueryData(currentWorkoutKey, null);
       void queryClient.invalidateQueries({ queryKey: ["workouts"] });
+      void queryClient.invalidateQueries({ queryKey: ["programs"] });
     },
   });
 
@@ -490,6 +491,7 @@ export function WorkoutLogger({
       if (finished) {
         queryClient.removeQueries({ queryKey: ["workouts", workout.id] });
         void queryClient.invalidateQueries({ queryKey: ["workouts"] });
+        void queryClient.invalidateQueries({ queryKey: ["programs"] });
         router.push("/fitness/history");
       } else {
         queryClient.setQueryData(currentWorkoutKey, null);

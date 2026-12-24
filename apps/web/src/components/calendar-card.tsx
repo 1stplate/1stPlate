@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Entry, EntryRow } from "@/components/day-entry";
+import { type Entry, entryKey, EntryRow, sessionEntries } from "@/components/day-entry";
 import { Icon } from "@/components/icons";
 import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
+import { useProgramSchedule } from "@/lib/program-data";
 import { scheduleKey } from "@/lib/routines";
 import { addDays, DAY_LETTERS, dayKey, occurrenceStatus, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { useNow } from "@/lib/workouts";
@@ -17,7 +18,7 @@ function addMonths(month: string, n: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Workouts and scheduled routines by month. Tap a day to see what's on it. */
+/** Workouts, program sessions and scheduled routines by month. Tap a day to see what's on it. */
 export function CalendarCard({ timeZone, today }: { timeZone: string; today: string }) {
   const [open, toggle] = useRememberedOpen("1stplate:calendar-open");
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -37,6 +38,7 @@ export function CalendarCard({ timeZone, today }: { timeZone: string; today: str
     queryFn: async () => (await ok(api.routines.schedule.$get({ query: { from, to } }))).json(),
     enabled: open,
   });
+  const sessions = useProgramSchedule(from, to, open);
   // A month rarely holds more than 100 workouts; the API caps a page there.
   const before = zonedInstant(addDays(to, 1), "00:00", timeZone).toISOString();
   const workouts = useQuery({
@@ -56,6 +58,7 @@ export function CalendarCard({ timeZone, today }: { timeZone: string; today: str
         return { kind: "workout", at, day: dayKey(new Date(at), timeZone), workout: w };
       }),
     ...occurrences.map((o): Entry => ({ kind: "routine", at: o.doneAt ?? o.dueAt, day: o.day, routine: o })),
+    ...sessionEntries(sessions.data ?? [], timeZone),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const byDay = new Map<string, Entry[]>();
   for (const e of entries) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e]);
@@ -138,7 +141,7 @@ export function CalendarCard({ timeZone, today }: { timeZone: string; today: str
             <ul>
               {shown.map((e) => (
                 <EntryRow
-                  key={e.kind === "routine" ? `${e.routine.routineId}-${e.routine.day}` : e.workout.id}
+                  key={entryKey(e)}
                   entry={e}
                   now={now}
                   today={today}
@@ -156,6 +159,7 @@ export function CalendarCard({ timeZone, today }: { timeZone: string; today: str
 /** Dot colour: workouts and finished routines solid, routines still to come hollow, missed ones faint. */
 function mark(e: Entry, now: number, today: string) {
   if (e.kind === "workout") return "bg-accent";
+  if (e.kind === "session") return e.session.done ? "bg-accent" : e.day < today ? "bg-line" : "border border-accent";
   switch (occurrenceStatus(e.routine, now, today)) {
     case "done":
       return "bg-accent";

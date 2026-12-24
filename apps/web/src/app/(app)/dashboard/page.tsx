@@ -6,11 +6,12 @@ import { FlagChip, shownValue } from "@/components/blood";
 import { BodyTile } from "@/components/body-tile";
 import { CalendarCard } from "@/components/calendar-card";
 import { CaloriesTile } from "@/components/calories-tile";
-import { type Entry, EntryRow, type Summary } from "@/components/day-entry";
+import { type Entry, entryKey, EntryRow, sessionEntries, type Summary } from "@/components/day-entry";
 import { GoalsCard } from "@/components/goals-card";
 import { HealthCard } from "@/components/health";
 import { CheckInTile, ReadinessTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
+import { ProgramCards } from "@/components/program-card";
 import { SleepTile } from "@/components/sleep";
 import { LogMenu } from "@/components/log-menu";
 import { TodayRoutines } from "@/components/today-routines";
@@ -23,6 +24,7 @@ import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
 import { TIMELINE_AHEAD, TIMELINE_BACK, type WidgetId, useDashboardWidgets, useTimelineRange } from "@/lib/dashboard";
 import { useProfile } from "@/lib/profile";
+import { useProgramSchedule } from "@/lib/program-data";
 import { useSchedule } from "@/lib/routines";
 import { addDays, dayKey } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
@@ -90,12 +92,13 @@ function Overview({
   const weekSets = week.reduce((n, d) => n + d.sets, 0);
 
   const tiles = TILES.filter(shows);
-  const nothing = !TILES.some(shows) && !shows("health") && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline") && !shows("calendar");
+  const nothing = !TILES.some(shows) && !shows("health") && !shows("check-in") && !shows("program") && !shows("routines") && !shows("goals") && !shows("timeline") && !shows("calendar");
 
   return (
     <>
       {shows("health") && <HealthCard />}
       {shows("check-in") && <CheckInDueCard />}
+      {shows("program") && <ProgramCards today={today} unit={unit} />}
       {shows("routines") && <TodayRoutines today={today} unit={unit} />}
       {shows("goals") && <GoalsCard unit={unit} timeZone={timeZone} collapsible />}
 
@@ -301,6 +304,7 @@ function Timeline({
   ahead: number;
 }) {
   const schedule = useSchedule(back, ahead);
+  const sessions = useProgramSchedule(addDays(today, -back), addDays(today, ahead));
   const now = useNow(60_000);
   // A workout done for a routine that's finished shows as that routine only.
   const doneRoutines = new Set((schedule.data ?? []).filter((o) => o.doneAt).map((o) => `${o.routineId}:${o.day}`));
@@ -314,6 +318,7 @@ function Timeline({
     }),
     // A routine not yet finished sits at the time it is due.
     ...(schedule.data ?? []).map((o): Entry => ({ kind: "routine", at: o.doneAt ?? o.dueAt, day: o.day, routine: o })),
+    ...sessionEntries(sessions.data ?? [], timeZone),
   ].sort((a, b) => b.day.localeCompare(a.day) || Date.parse(b.at) - Date.parse(a.at));
 
   if (entries.length === 0) {
@@ -347,7 +352,7 @@ function Timeline({
           <h3 className="label pt-4.5 pb-2">{day.label}</h3>
           <ul>
             {day.items.map((e) => (
-              <EntryRow key={e.kind === "routine" ? `${e.routine.routineId}-${e.routine.day}` : e.workout.id} entry={e} now={now} today={today} timeZone={timeZone} />
+              <EntryRow key={entryKey(e)} entry={e} now={now} today={today} timeZone={timeZone} />
             ))}
           </ul>
         </div>

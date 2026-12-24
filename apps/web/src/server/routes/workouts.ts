@@ -10,7 +10,7 @@ import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
 import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
 
-const { exercise, exerciseNote, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
+const { exercise, exerciseNote, profile, program, programSession, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const count = (max: number) => z.int().min(0).max(max).nullable().default(null);
@@ -67,12 +67,15 @@ const startBody = z
   /** The routine and scheduled day this is for; finishing ticks off the template in that routine that day. */
   routineId: z.uuid().optional(),
   routineDay: z.string().regex(DAY_KEY).optional(),
+  /** Start this program session; finishing marks it done. Leave templateId out: the session says what to do. */
+  programSessionId: z.uuid().optional(),
   /** Defaults to the template's name, or "Workout". */
   name: text(120).optional(),
   startedAt: instant.optional(),
   })
   .refine((b) => Boolean(b.routineId) === Boolean(b.routineDay), { message: "routineId and routineDay go together", path: ["routineDay"] })
-  .refine((b) => !b.routineId || b.templateId, { message: "routineId needs templateId", path: ["templateId"] });
+  .refine((b) => !b.routineId || b.templateId, { message: "routineId needs templateId", path: ["templateId"] })
+  .refine((b) => !(b.programSessionId && (b.templateId || b.routineId)), { message: "programSessionId goes alone", path: ["programSessionId"] });
 
 const finishBody = z.object({ endedAt: instant.optional() });
 const listQuery = z.object({
@@ -271,6 +274,55 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
           durationS: s.targetDurationS,
           distanceM: s.targetDistanceM,
           rpe: s.targetRpe,
+          completedAt: null,
+        })),
+      };
+    }),
+  };
+}
+
+/** Lifts within this many days count toward the max a program's percentages are of. */
+const MAX_AGE_DAYS = 180;
+
+/**
+ * A program session as workout content: its template's, or its own blocks.
+ * Percentages become weights, rounded to a plate jump; with no recent lift to
+ * go on, the weight is left empty.
+ */
+async function fromProgramSession(tx: Tx, userId: string, sessionId: string) {
+  const [session] = await tx
+    .select({ name: programSession.name, notes: programSession.notes, templateId: programSession.templateId, blocks: programSession.blocks })
+    .from(programSession)
+    .innerJoin(program, eq(program.id, programSession.programId))
+    .where(and(eq(programSession.id, sessionId), eq(program.userId, userId), isNull(program.deletedAt), isNull(programSession.deletedAt)));
+  if (!session) throw new ApiError(404, "session_not_found");
+  const head = { name: session.name, notes: session.notes, templateId: session.templateId };
+  if (session.templateId) return { ...(await fromTemplate(tx, userId, session.templateId)), ...head };
+
+  const lifts = session.blocks.filter((b) => b.percent !== null).map((b) => b.exerciseId);
+  const [bests, [prefs]] = await Promise.all([
+    bestsBefore(tx, userId, lifts, null, null, new Date(Date.now() - MAX_AGE_DAYS * 86_400_000)),
+    tx.select({ unitSystem: profile.unitSystem }).from(profile).where(eq(profile.userId, userId)),
+  ]);
+  const step = prefs?.unitSystem === "imperial" ? 5 / 2.204_622_621_8 : 2.5;
+  return {
+    ...head,
+    exercises: session.blocks.map((b) => {
+      const max = b.percent === null ? null : bests[b.exerciseId]?.e1rm;
+      const weightKg = max ? Math.round(Math.round((max * b.percent!) / step) * step * 1000) / 1000 : null;
+      return {
+        exerciseId: b.exerciseId,
+        supersetGroup: null,
+        restSeconds: null,
+        intervals: null,
+        notes: b.notes,
+        sets: Array.from({ length: b.sets }, () => ({
+          setType: "working" as const,
+          weightKg,
+          reps: b.reps,
+          durationS: b.durationS,
+          distanceM: b.distanceM,
+          rpe: null,
           completedAt: null,
         })),
       };
@@ -554,7 +606,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
   // Start a workout, empty or from a template. Only one can be in progress.
   .post("/", zValidator("json", startBody), async (c) => {
     const userId = c.get("user").id;
-    const { templateId, routineId, name, ...head } = c.req.valid("json");
+    const { templateId, routineId, programSessionId, name, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       const [current] = await tx.select({ id: workout.id }).from(workout).where(inProgress(userId));
       if (current) throw new ApiError(409, "workout_in_progress");
@@ -565,17 +617,19 @@ export const workoutRoutes = new Hono<AuthEnv>()
           .where(and(eq(routine.id, routineId), eq(routine.userId, userId), isNull(routine.deletedAt)));
         if (!owned) throw new ApiError(404, "routine_not_found");
       }
-      const content = templateId
-        ? await fromTemplate(tx, userId, templateId)
-        : { name: "Workout", exercises: [] };
+      const content = programSessionId
+        ? await fromProgramSession(tx, userId, programSessionId)
+        : { ...(templateId ? await fromTemplate(tx, userId, templateId) : { name: "Workout", exercises: [] }), notes: null, templateId: templateId ?? null };
       const [created] = await tx
         .insert(workout)
         .values({
           ...head,
           userId,
           routineId: routineId ?? null,
-          templateId: templateId ?? null,
+          templateId: content.templateId,
+          programSessionId: programSessionId ?? null,
           name: name ?? content.name,
+          notes: content.notes,
           startedAt: head.startedAt ?? new Date(),
         })
         .onConflictDoNothing()

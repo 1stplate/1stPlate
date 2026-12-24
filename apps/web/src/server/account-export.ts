@@ -23,6 +23,9 @@ const {
   exercise,
   exerciseAlias,
   exerciseNote,
+  program,
+  programSession,
+  trainingEvent,
   routine,
   routineCheck,
   routineItem,
@@ -224,6 +227,15 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     .from(routineCheck)
     .where(eq(routineCheck.userId, userId))
     .orderBy(asc(routineCheck.day));
+  const events = await db.select().from(trainingEvent).where(eq(trainingEvent.userId, userId)).orderBy(asc(trainingEvent.day));
+  const programs = await db.select().from(program).where(eq(program.userId, userId)).orderBy(asc(program.createdAt));
+  const programSessions = programs.length
+    ? await db
+        .select()
+        .from(programSession)
+        .where(inArray(programSession.programId, programs.map((p) => p.id)))
+        .orderBy(asc(programSession.week), asc(programSession.weekday), asc(programSession.position))
+    : [];
   const templateIds = templates.map((t) => t.id);
   const templateExercises = templateIds.length
     ? await db
@@ -265,7 +277,7 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
   );
   const ingredientsOf = groupBy(recipeIngredients, (i) => i.recipeId);
 
-  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes, ...aliases].map((e) => e.exerciseId))];
+  const exerciseIds = [...new Set([...templateExercises, ...workoutExercises, ...notes, ...aliases, ...programSessions.flatMap((s) => s.blocks)].map((e) => e.exerciseId))];
   const names = new Map(
     (exerciseIds.length
       ? await db.select({ id: exercise.id, name: exercise.name }).from(exercise).where(inArray(exercise.id, exerciseIds))
@@ -274,6 +286,7 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
   );
 
   const setsOfTemplateExercise = groupBy(templateSets, (s) => s.templateExerciseId);
+  const sessionsOfProgram = groupBy(programSessions, (s) => s.programId);
   const exercisesOfTemplate = groupBy(templateExercises, (e) => e.templateId);
   const itemsOfRoutine = groupBy(routineItems, (i) => i.routineId);
   const checksOfRoutine = groupBy(routineChecks, (k) => k.routineId);
@@ -324,6 +337,11 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
       })),
     })),
     routines: routines.map((r) => ({ ...r, items: itemsOfRoutine(r.id), checks: checksOfRoutine(r.id) })),
+    events,
+    programs: programs.map((p) => ({
+      ...p,
+      sessions: sessionsOfProgram(p.id).map((s) => ({ ...s, blocks: s.blocks.map((b) => ({ ...b, exerciseName: names.get(b.exerciseId) ?? null })) })),
+    })),
     workouts: workouts.map((w) => ({
       ...w,
       exercises: exercisesOfWorkout(w.id).map((e) => ({
