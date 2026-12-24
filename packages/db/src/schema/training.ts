@@ -1,5 +1,22 @@
 import { sql } from "drizzle-orm";
 
+/** A named stretch of a program, such as "Base", in weeks. */
+export type ProgramPhase = { name: string; weeks: number };
+
+/**
+ * One exercise in a program session. `percent` is of the best estimated
+ * one-rep max (0.8 = 80%); starting the session turns it into a weight.
+ */
+export type ProgramBlock = {
+  exerciseId: string;
+  sets: number;
+  reps: number | null;
+  percent: number | null;
+  durationS: number | null;
+  distanceM: number | null;
+  notes: string | null;
+};
+
 /** An interval timer: work and rest in seconds, and how many rounds. */
 export type IntervalPlan = { work: number; rest: number; rounds: number };
 import {
@@ -262,6 +279,67 @@ export const routineCheck = pgTable(
   (t) => [uniqueIndex().on(t.routineId, t.itemId, t.day), index().on(t.userId, t.day)],
 );
 
+/** Something to train for: a race, a meet, a match. */
+export const trainingEvent = pgTable(
+  "training_event",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    /** The calendar day it is on. */
+    day: date({ mode: "string" }).notNull(),
+    notes: text(),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.userId, t.day)],
+);
+
+/** A training program: weeks of sessions, put on the calendar by its start day. */
+export const program = pgTable(
+  "program",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    notes: text(),
+    weeks: integer().notNull(),
+    /** The Monday of week 1. Null = not on the calendar. */
+    startDay: date({ mode: "string" }),
+    eventId: uuid().references(() => trainingEvent.id, { onDelete: "set null" }),
+    phases: jsonb().$type<ProgramPhase[]>().notNull().default([]),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.userId), index().on(t.eventId)],
+);
+
+/** One session of a program: a template, or its own short list of exercises, or just a note. */
+export const programSession = pgTable(
+  "program_session",
+  {
+    id: id(),
+    programId: uuid()
+      .notNull()
+      .references(() => program.id, { onDelete: "cascade" }),
+    /** From 0. */
+    week: integer().notNull(),
+    /** 0 = Monday to 6 = Sunday. */
+    weekday: integer().notNull(),
+    position: integer().notNull(),
+    name: text().notNull(),
+    notes: text(),
+    templateId: uuid().references(() => template.id, { onDelete: "set null" }),
+    blocks: jsonb().$type<ProgramBlock[]>().notNull().default([]),
+    /** Ticked off by hand. A finished workout started from the session also counts as done. */
+    doneAt: timestamp({ withTimezone: true }),
+    ...syncColumns,
+  },
+  (t) => [index().on(t.programId, t.week), index().on(t.templateId)],
+);
+
 /** A performed session. `endedAt` null = in progress; a user has at most one. */
 export const workout = pgTable(
   "workout",
@@ -275,6 +353,8 @@ export const workout = pgTable(
     templateId: uuid().references(() => template.id, { onDelete: "set null" }),
     /** The scheduled day of the routine this was started for; finishing ticks its exercises. */
     routineDay: date({ mode: "string" }),
+    /** The program session it was started from; finishing it marks that done. */
+    programSessionId: uuid().references(() => programSession.id, { onDelete: "set null" }),
     name: text().notNull(),
     notes: text(),
     startedAt: timestamp({ withTimezone: true }).notNull(),
@@ -289,6 +369,7 @@ export const workout = pgTable(
   },
   (t) => [
     index().on(t.userId, t.startedAt),
+    index().on(t.programSessionId),
     uniqueIndex().on(t.userId, t.source, t.sourceId),
     uniqueIndex("workout_one_in_progress")
       .on(t.userId)

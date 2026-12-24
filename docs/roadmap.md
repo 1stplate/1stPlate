@@ -80,6 +80,10 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   Fitness age is the age your VO2 max is typical of, estimated from waist and
   resting heart rate when none is logged
   ([#194](https://github.com/1stplate/1stplate/issues/194)).
+- Programs: weeks of sessions leading up to an event, built by hand, by the AI
+  coach, or from a built-in 5K, half marathon, marathon or strength meet
+  program fitted to the event's date. Today's session and the countdown show on
+  the dashboard ([#195](https://github.com/1stplate/1stplate/issues/195)).
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page

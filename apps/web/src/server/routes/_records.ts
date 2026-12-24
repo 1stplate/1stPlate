@@ -56,7 +56,7 @@ export async function sessionBests(userId: string, exerciseId: string, kind: Rec
 /**
  * Each exercise's best marks from finished workouts that started before
  * `before` (null: ever), leaving out `excludeId` (null: none). Mirrors
- * `measure` in `lib/records.ts`.
+ * `measure` in `lib/records.ts`. With `since`, older workouts don't count.
  */
 export async function bestsBefore(
   tx: Tx | typeof db,
@@ -64,6 +64,7 @@ export async function bestsBefore(
   exerciseIds: string[],
   excludeId: string | null,
   before: Date | null,
+  since: Date | null = null,
 ): Promise<Record<string, Bests>> {
   if (exerciseIds.length === 0) return {};
   const rows = await tx
@@ -86,6 +87,7 @@ export async function bestsBefore(
         isNull(workout.deletedAt),
         excludeId === null ? undefined : ne(workout.id, excludeId),
         before === null ? undefined : lt(workout.startedAt, before),
+        since === null ? undefined : gte(workout.startedAt, since),
         isNull(workoutExercise.deletedAt),
         inArray(workoutExercise.exerciseId, [...new Set(exerciseIds)]),
         isNotNull(workoutSet.completedAt),

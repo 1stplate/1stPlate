@@ -21,6 +21,7 @@ const isTimeZone = (tz: string) => {
 export const DASHBOARD_WIDGETS = [
   "health",
   "check-in",
+  "program",
   "routines",
   "goals",
   "training",

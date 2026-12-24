@@ -1,10 +1,12 @@
 import type { z } from "zod";
 import type { Call } from "./mcp";
+import { eventInput } from "./routes/events";
 import { exerciseInput } from "./routes/exercises";
 import { goalInput } from "./routes/goals";
 import { moodInput } from "./routes/mood";
 import { nutritionInput } from "./routes/nutrition";
 import { profileInput } from "./routes/profile";
+import { programInput } from "./routes/programs";
 import { recipeInput } from "./routes/recipes";
 import { routineInput } from "./routes/routines";
 import { sleepInput } from "./routes/sleep";
@@ -91,6 +93,9 @@ export const UNDO: Record<string, UndoPlan> = {
   copy_template: created("/templates"),
   create_template_folder: created("/templates/folders"),
   create_routine: created("/routines"),
+  create_event: created("/events"),
+  create_program: created("/programs"),
+  create_starter_program: created("/programs"),
   create_supplement: created("/supplements"),
   log_supplement: created("/supplements/intakes"),
   create_food: created("/foods"),
@@ -106,6 +111,7 @@ export const UNDO: Record<string, UndoPlan> = {
 
   update_template: replaced("/templates", templateInput.content),
   update_routine: replaced("/routines", routineInput.content),
+  update_program: replaced("/programs", programInput.content),
   update_recipe: replaced("/recipes", recipeInput.content),
   update_workout: replaced("/workouts", workoutInput.content),
   update_supplement: {
@@ -127,6 +133,18 @@ export const UNDO: Record<string, UndoPlan> = {
     async (a, call) => findIn(await call("GET", "/goals"), a.id),
     (a) => a.changes,
     goalInput.patch,
+  ),
+  update_event: patched(
+    (a) => `/events/${a.id}`,
+    async (a, call) => findIn(await call("GET", "/events"), a.id),
+    (a) => a.changes,
+    eventInput.patch,
+  ),
+  move_program: patched(
+    (a) => `/programs/${a.id}`,
+    (a, call) => call("GET", `/programs/${a.id}`),
+    (a) => a.changes,
+    programInput.patch,
   ),
   update_profile: patched(
     () => "/profile",
@@ -152,6 +170,9 @@ export const UNDO: Record<string, UndoPlan> = {
       const body = fit(nutritionInput.target, await call("GET", "/nutrition/target"));
       return body === null ? null : [{ method: "PUT", path: "/nutrition/target", body }];
     },
+  },
+  check_program_session: {
+    after: (args) => [{ method: "PUT", path: `/programs/${args.programId}/sessions/${args.sessionId}/done`, body: { done: !args.done } }],
   },
   check_routine_item: {
     // Unticking a weigh-in or mood item removes its value, which can't be put back here.
