@@ -337,6 +337,13 @@
       "when": 1798125810075,
       "tag": "0047_busy_fat_cobra",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798146770459,
+      "tag": "0048_marvelous_magdalene",
+      "breakpoints": true
     }
   ]
 }

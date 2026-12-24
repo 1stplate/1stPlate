@@ -134,7 +134,7 @@
 }
 
 /*
- * Glass: see-through panels over a mountain lake (public/glass-*.svg). Its
+ * Glass: see-through panels over a scene (public/glass-*.svg), a lake by default. Its
  * shape, blur and backdrop are in the Glass section below.
  */
 [data-theme="glass"] {
@@ -170,6 +170,57 @@
     --t-bar: rgb(10 20 46 / 0.82);
     --t-shine: rgb(255 255 255 / 0.14);
     --t-scene: linear-gradient(rgb(6 14 38 / 0.5), rgb(6 14 38 / 0.5)), url("/glass-dark.svg");
+  }
+}
+
+/* The other Glass backgrounds. Anything not set here comes from the lake. */
+[data-theme="glass"][data-scene="blossom"] {
+  --t-bg: #f8dce6;
+  --t-line: rgb(96 24 62 / 0.16);
+  --t-text: #35122a;
+  --t-muted: #55304a;
+  --t-accent: #8f1560;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(143 21 96 / 0.12);
+  --t-bar: rgb(255 243 248 / 0.86);
+  --t-scene: linear-gradient(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.34)), url("/glass-blossom-light.svg");
+}
+[data-theme="glass"][data-scene="lavender"] {
+  --t-bg: #e2daf6;
+  --t-line: rgb(52 32 110 / 0.16);
+  --t-text: #21163f;
+  --t-muted: #40345f;
+  --t-accent: #5229a3;
+  --t-on-accent: #ffffff;
+  --t-accent-soft: rgb(82 41 163 / 0.13);
+  --t-bar: rgb(246 242 255 / 0.86);
+  --t-scene: linear-gradient(rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.34)), url("/glass-lavender-light.svg");
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme="glass"][data-scene="blossom"] {
+    --t-bg: #30112f;
+    --t-surface: rgb(42 14 40 / 0.58);
+    --t-line: rgb(255 255 255 / 0.16);
+    --t-text: #fff5fa;
+    --t-muted: #e6bfd3;
+    --t-accent: #ff9cc6;
+    --t-on-accent: #3a0c26;
+    --t-accent-soft: rgb(255 156 198 / 0.18);
+    --t-danger: #ffa48f;
+    --t-bar: rgb(42 14 40 / 0.84);
+    --t-scene: linear-gradient(rgb(30 8 30 / 0.56), rgb(30 8 30 / 0.56)), url("/glass-blossom-dark.svg");
+  }
+  [data-theme="glass"][data-scene="lavender"] {
+    --t-bg: #1c1546;
+    --t-surface: rgb(24 17 62 / 0.58);
+    --t-line: rgb(255 255 255 / 0.16);
+    --t-text: #f8f5ff;
+    --t-muted: #cbc0ec;
+    --t-accent: #c3a6ff;
+    --t-on-accent: #1e0f45;
+    --t-accent-soft: rgb(195 166 255 / 0.18);
+    --t-bar: rgb(24 17 62 / 0.84);
+    --t-scene: linear-gradient(rgb(14 9 42 / 0.52), rgb(14 9 42 / 0.52)), url("/glass-lavender-dark.svg");
   }
 }
 
@@ -288,7 +339,7 @@ html[data-theme="glass"] :is(.bg-surface.rounded-xl, .bg-accent-soft.rounded-xl,
   box-shadow: inset 0 1px 0 var(--t-shine), 0 8px 28px rgb(4 12 32 / 0.14);
 }
 /* Outlined boxes that sit straight on the page in other finishes need a fill here. */
-html[data-theme="glass"] main .border.rounded-xl:not(.bg-surface, .bg-raised, .bg-background, .bg-accent-soft, .bg-accent, .rounded-xl .rounded-xl) {
+html[data-theme="glass"] main .border.rounded-xl:not([data-scene], .bg-surface, .bg-raised, .bg-background, .bg-accent-soft, .bg-accent, .rounded-xl .rounded-xl) {
   background: var(--t-surface);
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
   backdrop-filter: blur(22px) saturate(1.5);
@@ -354,7 +405,8 @@ html[data-theme="glass"] option {
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  html[data-theme="glass"] {
+  html[data-theme="glass"],
+  html[data-theme="glass"][data-scene] {
     --t-surface: var(--t-bg);
     --t-bar: var(--t-bg);
   }

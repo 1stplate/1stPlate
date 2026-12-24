@@ -50,7 +50,7 @@ function usePendingInvite() {
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const onLogger = pathname.startsWith("/fitness/workout");
-  const theme = useProfile().data?.theme;
+  const { theme, glassScene } = useProfile().data ?? {};
   // Routines due now or past due, shown on the Dashboard tab.
   const due = useDueCount();
   const badge = (area: Area) => (area.href === "/dashboard" && due > 0 ? due : 0);
@@ -60,8 +60,8 @@ function Shell({ children }: { children: ReactNode }) {
   // Keep this device's push address current, so reminders keep arriving.
   useEffect(() => void syncDevice().catch(() => {}), []);
   useEffect(() => {
-    if (theme) applyTheme(theme);
-  }, [theme]);
+    if (theme && glassScene) applyTheme(theme, glassScene);
+  }, [theme, glassScene]);
 
   return (
     <>
