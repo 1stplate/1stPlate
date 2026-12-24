@@ -22,7 +22,7 @@ import {
 import { BLOOD_GROUPS, type BloodGroup, isBloodMetric } from "@/lib/blood";
 import { useBloodMarkers } from "@/lib/blood-data";
 import { useMeasurements } from "@/lib/measurements";
-import { METRICS, type Metric, SIZE_METRICS } from "@/lib/metrics";
+import { GOAL_METRICS, HEART_METRICS, isHeart, METRICS, type Metric, SIZE_METRICS } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, type PaceMetric } from "@/lib/pace";
 import { useProfile } from "@/lib/profile";
 import { RECORD_KINDS, RECORD_LABELS, type RecordKind, type TrackingType } from "@/lib/records";
@@ -31,6 +31,7 @@ import type { UnitSystem } from "@/lib/units";
 const GROUPS = [
   { title: "Body", match: (g: Goal) => g.kind === "measurement" && !g.marker && METRICS[g.metric!].group === "body" },
   { title: "Size", match: (g: Goal) => g.kind === "measurement" && !g.marker && METRICS[g.metric!].group === "size" },
+  { title: "Heart", match: (g: Goal) => g.kind === "measurement" && !g.marker && isHeart(g.metric!) },
   { title: "Blood", match: (g: Goal) => Boolean(g.marker) },
   { title: "Lifts", match: (g: Goal) => g.kind === "lift" },
 ];
@@ -160,17 +161,24 @@ function GoalItem({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; time
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-type Choice = "body_mass" | "body_fat" | "size" | "blood" | "lift";
+type Choice = "body_mass" | "body_fat" | "size" | "heart" | "blood" | "lift";
 
 /** Pick what to aim for, then the target and an optional date. */
 function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal[]; onClose: () => void }) {
   const { create } = useGoalMutations();
-  // "?metric=blood:ldl" starts on that marker, e.g. from a marker's page.
+  // "?metric=blood:ldl" or "?metric=vo2_max" starts on that, e.g. from its page.
   const asked = useSearchParams().get("metric");
   const markers = useBloodMarkers();
-  const [choice, setChoice] = useState<Choice>(isBloodMetric(asked) ? "blood" : "body_mass");
+  const askedMetric = GOAL_METRICS.find((m) => m === asked);
+  const [choice, setChoice] = useState<Choice>(() => {
+    if (isBloodMetric(asked)) return "blood";
+    if (!askedMetric) return "body_mass";
+    if (askedMetric === "body_mass" || askedMetric === "body_fat") return askedMetric;
+    return isHeart(askedMetric) ? "heart" : "size";
+  });
   const [bloodMetric, setBloodMetric] = useState(isBloodMetric(asked) ? asked : "");
-  const [size, setSize] = useState<Metric>("waist_circumference");
+  const [size, setSize] = useState<Metric>(askedMetric && SIZE_METRICS.includes(askedMetric) ? askedMetric : "waist_circumference");
+  const [heart, setHeart] = useState<Metric>(askedMetric && isHeart(askedMetric) ? askedMetric : "vo2_max");
   const [exercise, setExercise] = useState<{ id: string; name: string; trackingType: TrackingType }>();
   const [picking, setPicking] = useState(false);
   const [recordKind, setRecordKind] = useState<RecordKind>("weight");
@@ -179,7 +187,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
   const [pace, setPace] = useState<number | null>(null);
   const [problem, setProblem] = useState<string>();
 
-  const metric: Metric | null = choice === "lift" || choice === "blood" ? null : choice === "size" ? size : choice;
+  const metric: Metric | null = choice === "lift" || choice === "blood" ? null : choice === "size" ? size : choice === "heart" ? heart : choice;
   const marker = choice === "blood" ? markers.data?.find((m) => m.metric === bloodMetric) : undefined;
   const subject: GoalSubject | null = marker
     ? { kind: "blood", marker }
@@ -237,6 +245,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
             <option value="body_mass">Weight</option>
             <option value="body_fat">Body fat</option>
             <option value="size">A measurement (waist, bicep…)</option>
+            <option value="heart">Heart (VO2 max, resting heart rate…)</option>
             <option value="blood">A blood marker (LDL, vitamin D…)</option>
             <option value="lift">A lift or exercise</option>
           </Select>
@@ -245,6 +254,17 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
           <Field label="Measurement">
             <Select value={size} onChange={(e) => setSize(e.target.value as Metric)}>
               {SIZE_METRICS.map((m) => (
+                <option key={m} value={m}>
+                  {METRICS[m].label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {choice === "heart" && (
+          <Field label="Reading">
+            <Select value={heart} onChange={(e) => setHeart(e.target.value as Metric)}>
+              {HEART_METRICS.map((m) => (
                 <option key={m} value={m}>
                   {METRICS[m].label}
                 </option>

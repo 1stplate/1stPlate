@@ -70,6 +70,11 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   through routines ([#57](https://github.com/1stplate/1stplate/issues/57)). A weekly
   check-in scores health, finance, connection and pursuit 1 to 10 (or their
   sub-areas) on a chosen day, with a spider chart and week-over-week changes.
+- Sleep: log a night by hand (times, time awake, how it felt, deep and REM) for
+  a score out of 100. Heart: VO2 max against people the same age and sex, and
+  the age it is typical of, plus resting heart rate and HRV. Body: weight, body
+  fat and tape measurements with history. All on Readiness
+  ([#193](https://github.com/1stplate/1stplate/issues/193)).
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page

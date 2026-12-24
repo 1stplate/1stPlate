@@ -239,7 +239,8 @@ Initial metric names and canonical units:
 | `active_energy` | `kcal` | interval |
 | `resting_heart_rate` | `bpm` | point |
 | `hrv_sdnn` | `ms` | point |
-| `sleep_duration` | `s` | interval |
+| `sleep_duration` | `s` asleep; `recorded_at` to `ended_at` is time in bed. One a day by hand, `source_id` `sleep:<day woken up>`, with `awakeS`, `quality` (1 to 5), `deepS`, `remS` and `note` in `metadata`. The score is worked out when read (`lib/sleep.ts`) | interval |
+| `vo2_max` | `mL/kg/min` | point |
 | `water` | `L` (one drink) | point |
 | `mood` | `score` (-2 to 2, 0 is okay); one a day, `source_id` `day:<date>` | point |
 | `stress` | `score` (-2 to 2, 0 is moderate); one a day, `source_id` `stress:<date>` | point |

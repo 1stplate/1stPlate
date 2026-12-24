@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { signUp } from "./sign-up";
+
+test.beforeEach(({ context, baseURL }) => signUp(context, baseURL!));
+
+test("log last night's sleep and see its score", async ({ page }) => {
+  await page.goto("/readiness/sleep");
+  await page.getByLabel("Went to bed").fill("00:05");
+  await page.getByLabel("Got up").fill("00:06");
+  await page.getByLabel("How it felt").selectOption("Good");
+  await page.getByRole("button", { name: "Log last night" }).click();
+  await expect(page.getByRole("img", { name: /out of 100/ })).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("button", { name: "Log last night" })).toBeVisible();
+});
+
+test("log a waist measurement and open its history", async ({ page }) => {
+  await page.goto("/readiness/body");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByLabel("Waist (cm)").fill("86.5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("link", { name: /Waist/ }).click();
+  await expect(page.getByRole("heading", { name: "Waist" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "86.5 cm" })).toBeVisible();
+});
+
+test("work out VO2 max from a 5K", async ({ page }) => {
+  await page.goto("/readiness/heart");
+  await page.getByLabel("Time").fill("19:57");
+  await expect(page.getByText("About 49.8 mL/kg/min").or(page.getByText("About 49.9 mL/kg/min")).or(page.getByText("About 50 mL/kg/min"))).toBeVisible();
+  await page.getByRole("button", { name: "Save as VO2 max" }).click();
+  await expect(page.getByRole("link", { name: /VO2 max/ })).toBeVisible();
+});

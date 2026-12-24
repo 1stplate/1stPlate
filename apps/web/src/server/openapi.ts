@@ -67,6 +67,7 @@ const DOCS: Record<string, Doc> = {
 
   "GET /measurements": { summary: "Logged values of one metric, newest first" },
   "POST /measurements": { summary: "Log a measurement (SI units)" },
+  "GET /measurements/latest": { summary: "The latest body, size and heart values, with the one before" },
   "DELETE /measurements/{id}": { summary: "Delete a measurement" },
 
   "GET /blood/markers": { summary: "Blood markers: built-in and your own" },
@@ -125,6 +126,9 @@ const DOCS: Record<string, Doc> = {
   "GET /stress": { summary: "Stress check-ins between two days" },
   "PUT /stress/{day}": { summary: "Record a day's stress (-2 to 2)" },
   "DELETE /stress/{day}": { summary: "Delete a day's stress" },
+  "GET /sleep": { summary: "Nights between two days, with scores", description: "A night belongs to the day the person woke up." },
+  "PUT /sleep/{day}": { summary: "Record a night's sleep" },
+  "DELETE /sleep/{day}": { summary: "Delete a night's sleep" },
   "GET /weekly-check-ins": { summary: "Weekly check-ins between two days" },
   "PUT /weekly-check-ins/{day}": { summary: "Record a weekly check-in (1 to 10 per area)" },
   "DELETE /weekly-check-ins/{day}": { summary: "Delete a weekly check-in" },
@@ -294,7 +298,7 @@ export function openApiSpec(routes: Route[], serverUrl: string) {
                       id: { type: "string", format: "uuid", description: "Same as 1stPlate-Delivery; the same on retries." },
                       event: { type: "string", const: e.name },
                       createdAt: { type: "string", format: "date-time" },
-                      data: { description: "The API's response to the change, or `{ id }` (`{ day }` for mood, stress and weekly check-ins) for deletions." },
+                      data: { description: "The API's response to the change, or `{ id }` (`{ day }` for mood, stress, sleep and weekly check-ins) for deletions." },
                     },
                   },
                 },

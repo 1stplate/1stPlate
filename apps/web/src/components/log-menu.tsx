@@ -41,6 +41,7 @@ export function LogMenu({
     { label: "Water", icon: "water", href: "/nutrition", log: "water" },
     weightOnPage ? { label: "Weight", icon: "weight", log: "weight" } : { label: "Weight", icon: "weight", href: "/profile" },
     moodOnPage ? { label: "Mood", icon: "readiness", log: "mood" } : { label: "Mood", icon: "readiness", href: "/readiness" },
+    { label: "Sleep", icon: "moon", href: "/readiness/sleep" },
     { label: "Progress photo", icon: "camera", href: "/profile/photos" },
   ];
 

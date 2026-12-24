@@ -3,7 +3,7 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
 import { displayUnit, fromStored, type MarkerInfo, roundBlood, toStored } from "@/lib/blood";
 import { formatBodyFat, parseBodyFat } from "@/lib/measurements";
-import { METRICS, type Metric } from "@/lib/metrics";
+import { isHeart, METRICS, type Metric } from "@/lib/metrics";
 import { RECORD_LABELS, type RecordKind } from "@/lib/records";
 import {
   distanceScale,
@@ -92,6 +92,7 @@ export function inputUnit(s: GoalSubject, u: UnitSystem): string | null {
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return weightUnit(u);
     if (s.metric === "body_fat") return "%";
+    if (isHeart(s.metric)) return METRICS[s.metric].unit;
     return sizeUnit(u);
   }
   switch (s.recordKind) {
@@ -114,6 +115,7 @@ export function toInput(s: GoalSubject, value: number, u: UnitSystem): string {
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return formatWeight(value, u);
     if (s.metric === "body_fat") return formatBodyFat(value).replace("%", "");
+    if (isHeart(s.metric)) return String(Number(value.toFixed(1)));
     return formatSize(value, u);
   }
   switch (s.recordKind) {
@@ -136,6 +138,7 @@ export function displayScale(s: GoalSubject, u: UnitSystem): number {
   if (s.kind === "measurement") {
     if (s.metric === "body_mass") return weightScale(u);
     if (s.metric === "body_fat") return 100;
+    if (isHeart(s.metric)) return 1;
     return sizeScale(u);
   }
   if (s.recordKind === "distance") return distanceScale(u);
@@ -160,7 +163,7 @@ export function parseGoalInput(s: GoalSubject, text: string, u: UnitSystem): num
   const n = Number(t);
   if (!Number.isFinite(n) || n <= 0) return undefined;
   if (s.kind === "blood") return toStored(n, displayUnit(s.marker, u));
-  if (s.kind === "measurement") return s.metric === "body_mass" ? toKg(n, u) : sizeToMetres(n, u);
+  if (s.kind === "measurement") return s.metric === "body_mass" ? toKg(n, u) : isHeart(s.metric) ? n : sizeToMetres(n, u);
   switch (s.recordKind) {
     case "weight":
     case "e1rm":

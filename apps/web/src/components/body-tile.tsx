@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Input } from "@/components/ui";
@@ -39,7 +40,9 @@ export function BodyTile({ unit, className = "" }: { unit: UnitSystem; className
     <div ref={ref} className={`flex flex-col gap-3.5 rounded-xl border border-line bg-surface p-4 md:p-4.5 ${className}`}>
       <div className="flex items-center gap-2 text-muted">
         <Icon name="weight" size={15} />
-        <span className="label flex-1">Body</span>
+        <Link href="/readiness/body" className="label flex-1 hover:text-foreground">
+          Body
+        </Link>
         {!logging && (
           <button
             type="button"

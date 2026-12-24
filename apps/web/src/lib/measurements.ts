@@ -43,15 +43,36 @@ export function parseBodyFat(text: string) {
 
 export const formatBodyFat = (ratio: number) => `${Number((ratio * 100).toFixed(1))}%`;
 
-/** Record one value of any metric now, e.g. a tape measurement in metres. */
+/** Each body, size and heart metric with anything logged: its latest value and the one before. */
+export function useLatestMeasurements() {
+  return useQuery({
+    queryKey: ["measurements", "latest"],
+    queryFn: async () => (await ok(api.measurements.latest.$get())).json(),
+  });
+}
+
+export function useDeleteMeasurement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await ok(api.measurements[":id"].$delete({ param: { id } }));
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["measurements"] });
+      queryClient.invalidateQueries({ queryKey: ["goals"] });
+    },
+  });
+}
+
+/** Record one value of any metric, now unless given a time, e.g. a tape measurement in metres. */
 export function useLogMeasurement() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ metric, value }: { metric: Metric; value: number }) =>
+    mutationFn: async ({ metric, value, at }: { metric: Metric; value: number; at?: Date }) =>
       (
         await ok(
           api.measurements.$post({
-            json: { id: crypto.randomUUID(), metric, value, recordedAt: new Date().toISOString() },
+            json: { id: crypto.randomUUID(), metric, value, recordedAt: (at ?? new Date()).toISOString() },
           }),
         )
       ).json(),

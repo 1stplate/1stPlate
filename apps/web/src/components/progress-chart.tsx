@@ -30,7 +30,11 @@ function niceTicks(min: number, max: number, count = 4) {
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw)!;
   const start = Math.floor(min / step) * step;
   const ticks: number[] = [];
-  for (let t = start; t <= max + step * 0.5; t += step) ticks.push(Number(t.toFixed(10)));
+  // Up to the first tick at or above the highest value, so no point is cut off.
+  for (let t = start; ; t += step) {
+    ticks.push(Number(t.toFixed(10)));
+    if (t >= max - step * 1e-6) break;
+  }
   return ticks;
 }
 
