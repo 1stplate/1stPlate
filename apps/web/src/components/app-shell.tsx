@@ -104,7 +104,7 @@ function Shell({ children }: { children: ReactNode }) {
         </a>
       </aside>
 
-      <main className="flex w-full flex-1 flex-col md:pl-(--sidebar-w)">
+      <main className="flex w-full flex-1 flex-col overflow-x-clip md:pl-(--sidebar-w)">
         <div className={`mx-auto w-full max-w-5xl flex-1 px-4 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(var(--tabbar-h)+6rem)] md:px-8 md:pt-8 md:pb-12`}>
           {children}
         </div>

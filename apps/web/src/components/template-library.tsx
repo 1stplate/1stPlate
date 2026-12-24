@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
+import { TemplatePreview } from "@/components/template-preview";
 import { Button, ErrorText, Input } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useRememberedOpen } from "@/lib/collapsed";
@@ -442,6 +443,7 @@ function TemplateCard({
   const [menu, setMenu] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: templatesKey, exact: true });
 
   const copy = useMutation({
@@ -457,93 +459,100 @@ function TemplateCard({
   });
 
   return (
-    <div
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_TYPE, t.id);
-        e.dataTransfer.effectAllowed = "move";
-        setDragging(true);
-      }}
-      onDragEnd={() => setDragging(false)}
-      className={`flex h-full cursor-grab flex-col gap-2 rounded-xl border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-50" : ""}`}
-    >
-      <div className="relative flex items-start gap-2">
-        <Link href={`${TEMPLATES_PATH}/${t.id}`} draggable={false} className="min-w-0 flex-1 font-semibold hover:underline">
-          {t.name}
-        </Link>
-        <Menu open={menu} onOpenChange={setMenu} label={`${t.name} options`}>
-          <Link href={`${TEMPLATES_PATH}/${t.id}`} className={menuItem}>
-            Edit
+    <>
+      <div
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_TYPE, t.id);
+          e.dataTransfer.effectAllowed = "move";
+          setDragging(true);
+        }}
+        onDragEnd={() => setDragging(false)}
+        className={`flex h-full cursor-grab flex-col gap-2 rounded-xl border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-50" : ""}`}
+      >
+        <div className="relative flex items-start gap-2">
+          <Link href={`${TEMPLATES_PATH}/${t.id}`} draggable={false} className="min-w-0 flex-1 font-semibold hover:underline">
+            {t.name}
           </Link>
-          <button type="button" className={menuItem} disabled={copy.isPending} onClick={() => (setMenu(false), copy.mutate())}>
-            Duplicate
-          </button>
-          {onShift && (
-            <>
-              <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
-                Move up
-              </button>
-              <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
-                Move down
-              </button>
-            </>
-          )}
-          {folders.length > 0 && (
-            <>
-              <span className="label block px-3 pt-2 pb-1">Move to</span>
-              {[{ id: null, name: DEFAULT_SECTION }, ...folders]
-                .filter((f) => f.id !== (t.folderId ?? null))
-                .map((f) => (
-                  <button
-                    key={f.id ?? "none"}
-                    type="button"
-                    className={menuItem}
-                    onClick={() => (setMenu(false), onMove(f.id))}
-                  >
-                    {f.name}
-                  </button>
-                ))}
-            </>
-          )}
-          <button type="button" className={`${menuItem} text-danger`} onClick={() => (setMenu(false), setConfirmingDelete(true))}>
-            Delete
-          </button>
-        </Menu>
-      </div>
-      <p className="line-clamp-3 flex-1 text-sm text-muted">
-        {t.exercises.length === 0 ? "No exercises yet" : t.exercises.join(", ")}
-      </p>
-      {confirmingDelete ? (
-        <div className="flex flex-col gap-2 text-sm">
-          <span>Delete “{t.name}”? Routines that include it will lose it.</span>
-          <span className="flex gap-2">
-            <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
-              Yes, delete
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => setConfirmingDelete(false)}>
-              Keep
-            </Button>
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-xs text-muted">
-            {t.lastDoneAt && (
+          <Menu open={menu} onOpenChange={setMenu} label={`${t.name} options`}>
+            <button type="button" className={menuItem} onClick={() => (setMenu(false), setPreviewing(true))}>
+              Preview
+            </button>
+            <Link href={`${TEMPLATES_PATH}/${t.id}`} className={menuItem}>
+              Edit
+            </Link>
+            <button type="button" className={menuItem} disabled={copy.isPending} onClick={() => (setMenu(false), copy.mutate())}>
+              Duplicate
+            </button>
+            {onShift && (
               <>
-                <Icon name="clock" size={13} />
-                {agoLabel(t.lastDoneAt, timeZone)}
+                <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
+                  Move up
+                </button>
+                <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
+                  Move down
+                </button>
               </>
             )}
-          </span>
-          {onStart && (
-            <Button type="button" variant="secondary" disabled={starting} onClick={onStart} className="px-3 py-1.5">
-              Start
-            </Button>
-          )}
+            {folders.length > 0 && (
+              <>
+                <span className="label block px-3 pt-2 pb-1">Move to</span>
+                {[{ id: null, name: DEFAULT_SECTION }, ...folders]
+                  .filter((f) => f.id !== (t.folderId ?? null))
+                  .map((f) => (
+                    <button
+                      key={f.id ?? "none"}
+                      type="button"
+                      className={menuItem}
+                      onClick={() => (setMenu(false), onMove(f.id))}
+                    >
+                      {f.name}
+                    </button>
+                  ))}
+              </>
+            )}
+            <button type="button" className={`${menuItem} text-danger`} onClick={() => (setMenu(false), setConfirmingDelete(true))}>
+              Delete
+            </button>
+          </Menu>
         </div>
-      )}
-      <ErrorText>{(copy.isError || remove.isError) && "Could not save that. Try again."}</ErrorText>
-    </div>
+        <p className="line-clamp-3 flex-1 text-sm text-muted">
+          {t.exercises.length === 0 ? "No exercises yet" : t.exercises.join(", ")}
+        </p>
+        {confirmingDelete ? (
+          <div className="flex flex-col gap-2 text-sm">
+            <span>Delete “{t.name}”? Routines that include it will lose it.</span>
+            <span className="flex gap-2">
+              <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                Yes, delete
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setConfirmingDelete(false)}>
+                Keep
+              </Button>
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              {t.lastDoneAt && (
+                <>
+                  <Icon name="clock" size={13} />
+                  {agoLabel(t.lastDoneAt, timeZone)}
+                </>
+              )}
+            </span>
+            {onStart && (
+              <Button type="button" variant="secondary" disabled={starting} onClick={onStart} className="px-3 py-1.5">
+                Start
+              </Button>
+            )}
+          </div>
+        )}
+        <ErrorText>{(copy.isError || remove.isError) && "Could not save that. Try again."}</ErrorText>
+      </div>
+      {/* Outside the card, so dragging inside it does not drag the card. */}
+      {previewing && <TemplatePreview id={t.id} name={t.name} onClose={() => setPreviewing(false)} />}
+    </>
   );
 }
 

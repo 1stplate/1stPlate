@@ -22,7 +22,7 @@ export function ActionBar({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={bar} className="sticky bottom-(--tabbar-h) -mx-4 flex flex-wrap items-center gap-3 border-t border-line bg-background px-4 py-3 md:-mx-8 md:px-8">
+    <div ref={bar} data-action-bar className="bleed sticky bottom-(--tabbar-h) flex flex-wrap items-center gap-3 py-3 before:border-t before:border-line">
       {children}
     </div>
   );

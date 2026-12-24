@@ -8,6 +8,7 @@ import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, us
 import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/components/interval-timer";
+import { StickyNote } from "@/components/sticky-note";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
@@ -640,7 +641,7 @@ export function WorkoutLogger({
       <DurationSuggestions />
       {editingPast && (
         // Opaque backing so content scrolling under the sticky bar stays hidden.
-        <div className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 bg-background px-4 pt-2 pb-1 md:-mx-8 md:px-8">
+        <div className="bleed sticky top-[env(safe-area-inset-top)] z-20 pt-2 pb-1">
           <div
             role="status"
             className="flex items-center gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3"
@@ -864,6 +865,8 @@ function ExerciseCard({
   const [showNotes, setShowNotes] = useState(() => !!e.notes || !!sticky);
   // With a sticky note, this workout's note stays out of the way until asked for.
   const [addingNote, setAddingNote] = useState(false);
+  // An empty sticky note stays hidden until asked for.
+  const [addingSticky, setAddingSticky] = useState(false);
   const hasNotes = !!e.notes?.trim() || !!sticky.trim();
   const showWorkoutNote = !sticky.trim() || !!e.notes || addingNote;
   const [active, setActive] = useState<{ id: string; field: Field } | null>(null);
@@ -979,25 +982,21 @@ function ExerciseCard({
 
       {showNotes && (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-col gap-1 rounded-lg bg-amber-500/15 px-3 py-2">
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-amber-600">Sticky note</span>
-              {sticky && (
-                <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => onSticky("")}>
-                  Clear
-                </button>
-              )}
-            </span>
-            <textarea
-              aria-label={`Sticky note for ${e.name}`}
+          {(sticky || addingSticky) && (
+            <StickyNote
+              name={e.name}
               value={sticky}
-              maxLength={1000}
-              rows={1}
-              placeholder="Seat height, grip, cues…"
-              onChange={(ev) => onSticky(ev.target.value)}
-              className="field-sizing-content resize-none bg-transparent text-sm outline-none placeholder:text-muted"
+              onChange={(note) => {
+                // Stays open while it is emptied by typing.
+                setAddingSticky(true);
+                onSticky(note);
+              }}
+              onClear={() => {
+                setAddingSticky(false);
+                onSticky("");
+              }}
             />
-          </div>
+          )}
           {showWorkoutNote ? (
             <NoteField
               label={`Notes for ${e.name} in this workout`}
@@ -1010,6 +1009,11 @@ function ExerciseCard({
           ) : (
             <button type="button" className="self-start text-sm text-muted hover:text-foreground" onClick={() => setAddingNote(true)}>
               + Note for this workout
+            </button>
+          )}
+          {!sticky && !addingSticky && (
+            <button type="button" className="self-start text-sm text-muted hover:text-foreground" onClick={() => setAddingSticky(true)}>
+              + Sticky note
             </button>
           )}
         </div>
@@ -1219,7 +1223,7 @@ function ExerciseCard({
         <label className="flex items-center gap-2 text-muted">
           Rest
           <Select
-            className="w-auto px-2 py-1 text-sm"
+            className="w-auto! py-1! pl-2! text-sm"
             value={e.restSeconds ?? ""}
             onChange={(ev) =>
               onChange((x) => ({ ...x, restSeconds: ev.target.value ? Number(ev.target.value) : null }))

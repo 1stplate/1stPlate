@@ -306,7 +306,7 @@ html[data-theme="glass"] :is(.bg-surface.shadow-lg, aside.bg-surface, nav.bg-sur
 html[data-theme="glass"] .bg-surface.shadow-lg {
   background: color-mix(in srgb, var(--t-bg) 90%, transparent);
 }
-html[data-theme="glass"] main .sticky.bg-background,
+html[data-theme="glass"] .bleed::before,
 html[data-theme="glass"] [aria-hidden].fixed.bg-background {
   background: var(--t-bar);
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
@@ -370,6 +370,41 @@ html[data-theme="glass"] option {
 }
 
 /*
+ * A sticky bar whose background spans the whole page, not just the centered
+ * column its content lines up with. <main> clips the scrollbar-width excess.
+ */
+@utility bleed {
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    left: 50%;
+    width: calc(100vw - var(--sidebar-w));
+    margin-left: calc((100vw - var(--sidebar-w)) / -2);
+    background: var(--color-background);
+  }
+}
+
+/*
+ * On wide screens a page's action bar rests on the bottom edge: no page padding
+ * under it, and on a short page everything around it stretches to push it down.
+ */
+@media (min-width: 48rem) {
+  main > div:has([data-action-bar]) {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  main > div :has([data-action-bar]) {
+    flex-grow: 1;
+  }
+  [data-action-bar] {
+    margin-top: auto;
+  }
+}
+
+/*
  * iOS Safari zooms the page when a field under 16px gets focus. Keep fields at
  * 16px on touch screens instead of disabling zoom, which people rely on.
  */
@@ -395,4 +430,16 @@ input[type="date"] {
 }
 input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
+}
+
+/* Browsers put their own select arrow against the edge, ignoring padding. Draw ours, inset like the text. */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.25em;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23808080' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.625em center;
+  background-repeat: no-repeat;
+  background-size: 1em;
 }

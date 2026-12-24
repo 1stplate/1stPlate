@@ -8,14 +8,19 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 
 /** Within this many pixels of the top or bottom of the window, a drag scrolls the page. */
 const EDGE = 80;
+/** A press becomes a drag after moving this many pixels. */
+const SLOP = 4;
 
 type Drag = { from: number; to: number; dy: number };
 
 type Start = {
   from: number;
+  /** How far below the handle's top it was grabbed. */
+  grab: number;
   /** Page y of the pointer when the drag started. */
   startY: number;
   /** Page y of each item's middle when the drag started. */
@@ -36,7 +41,9 @@ type Start = {
  * Reorder a vertical list by dragging a handle. Works with touch, mouse and pen
  * (pointer events: HTML drag and drop barely works on phones). While dragging,
  * the item follows the pointer, the others slide aside, and the page scrolls
- * near the window's edges. `onMove(from, to)` is called on release with the
+ * near the window's edges. Items should render short while `dragging`: the list
+ * keeps its height and pads its top, so the grabbed one stays under the pointer.
+ * `onMove(from, to)` is called on release with the
  * index the item ends up at.
  */
 export function useDragSort(
@@ -47,6 +54,12 @@ export function useDragSort(
   const start = useRef<Start | null>(null);
   const [drag, setDragState] = useState<Drag | null>(null);
   const latest = useRef<Drag | null>(null);
+  /** Where a handle was pressed, until it moves far enough to be a drag. */
+  const press = useRef<{ index: number; y: number } | null>(null);
+  const handles = useRef<(HTMLElement | null)[]>([]);
+  const listEl = useRef<HTMLOListElement | null>(null);
+  /** The list's held height and top padding while its items are short. */
+  const [fold, setFold] = useState<{ height: number; pad: number } | null>(null);
   const setDrag = useCallback((d: Drag | null) => {
     latest.current = d;
     setDragState(d);
@@ -61,7 +74,7 @@ export function useDragSort(
     setDrag({ from: s.from, to, dy });
   }, [setDrag]);
 
-  const dragging = drag !== null;
+  const dragging = fold !== null;
   useEffect(() => {
     if (!dragging) return;
     let frame = 0;
@@ -86,15 +99,58 @@ export function useDragSort(
     return () => cancelAnimationFrame(frame);
   }, [dragging, follow]);
 
+  /** Shorten the items, then measure them and start dragging item `index`. */
+  const begin = (index: number, el: HTMLElement, pressY: number, y: number) => {
+    const height = listEl.current?.offsetHeight ?? 0;
+    const before = el.getBoundingClientRect().top;
+    flushSync(() => setFold({ height, pad: 0 }));
+    const pad = Math.max(0, before - el.getBoundingClientRect().top);
+    flushSync(() => setFold({ height, pad }));
+
+    const rects = items.current.map((x) => x?.getBoundingClientRect());
+    const own = rects[index];
+    if (!own) return setFold(null);
+    const present = rects.filter((r) => r !== undefined);
+    const top = Math.min(...present.map((r) => r.top)) + window.scrollY;
+    const bottom = Math.max(...present.map((r) => r.bottom)) + window.scrollY;
+    const ownTop = own.top + window.scrollY;
+    start.current = {
+      from: index,
+      grab: pressY - before,
+      startY: pressY + window.scrollY,
+      mids: rects.map((r) => (r ? r.top + window.scrollY + r.height / 2 : Infinity)),
+      room: own.height + gap,
+      y,
+      minDy: top - ownTop,
+      maxDy: bottom - (ownTop + own.height),
+      top,
+      bottom,
+    };
+    follow();
+  };
+
   const end = (commit: boolean) => {
+    press.current = null;
+    const s = start.current;
     const d = latest.current;
+    if (!s) return;
     start.current = null;
-    setDrag(null);
-    if (commit && d && d.to !== d.from) onMove(d.from, d.to);
+    const moved = commit && d !== null && d.to !== d.from;
+    flushSync(() => {
+      setDrag(null);
+      setFold(null);
+      if (moved) onMove(d.from, d.to);
+    });
+    // The items are full height again: keep the dropped one where it was let go.
+    const el = handles.current[moved ? d.to : s.from];
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - (s.y - s.grab));
   };
 
   /** Spread on the drag handle of item `index`. */
   const handle = (index: number) => ({
+    ref: (el: HTMLElement | null) => {
+      handles.current[index] = el;
+    },
     style: {
       touchAction: "none",
       cursor: dragging ? "grabbing" : "grab",
@@ -103,36 +159,28 @@ export function useDragSort(
       if (e.button !== 0) return;
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
-      const rects = items.current.map((el) => el?.getBoundingClientRect());
-      const own = rects[index];
-      if (!own) return;
-      const present = rects.filter((r) => r !== undefined);
-      const top = Math.min(...present.map((r) => r.top)) + window.scrollY;
-      const bottom = Math.max(...present.map((r) => r.bottom)) + window.scrollY;
-      const ownTop = own.top + window.scrollY;
-      start.current = {
-        from: index,
-        startY: e.clientY + window.scrollY,
-        mids: rects.map((r) =>
-          r ? r.top + window.scrollY + r.height / 2 : Infinity,
-        ),
-        room: own.height + gap,
-        y: e.clientY,
-        minDy: top - ownTop,
-        maxDy: bottom - (ownTop + own.height),
-        top,
-        bottom,
-      };
-      setDrag({ from: index, to: index, dy: 0 });
+      press.current = { index, y: e.clientY };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
-      if (!start.current) return;
-      start.current.y = e.clientY;
-      follow();
+      if (start.current) {
+        start.current.y = e.clientY;
+        return follow();
+      }
+      const p = press.current;
+      if (!p || Math.abs(e.clientY - p.y) < SLOP) return;
+      press.current = null;
+      begin(p.index, e.currentTarget, p.y, e.clientY);
     },
     onPointerUp: () => end(true),
     onPointerCancel: () => end(false),
   });
+
+  /** Spread on the list. */
+  const list = {
+    ref: listEl,
+    // Without this the browser scrolls to make up for the items changing height.
+    style: { overflowAnchor: "none", ...(fold && { minHeight: fold.height, paddingTop: fold.pad }) } satisfies CSSProperties,
+  };
 
   /** Spread on item `index` itself. */
   const item = (index: number) => {
@@ -167,5 +215,5 @@ export function useDragSort(
     };
   };
 
-  return { handle, item, dragging };
+  return { list, handle, item, dragging };
 }

@@ -5,6 +5,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
+import { saveStickyNote } from "./_shared";
 
 
 import { measure, RECORD_KINDS, type RecordKind } from "@/lib/records";
@@ -223,13 +224,7 @@ export const exerciseRoutes = new Hono<AuthEnv>()
     const note = c.req.valid("json").note || null;
     const [row] = await db.select({ id: exercise.id }).from(exercise).where(and(eq(exercise.id, id), visibleTo(userId)));
     if (!row) return c.json({ error: "not_found" }, 404);
-    await db
-      .insert(exerciseNote)
-      .values({ userId, exerciseId: id, note: note ?? "", deletedAt: note ? null : new Date() })
-      .onConflictDoUpdate({
-        target: [exerciseNote.userId, exerciseNote.exerciseId],
-        set: { note: note ?? "", deletedAt: note ? null : new Date(), updatedAt: new Date() },
-      });
+    await saveStickyNote(db, userId, id, note);
     return c.json({ note }, 200);
   })
   .post("/", zValidator("json", createBody), async (c) => {
