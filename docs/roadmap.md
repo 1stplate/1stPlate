@@ -49,6 +49,7 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
 - Workout templates (exercises and target sets) live on the Workout screen as
   cards, grouped in folders, with when each was last done. Drag a card to move
   it between folders; templates outside a folder sit in My Templates.
+  Replace swaps an exercise and keeps its sets.
 - Routines are checklists of tasks, workout templates, supplements, water,
   mood and weigh-ins, scheduled on chosen weekdays at one time. Today's
   routines can be ticked off on the dashboard; ticking an item that tracks

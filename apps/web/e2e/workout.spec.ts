@@ -39,3 +39,38 @@ test("cancel leaves a template without saving", async ({ page }) => {
   await page.goto(`/fitness/templates/${template.id}`);
   await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Legs");
 });
+
+test("replace an exercise in a template and keep its sets", async ({ page }) => {
+  const exercises = await (await page.request.get("/api/v1/exercises")).json();
+  const idOf = (name: string) => exercises.find((e: { name: string }) => e.name === name).id;
+  const set = { targetRepsMin: 5, targetRepsMax: 8, targetWeightKg: 60, targetRpe: 8 };
+  const res = await page.request.post("/api/v1/templates", {
+    data: {
+      name: "Push",
+      exercises: [{ exerciseId: idOf("Back Squat (Barbell)"), restSeconds: 120, progressionKg: 2.5, notes: "Slow", sets: [set, set] }],
+    },
+  });
+  const before = await res.json();
+  const saved = async () => (await (await page.request.get(`/api/v1/templates/${before.id}`)).json()).exercises;
+  const replace = async (from: string, to: string) => {
+    await page.getByRole("button", { name: `Replace ${from}` }).click();
+    await page.getByRole("searchbox", { name: "Search exercises" }).fill(to);
+    await page.getByRole("button", { name: new RegExp(`^${to.replace(/[()]/g, "\\$&")}.*Choose$`) }).first().click();
+    await expect(page.getByRole("heading", { name: to })).toBeVisible();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  };
+
+  await page.goto(`/fitness/templates/${before.id}`);
+  await replace("Back Squat (Barbell)", "Bench Press (Barbell)");
+  const [bench, ...rest] = await saved();
+  expect(rest).toEqual([]);
+  expect(bench).toEqual({ ...before.exercises[0], exerciseId: idOf("Bench Press (Barbell)"), exercise: bench.exercise });
+  expect(bench.exercise.name).toBe("Bench Press (Barbell)");
+
+  // Tracked differently: reps stay, the weight goes.
+  await replace("Bench Press (Barbell)", "Push-Up");
+  const [pushUp] = await saved();
+  expect(pushUp.sets).toEqual(bench.sets.map((s: object) => ({ ...s, targetWeightKg: null })));
+  expect(pushUp.restSeconds).toBe(120);
+});
