@@ -1,6 +1,6 @@
 import "server-only";
 import { schema } from "@1stplate/db";
-import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { E1RM_MAX_REPS } from "@/lib/records";
 import { ageFrom, assess, overallScore, type Sex, STRENGTH_LIFTS, thresholds } from "@/lib/strength";
 import { db } from "./db";
@@ -41,6 +41,23 @@ export async function strengthProfile(userId: string) {
   };
 }
 
+/** Finished sets of the strength lifts that an estimated one-rep max can come from. */
+const countedSets = (userId: string) =>
+  and(
+    eq(workout.userId, userId),
+    isNotNull(workout.endedAt),
+    isNull(workout.deletedAt),
+    isNull(workoutExercise.deletedAt),
+    isNotNull(workoutSet.completedAt),
+    isNull(workoutSet.deletedAt),
+    ne(workoutSet.setType, "warmup"),
+    sql`${workoutSet.reps} between 1 and ${sql.raw(String(E1RM_MAX_REPS))}`,
+    // Pull-ups may be logged with no weight; everything else needs some.
+    sql`(${workoutSet.weightKg} > 0 or (${inArray(exercise.sourceId, BODYWEIGHT_LIFTS)} and coalesce(${workoutSet.weightKg}, 0) >= 0))`,
+    eq(exercise.source, "free-exercise-db"),
+    inArray(exercise.sourceId, Object.keys(STRENGTH_LIFTS)),
+  );
+
 /** Each strength lift's best set by estimated one-rep max, from finished workouts. */
 async function bestSets(userId: string, bodyweightKg: number) {
   const e1rm = e1rmSql(bodyweightKg);
@@ -60,23 +77,29 @@ async function bestSets(userId: string, bodyweightKg: number) {
     .innerJoin(workoutExercise, eq(workoutExercise.id, workoutSet.workoutExerciseId))
     .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
     .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
-    .where(
-      and(
-        eq(workout.userId, userId),
-        isNotNull(workout.endedAt),
-        isNull(workout.deletedAt),
-        isNull(workoutExercise.deletedAt),
-        isNotNull(workoutSet.completedAt),
-        isNull(workoutSet.deletedAt),
-        ne(workoutSet.setType, "warmup"),
-        sql`${workoutSet.reps} between 1 and ${sql.raw(String(E1RM_MAX_REPS))}`,
-        // Pull-ups may be logged with no weight; everything else needs some.
-        sql`(${workoutSet.weightKg} > 0 or (${inArray(exercise.sourceId, BODYWEIGHT_LIFTS)} and coalesce(${workoutSet.weightKg}, 0) >= 0))`,
-        eq(exercise.source, "free-exercise-db"),
-        inArray(exercise.sourceId, Object.keys(STRENGTH_LIFTS)),
-      ),
-    )
+    .where(countedSets(userId))
     .orderBy(workoutExercise.exerciseId, desc(e1rm), workout.startedAt);
+}
+
+/**
+ * The strongest set of each strength lift in each workout since `since`, scored
+ * against the open standards. For the health score, which looks back in time.
+ */
+export async function liftScores(userId: string, sex: Sex, bodyweightKg: number, since: Date) {
+  const e1rm = e1rmSql(bodyweightKg);
+  const rows = await db
+    .select({ sourceId: exercise.sourceId, at: workout.startedAt, e1rmKg: sql<number>`max(${e1rm})`.mapWith(Number) })
+    .from(workoutSet)
+    .innerJoin(workoutExercise, eq(workoutExercise.id, workoutSet.workoutExerciseId))
+    .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+    .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
+    .where(and(countedSets(userId), gte(workout.startedAt, since)))
+    .groupBy(exercise.sourceId, workout.id);
+  return rows.map((r) => ({
+    at: r.at,
+    group: STRENGTH_LIFTS[r.sourceId!].group,
+    score: assess(r.e1rmKg, thresholds(r.sourceId!, sex, bodyweightKg)!).score,
+  }));
 }
 
 /** The thresholds an Elite lift is checked against: the lower of the open and age standards, when age applies. */

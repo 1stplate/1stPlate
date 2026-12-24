@@ -16,6 +16,7 @@ import { exerciseRoutes } from "./routes/exercises";
 import { foodLogRoutes, mealRoutes } from "./routes/food-log";
 import { foodRoutes } from "./routes/foods";
 import { goalRoutes } from "./routes/goals";
+import { healthScoreRoutes } from "./routes/health-score";
 import { importRoutes, MAX_IMPORT_BYTES } from "./routes/import";
 import { limitByAddress } from "./routes/_rate-limit";
 import { measurementRoutes } from "./routes/measurements";
@@ -94,6 +95,7 @@ export const api = new Hono()
   .route("/mood", moodRoutes)
   .route("/stress", stressRoutes)
   .route("/sleep", sleepRoutes)
+  .route("/health-score", healthScoreRoutes)
   .route("/weekly-check-ins", weeklyCheckInRoutes)
   .route("/photos", photoRoutes)
   .route("/scan", scanRoutes)

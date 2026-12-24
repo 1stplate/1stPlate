@@ -8,6 +8,7 @@ import { CalendarCard } from "@/components/calendar-card";
 import { CaloriesTile } from "@/components/calories-tile";
 import { type Entry, EntryRow, type Summary } from "@/components/day-entry";
 import { GoalsCard } from "@/components/goals-card";
+import { HealthCard } from "@/components/health";
 import { CheckInTile, ReadinessTile } from "@/components/mood";
 import { Icon, type IconName } from "@/components/icons";
 import { SleepTile } from "@/components/sleep";
@@ -89,10 +90,11 @@ function Overview({
   const weekSets = week.reduce((n, d) => n + d.sets, 0);
 
   const tiles = TILES.filter(shows);
-  const nothing = !TILES.some(shows) && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline") && !shows("calendar");
+  const nothing = !TILES.some(shows) && !shows("health") && !shows("check-in") && !shows("routines") && !shows("goals") && !shows("timeline") && !shows("calendar");
 
   return (
     <>
+      {shows("health") && <HealthCard />}
       {shows("check-in") && <CheckInDueCard />}
       {shows("routines") && <TodayRoutines today={today} unit={unit} />}
       {shows("goals") && <GoalsCard unit={unit} timeZone={timeZone} collapsible />}

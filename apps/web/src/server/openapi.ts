@@ -126,6 +126,7 @@ const DOCS: Record<string, Doc> = {
   "GET /stress": { summary: "Stress check-ins between two days" },
   "PUT /stress/{day}": { summary: "Record a day's stress (-2 to 2)" },
   "DELETE /stress/{day}": { summary: "Delete a day's stress" },
+  "GET /health-score": { summary: "Health score, what makes it up, and fitness age", description: "Null until at least three parts have data. `history` has one point a week for 12 weeks." },
   "GET /sleep": { summary: "Nights between two days, with scores", description: "A night belongs to the day the person woke up." },
   "PUT /sleep/{day}": { summary: "Record a night's sleep" },
   "DELETE /sleep/{day}": { summary: "Delete a night's sleep" },

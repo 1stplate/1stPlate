@@ -75,6 +75,11 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   the age it is typical of, plus resting heart rate and HRV. Body: weight, body
   fat and tape measurements with history. All on Readiness
   ([#193](https://github.com/1stplate/1stplate/issues/193)).
+- Health score: one number out of 100 from cardio, activity, sleep, body,
+  strength, and mood and stress, using only what is logged (`lib/health.ts`).
+  Fitness age is the age your VO2 max is typical of, estimated from waist and
+  resting heart rate when none is logged
+  ([#194](https://github.com/1stplate/1stplate/issues/194)).
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page

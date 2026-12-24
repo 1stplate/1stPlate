@@ -801,6 +801,16 @@ export function coachTools(call: Call): CoachTool[] {
   );
 
   tool(
+    "get_health_score",
+    {
+      title: "Health score",
+      description: "The overall health score (0 to 100) with each part, fitness age against actual age, and both over 12 weeks. Null until three parts have data.",
+      annotations: READ,
+    },
+    async () => text(await call("GET", "/health-score")),
+  );
+
+  tool(
     "get_sleep",
     {
       title: "Sleep",

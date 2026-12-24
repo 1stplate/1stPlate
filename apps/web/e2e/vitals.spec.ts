@@ -32,3 +32,11 @@ test("work out VO2 max from a 5K", async ({ page }) => {
   await page.getByRole("button", { name: "Save as VO2 max" }).click();
   await expect(page.getByRole("link", { name: /VO2 max/ })).toBeVisible();
 });
+
+test("the health score says what to add, and links there", async ({ page }) => {
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: /Health score/ }).click();
+  await expect(page.getByText("Your score needs 3 of the parts below.")).toBeVisible();
+  await page.getByRole("link", { name: /Log three nights of sleep/ }).click();
+  await expect(page.getByRole("heading", { name: "Sleep" })).toBeVisible();
+});
