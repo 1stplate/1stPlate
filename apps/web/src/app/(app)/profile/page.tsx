@@ -135,6 +135,11 @@ export default function ProfilePage() {
         </>
       )}
 
+      <section className="flex flex-col gap-3">
+        <h2 className="label">People</h2>
+        <LinkCard href="/profile/people" icon="profile" title="Buddies and coaches" note="Share workouts with a buddy, or work with a coach" />
+      </section>
+
       <PlanSection />
 
       <section className="flex flex-col gap-3">

@@ -64,7 +64,7 @@ hard purge. The logic is in `apps/web/src/server/account-deletion.ts`.
   `session`, `account`, `profile`, `measurement`, `goal`, `template_folder`,
   `template` (then `template_exercise`, `template_set`), `routine` (then
   `routine_item`, `routine_check`), `training_event`, `program` (then
-  `program_session`), `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
+  `program_session`), `person_invite`, `person_link`, `supplement`, `supplement_intake`, `workout` (then `workout_exercise`,
   `workout_set`), `exercise_note`, `exercise_alias` and custom `exercise` rows (`owner_id`) all reference
   `user.id` with `on delete cascade`. Better Auth's `verification` rows are
   not linked by a key, so the purge deletes those carrying the user id or
@@ -167,6 +167,8 @@ template                      a saved workout
 routine                       a checklist, optionally scheduled on weekdays at one time
 ├─ routine_item               ordered; a task, template, supplement, water amount, mood or weigh-in
 └─ routine_check              an item ticked off on a calendar day
+person_invite                 a single-use link to connect with someone; only its hash is kept
+person_link                   two connected people: buddies, or a coach (a_id) and client (b_id)
 training_event                a race, meet or other day to train for
 program                       weeks of sessions; start_day is week 1's Monday, null = not on the calendar
 └─ program_session            one session: a template, or its own `blocks`, or a note
@@ -206,6 +208,13 @@ best estimated one-rep max in the last 180 days; starting the session turns it
 into a weight. A session is done when `done_at` is set, or when a finished
 workout carries its id in `workout.program_session_id`. Built-in programs are
 worked out in `apps/web/src/lib/programs.ts`; creating one copies it.
+
+`person_link.shares` is what a client lets their coach see; buddies have none,
+as they see each other's finished workouts and nothing else. `deleted_at` ends
+the link. All reads of someone else's data go through `personFor` in
+`apps/web/src/server/people.ts`, and need a signed-in person, not a token.
+What a coach assigns is copied into the client's own templates, exercises and
+programs. `program.coach_link_id` lets that coach change it while the link lasts.
 
 Ticking a supplement item logs a `supplement_intake`; ticking a water or
 weight item logs a `water` or `body_mass` measurement. These use source

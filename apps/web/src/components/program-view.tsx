@@ -59,6 +59,7 @@ function View({ program: p, unit, today, onEdit }: { program: ProgramDetail; uni
           <h1 className="text-2xl font-semibold tracking-tight">{p.name}</h1>
           <p className="font-mono text-xs text-muted">
             {programStatus(p, today)} · {done} of {p.sessions.length} done
+            {p.coach && ` · from ${p.coach}`}
           </p>
         </div>
         <Button type="button" variant="secondary" onClick={onEdit}>

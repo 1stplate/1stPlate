@@ -330,6 +330,13 @@
       "when": 1798125248403,
       "tag": "0046_breezy_typhoid_mary",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798125810075,
+      "tag": "0047_busy_fat_cobra",
+      "breakpoints": true
     }
   ]
 }

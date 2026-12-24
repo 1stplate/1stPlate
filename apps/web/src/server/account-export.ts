@@ -1,6 +1,6 @@
 import "server-only";
 import { schema } from "@1stplate/db";
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db } from "./db";
 
 const {
@@ -23,6 +23,8 @@ const {
   exercise,
   exerciseAlias,
   exerciseNote,
+  personInvite,
+  personLink,
   program,
   programSession,
   trainingEvent,
@@ -227,6 +229,17 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     .from(routineCheck)
     .where(eq(routineCheck.userId, userId))
     .orderBy(asc(routineCheck.day));
+  const links = await db
+    .select({ id: personLink.id, kind: personLink.kind, aId: personLink.aId, name: user.name, shares: personLink.shares, createdAt: personLink.createdAt, endedAt: personLink.deletedAt })
+    .from(personLink)
+    .innerJoin(user, and(or(eq(user.id, personLink.aId), eq(user.id, personLink.bId)), ne(user.id, userId)))
+    .where(or(eq(personLink.aId, userId), eq(personLink.bId, userId)))
+    .orderBy(asc(personLink.createdAt));
+  const invites = await db
+    .select({ id: personInvite.id, kind: personInvite.kind, shares: personInvite.shares, createdAt: personInvite.createdAt, expiresAt: personInvite.expiresAt, acceptedAt: personInvite.acceptedAt, deletedAt: personInvite.deletedAt })
+    .from(personInvite)
+    .where(eq(personInvite.userId, userId))
+    .orderBy(asc(personInvite.createdAt));
   const events = await db.select().from(trainingEvent).where(eq(trainingEvent.userId, userId)).orderBy(asc(trainingEvent.day));
   const programs = await db.select().from(program).where(eq(program.userId, userId)).orderBy(asc(program.createdAt));
   const programSessions = programs.length
@@ -337,6 +350,9 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
       })),
     })),
     routines: routines.map((r) => ({ ...r, items: itemsOfRoutine(r.id), checks: checksOfRoutine(r.id) })),
+    /** Buddies, coaches and clients, by name only. */
+    people: links.map(({ kind, aId, ...l }) => ({ ...l, role: kind === "buddy" ? "buddy" : aId === userId ? "client" : "coach" })),
+    invites,
     events,
     programs: programs.map((p) => ({
       ...p,

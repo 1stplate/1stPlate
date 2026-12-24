@@ -45,6 +45,28 @@ const columns = {
   source: measurement.source,
 };
 
+/** The latest value of each metric with anything logged, and the one before. */
+export async function latestMeasurements(userId: string, metrics: readonly Metric[]) {
+  const ranked = db.$with("ranked").as(
+    db
+      .select({ ...columns, n: sql<number>`row_number() over (partition by ${measurement.metric} order by ${measurement.recordedAt} desc)`.as("n") })
+      .from(measurement)
+      .where(and(eq(measurement.userId, userId), inArray(measurement.metric, [...metrics]), isNull(measurement.deletedAt))),
+  );
+  const rows = await db.with(ranked).select().from(ranked).where(lte(ranked.n, 2)).orderBy(ranked.metric, ranked.n);
+  return rows
+    .filter((r) => Number(r.n) === 1)
+    .map((r) => {
+      const before = rows.find((p) => p.metric === r.metric && Number(p.n) === 2);
+      return {
+        metric: r.metric as Metric,
+        value: r.value,
+        recordedAt: r.recordedAt,
+        previous: before ? { value: before.value, recordedAt: before.recordedAt } : null,
+      };
+    });
+}
+
 export const measurementRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   // Newest first.
@@ -67,29 +89,7 @@ export const measurementRoutes = new Hono<AuthEnv>()
     return c.json(rows, 200);
   })
   // Body, size and heart metrics with anything logged: the latest value and the one before.
-  .get("/latest", async (c) => {
-    const ranked = db.$with("ranked").as(
-      db
-        .select({ ...columns, n: sql<number>`row_number() over (partition by ${measurement.metric} order by ${measurement.recordedAt} desc)`.as("n") })
-        .from(measurement)
-        .where(and(eq(measurement.userId, c.get("user").id), inArray(measurement.metric, GOAL_METRICS), isNull(measurement.deletedAt))),
-    );
-    const rows = await db.with(ranked).select().from(ranked).where(lte(ranked.n, 2)).orderBy(ranked.metric, ranked.n);
-    return c.json(
-      rows
-        .filter((r) => Number(r.n) === 1)
-        .map((r) => {
-          const before = rows.find((p) => p.metric === r.metric && Number(p.n) === 2);
-          return {
-            metric: r.metric as Metric,
-            value: r.value,
-            recordedAt: r.recordedAt,
-            previous: before ? { value: before.value, recordedAt: before.recordedAt } : null,
-          };
-        }),
-      200,
-    );
-  })
+  .get("/latest", async (c) => c.json(await latestMeasurements(c.get("user").id, GOAL_METRICS), 200))
   .post("/", zValidator("json", createBody), async (c) => {
     const body = c.req.valid("json");
     const [row] = await db

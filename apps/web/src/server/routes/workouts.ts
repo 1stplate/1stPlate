@@ -429,7 +429,7 @@ async function previousPerformance(
 }
 
 /** A workout with its exercises, sets and previous performance. Undefined if not found. */
-async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
+export async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
   const [head] = await tx
     .select({
       id: workout.id,
@@ -530,6 +530,58 @@ async function readWorkout(tx: Tx | typeof db, userId: string, id: string) {
   };
 }
 
+/** Finished workouts, newest first, with exercise names and how many sets were done. */
+export async function listWorkouts(userId: string, before: string | undefined, limit: number) {
+  const workouts = await db
+    .select({
+      id: workout.id,
+      name: workout.name,
+      startedAt: workout.startedAt,
+      endedAt: workout.endedAt,
+      /** Set when started from a routine: the routine and the day it was for. */
+      routineId: workout.routineId,
+      routineDay: workout.routineDay,
+    })
+    .from(workout)
+    .where(
+      and(
+        eq(workout.userId, userId),
+        isNotNull(workout.endedAt),
+        isNull(workout.deletedAt),
+        before ? lt(workout.startedAt, new Date(before)) : undefined,
+      ),
+    )
+    .orderBy(desc(workout.startedAt))
+    .limit(limit);
+  const exercises =
+    workouts.length === 0
+      ? []
+      : await db
+          .select({
+            workoutId: workoutExercise.workoutId,
+            name: exercise.name,
+            sets: sql<number>`(select count(*) from ${workoutSet} where ${workoutSet.workoutExerciseId} = ${workoutExercise.id}
+              and ${workoutSet.completedAt} is not null and ${workoutSet.deletedAt} is null)`.mapWith(Number),
+          })
+          .from(workoutExercise)
+          .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
+          .where(
+            and(
+              inArray(workoutExercise.workoutId, workouts.map((w) => w.id)),
+              isNull(workoutExercise.deletedAt),
+            ),
+          )
+          .orderBy(asc(workoutExercise.position));
+  return workouts.map((w) => {
+    const own = exercises.filter((e) => e.workoutId === w.id);
+    return {
+      ...w,
+      exercises: own.map((e) => e.name),
+      setCount: own.reduce((n, e) => n + e.sets, 0),
+    };
+  });
+}
+
 export const workoutRoutes = new Hono<AuthEnv>()
   .use(requireUser)
   .onError((err, c) => {
@@ -538,59 +590,8 @@ export const workoutRoutes = new Hono<AuthEnv>()
   })
   // Finished workouts, newest first. Page with `before` = the last `startedAt` seen.
   .get("/", zValidator("query", listQuery), async (c) => {
-    const userId = c.get("user").id;
     const { before, limit } = c.req.valid("query");
-    const workouts = await db
-      .select({
-        id: workout.id,
-        name: workout.name,
-        startedAt: workout.startedAt,
-        endedAt: workout.endedAt,
-        /** Set when started from a routine: the routine and the day it was for. */
-        routineId: workout.routineId,
-        routineDay: workout.routineDay,
-      })
-      .from(workout)
-      .where(
-        and(
-          eq(workout.userId, userId),
-          isNotNull(workout.endedAt),
-          isNull(workout.deletedAt),
-          before ? lt(workout.startedAt, new Date(before)) : undefined,
-        ),
-      )
-      .orderBy(desc(workout.startedAt))
-      .limit(limit);
-    const exercises =
-      workouts.length === 0
-        ? []
-        : await db
-            .select({
-              workoutId: workoutExercise.workoutId,
-              name: exercise.name,
-              sets: sql<number>`(select count(*) from ${workoutSet} where ${workoutSet.workoutExerciseId} = ${workoutExercise.id}
-                and ${workoutSet.completedAt} is not null and ${workoutSet.deletedAt} is null)`.mapWith(Number),
-            })
-            .from(workoutExercise)
-            .innerJoin(exercise, eq(exercise.id, workoutExercise.exerciseId))
-            .where(
-              and(
-                inArray(workoutExercise.workoutId, workouts.map((w) => w.id)),
-                isNull(workoutExercise.deletedAt),
-              ),
-            )
-            .orderBy(asc(workoutExercise.position));
-    return c.json(
-      workouts.map((w) => {
-        const own = exercises.filter((e) => e.workoutId === w.id);
-        return {
-          ...w,
-          exercises: own.map((e) => e.name),
-          setCount: own.reduce((n, e) => n + e.sets, 0),
-        };
-      }),
-      200,
-    );
+    return c.json(await listWorkouts(c.get("user").id, before, limit), 200);
   })
   // The workout in progress, or null.
   .get("/current", async (c) => {

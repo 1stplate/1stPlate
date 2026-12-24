@@ -56,7 +56,7 @@ function recordsIn(workout: WorkoutDetail) {
   return all;
 }
 
-/** A finished workout, read-only. Changing it starts from the Edit button. */
+/** A finished workout, read-only. Changing it starts from the Edit button; without `onEdit` it is someone else's. */
 export function WorkoutSummary({
   workout,
   unit,
@@ -66,7 +66,7 @@ export function WorkoutSummary({
   workout: WorkoutDetail;
   unit: UnitSystem;
   timeZone: string;
-  onEdit: () => void;
+  onEdit?: () => void;
 }) {
   const records = recordsIn(workout);
   const setCount = workout.exercises.reduce((n, e) => n + e.sets.length, 0);
@@ -85,9 +85,11 @@ export function WorkoutSummary({
       <div className="flex flex-col gap-2">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{workout.name}</h1>
-          <Button type="button" variant="secondary" onClick={onEdit} className="shrink-0">
-            Edit workout
-          </Button>
+          {onEdit && (
+            <Button type="button" variant="secondary" onClick={onEdit} className="shrink-0">
+              Edit workout
+            </Button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
           <span>
@@ -103,7 +105,7 @@ export function WorkoutSummary({
             </span>
           )}
         </div>
-        <BurnedLine workout={workout} />
+        {onEdit ? <BurnedLine workout={workout} /> : workout.burned.kcal !== null && <p className="text-sm text-muted">{workout.burned.kcal} kcal burned</p>}
         {workout.notes && <p className="text-sm whitespace-pre-line">{workout.notes}</p>}
       </div>
 
@@ -125,9 +127,13 @@ export function WorkoutSummary({
             >
               <div>
                 <h2 className="font-medium">
-                  <Link href={`/fitness/exercises/${e.exerciseId}`} className="hover:underline">
-                    {e.exercise.name}
-                  </Link>
+                  {onEdit ? (
+                    <Link href={`/fitness/exercises/${e.exerciseId}`} className="hover:underline">
+                      {e.exercise.name}
+                    </Link>
+                  ) : (
+                    e.exercise.name
+                  )}
                 </h2>
                 {inSuperset && <p className="text-xs font-medium text-accent">Superset</p>}
               </div>

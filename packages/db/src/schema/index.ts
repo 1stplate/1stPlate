@@ -15,3 +15,4 @@ export * from "./notification.ts";
 export * from "./ai.ts";
 export * from "./blood.ts";
 export * from "./coach.ts";
+export * from "./people.ts";

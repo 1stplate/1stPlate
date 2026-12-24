@@ -201,7 +201,7 @@ const DOCS: Record<string, Doc> = {
 };
 
 /** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */
-const HIDDEN = /^\/(admin|cron|account|connections)(\/|$)|^\/plan\/license$/;
+const HIDDEN = /^\/(admin|cron|account|connections|people)(\/|$)|^\/plan\/license$/;
 
 /** Hono wraps a handler when its sub-app has its own error handler; the original is kept on it. */
 function recordedOn(handler: unknown): Recorded | undefined {

@@ -2,11 +2,12 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { ROADMAP_URL } from "@/lib/links";
+import { PENDING_INVITE_KEY } from "@/lib/people";
 import { useApplyPendingTimezone, useProfile } from "@/lib/profile";
 import { syncDevice } from "@/lib/push";
 import { useDueCount } from "@/lib/routines";
@@ -35,6 +36,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Back to an invite opened before signing in or up. */
+function usePendingInvite() {
+  const router = useRouter();
+  useEffect(() => {
+    const token = localStorage.getItem(PENDING_INVITE_KEY);
+    if (!token) return;
+    localStorage.removeItem(PENDING_INVITE_KEY);
+    router.push(`/invite#${token}`);
+  }, [router]);
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const onLogger = pathname.startsWith("/fitness/workout");
@@ -44,6 +56,7 @@ function Shell({ children }: { children: ReactNode }) {
   const badge = (area: Area) => (area.href === "/dashboard" && due > 0 ? due : 0);
   useApplyPendingTimezone();
   useTypingFlag();
+  usePendingInvite();
   // Keep this device's push address current, so reminders keep arriving.
   useEffect(() => void syncDevice().catch(() => {}), []);
   useEffect(() => {

@@ -30,6 +30,7 @@ import { recipeRoutes } from "./routes/recipes";
 import { notificationRoutes } from "./routes/notifications";
 import { nutritionRoutes } from "./routes/nutrition";
 import { planRoutes } from "./routes/plan";
+import { peopleRoutes } from "./routes/people";
 import { photoRoutes } from "./routes/photos";
 import { profileRoutes } from "./routes/profile";
 import { routineRoutes } from "./routes/routines";
@@ -101,6 +102,7 @@ export const api = new Hono()
   .route("/events", eventRoutes)
   .route("/programs", programRoutes)
   .route("/weekly-check-ins", weeklyCheckInRoutes)
+  .route("/people", peopleRoutes)
   .route("/photos", photoRoutes)
   .route("/scan", scanRoutes)
   .route("/strength", strengthRoutes)
