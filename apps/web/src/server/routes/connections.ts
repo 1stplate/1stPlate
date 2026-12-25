@@ -6,7 +6,6 @@ import { z } from "zod";
 import { newToken } from "../api-tokens";
 import { db } from "../db";
 import { mcpResource } from "../mcp-config";
-import { getPlan } from "../plans";
 import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 
 const { apiToken, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } = schema;
@@ -30,7 +29,6 @@ export const connectionRoutes = new Hono<AuthEnv>()
   .use(requireUser, sessionOnly)
   .get("/", async (c) => {
     const userId = c.get("user").id;
-    const plan = await getPlan(userId);
     const tokens = await db
       .select({
         id: apiToken.id,
@@ -55,8 +53,6 @@ export const connectionRoutes = new Hono<AuthEnv>()
         mcpUrl: base ? new URL("/api/mcp", base).toString() : null,
         /** Whether apps can connect by signing in (OAuth), not only with a token. */
         oauth: mcpResource() !== null,
-        /** Whether this account may use the MCP server (Pro and up on the hosted instance). */
-        mcpAllowed: plan.limits.mcp,
         tokens,
         apps: apps.map((a) => ({ ...a, name: a.name ?? "Unnamed app" })),
       },

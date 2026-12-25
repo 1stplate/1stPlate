@@ -9,6 +9,10 @@ import { outboundDispatcher, urlProblem } from "./webhooks";
 const { aiKey } = schema;
 
 export const OPENAI_URL = "https://api.openai.com/v1";
+/** OPENROUTER_BASE_URL points tests at a stand-in. */
+export const OPENROUTER_URL = process.env.OPENROUTER_BASE_URL?.trim() || "https://openrouter.ai/api/v1";
+/** What people start on after signing in with OpenRouter: it always points at the newest Sonnet. */
+export const OPENROUTER_MODEL = "~anthropic/claude-sonnet-latest";
 
 /** A person's own key (#166), as the coach and scans use it. */
 export type OwnKey =
@@ -31,6 +35,7 @@ export async function ownKey(userId: string): Promise<OwnKey | null> {
 export const providerName = (key: OwnKey | null) => {
   if (key?.provider !== "openai") return "Anthropic";
   if (key.baseUrl === OPENAI_URL) return "OpenAI";
+  if (key.baseUrl === OPENROUTER_URL) return "OpenRouter";
   try {
     return new URL(key.baseUrl).host;
   } catch {
@@ -52,10 +57,13 @@ export class OpenAiError extends Error {
   }
 }
 
+/** A problem with a server address people entered, or null. OpenRouter's is set by the instance, not by them. */
+export const serverProblem = (baseUrl: string) => (baseUrl === OPENROUTER_URL ? null : urlProblem(baseUrl));
+
 /** A request to an OpenAI-compatible server. On a shared server, only public addresses. */
 export async function openAiFetch(key: OpenAiKey, path: string, body: unknown, timeoutMs: number) {
   // An IP address skips the dispatcher's DNS check, so check the URL itself too.
-  const problem = urlProblem(key.baseUrl);
+  const problem = serverProblem(key.baseUrl);
   if (problem) throw new OpenAiError(`URL ${problem}`);
   let res: Response;
   try {
@@ -67,7 +75,7 @@ export async function openAiFetch(key: OpenAiKey, path: string, body: unknown, t
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
       // @ts-expect-error undici's dispatcher option isn't in the DOM fetch types.
-      dispatcher: outboundDispatcher(),
+      dispatcher: key.baseUrl === OPENROUTER_URL ? undefined : outboundDispatcher(),
     });
   } catch (err) {
     throw new OpenAiError(err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err));
@@ -87,12 +95,16 @@ export type ChatMessage =
   | { role: "tool"; tool_call_id: string; content: string };
 export type ChatTool = { type: "function"; function: { name: string; description: string; parameters: Record<string, unknown> } };
 
+/** Claude on OpenRouter only caches the tools and history when asked; other models do it themselves. */
+const caching = (key: OpenAiKey) =>
+  key.baseUrl === OPENROUTER_URL && key.model.includes("anthropic/") ? { cache_control: { type: "ephemeral" } } : {};
+
 /**
  * One chat completion, streamed: `onText` gets the words as they come. Tool
  * calls arrive in pieces and are put back together.
  */
 export async function streamChat(key: OpenAiKey, req: { messages: ChatMessage[]; tools?: ChatTool[] }, onText: (delta: string) => void) {
-  const res = await openAiFetch(key, "/chat/completions", { model: key.model, stream: true, ...req }, 10 * 60_000);
+  const res = await openAiFetch(key, "/chat/completions", { model: key.model, stream: true, ...req, ...caching(key) }, 10 * 60_000);
   if (!res.body) throw new OpenAiError("no response body");
   let text = "";
   let finish: string | null = null;
@@ -137,22 +149,68 @@ export async function streamChat(key: OpenAiKey, req: { messages: ChatMessage[];
   return { text, toolCalls, finish };
 }
 
+export type KeyProblem = { error: "key_rejected" | "unreachable"; detail: string };
+
+function keyProblem(err: unknown): KeyProblem {
+  const status = err instanceof OpenAiError || err instanceof Anthropic.APIError ? err.status : undefined;
+  return { error: status === 401 || status === 403 ? "key_rejected" : "unreachable", detail: err instanceof Error ? err.message : String(err) };
+}
+
+/** Whether the provider refused because the person's account is out of credit. */
+export function outOfCredit(err: unknown) {
+  if (!(err instanceof OpenAiError || err instanceof Anthropic.APIError)) return false;
+  return err.status === 402 || /credit balance|insufficient_quota|key limit exceeded/i.test(err.message);
+}
+
 /** Why a key can't be saved: the provider turned it down, or the server couldn't be reached. Null when it works. */
-export async function checkKey(key: OwnKey): Promise<{ error: "key_rejected" | "unreachable"; detail: string } | null> {
-  if (key.provider === "anthropic") {
-    try {
-      await anthropicClient(key.apiKey, { timeout: 15_000, maxRetries: 0 }).models.list({ limit: 1 });
-      return null;
-    } catch (err) {
-      const rejected = err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError;
-      return { error: rejected ? "key_rejected" : "unreachable", detail: err instanceof Error ? err.message : String(err) };
-    }
-  }
+export async function checkKey(key: OwnKey): Promise<KeyProblem | null> {
   try {
-    await openAiFetch(key, "/models", undefined, 15_000);
+    if (key.provider === "anthropic") await anthropicClient(key.apiKey, { timeout: 15_000, maxRetries: 0 }).models.list({ limit: 1 });
+    // OpenRouter lists its models to anyone, so ask about the key itself.
+    else await openAiFetch(key, key.baseUrl === OPENROUTER_URL ? "/key" : "/models", undefined, 15_000);
     return null;
   } catch (err) {
-    const status = err instanceof OpenAiError ? err.status : undefined;
-    return { error: status === 401 || status === 403 ? "key_rejected" : "unreachable", detail: err instanceof Error ? err.message : String(err) };
+    return keyProblem(err);
   }
+}
+
+/** `images`: whether it can read photos; null when the provider doesn't say. */
+export type ModelOption = { id: string; name: string; images: boolean | null };
+
+type ListedModel = { id: string; name?: string; created?: number; supported_parameters?: string[]; architecture?: { input_modalities?: string[] } };
+
+/** OpenAI also lists models that can't chat. */
+const OPENAI_CHAT = /^(gpt|o\d|chatgpt)/;
+const OPENAI_OTHER = /audio|realtime|image|tts|transcribe|search|instruct|embedding/;
+
+/** The models a key can use for the coach, best guesses first. */
+export async function listModels(key: OwnKey): Promise<ModelOption[] | KeyProblem> {
+  try {
+    if (key.provider === "anthropic") {
+      const page = await anthropicClient(key.apiKey, { timeout: 15_000, maxRetries: 0 }).models.list({ limit: 100 });
+      return page.data.map((m) => ({ id: m.id, name: m.display_name, images: null }));
+    }
+    const res = await openAiFetch(key, "/models", undefined, 15_000);
+    const listed = ((await res.json()) as { data?: ListedModel[] }).data ?? [];
+    return listed
+      .filter((m) => !m.supported_parameters || m.supported_parameters.includes("tools"))
+      .filter((m) => !m.id.endsWith(":batch") && (key.baseUrl !== OPENAI_URL || (OPENAI_CHAT.test(m.id) && !OPENAI_OTHER.test(m.id))))
+      .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+      .map((m) => ({ id: m.id, name: m.name ?? m.id, images: m.architecture?.input_modalities?.includes("image") ?? null }));
+  } catch (err) {
+    return keyProblem(err);
+  }
+}
+
+/** Trade the code from OpenRouter's sign-in for a key on the person's account. Null when the code is no good. */
+export async function openRouterKey(code: string, verifier: string): Promise<string | null> {
+  const res = await fetch(`${OPENROUTER_URL}/auth/keys`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: "S256" }),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as { key?: unknown } | null;
+  return typeof body?.key === "string" && body.key ? body.key : null;
 }

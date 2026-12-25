@@ -5,7 +5,6 @@ import { Suspense } from "react";
 import { ConnectForm } from "@/components/connect-form";
 import { Logo } from "@/components/logo";
 import { auth } from "@/server/auth";
-import { getPlan } from "@/server/plans";
 import { requireUser } from "@/server/session";
 
 export const metadata = { title: "Connect an app · 1stPlate" };
@@ -38,7 +37,6 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/connect">["
   const clientId = query.get("client_id") ?? "";
   const client = await auth.api.getOAuthClientPublic({ query: { client_id: clientId }, headers: await headers() }).catch(() => null);
   if (!client) return <Problem text="This app isn't known here. Start connecting again from the app." />;
-  const allowed = (await getPlan(me.id)).limits.mcp;
   const clientUrl = /^https:\/\//.test(clientId) ? destination(clientId) : null;
   return (
     <ConnectForm
@@ -46,7 +44,6 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/connect">["
       appSite={clientUrl}
       sendsTo={destination(query.get("redirect_uri"))}
       email={me.email}
-      allowed={allowed}
     />
   );
 }

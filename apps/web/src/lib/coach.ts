@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import { useRouter } from "next/navigation";
 import { api, ok } from "@/lib/api";
 
 export type CoachStatus = InferResponseType<typeof api.coach.$get, 200>;
@@ -80,11 +81,30 @@ export function useSettleChange(chatId: string) {
   });
 }
 
+/** After choosing an AI: turn the coach on and open a first chat. When it was already on, go back to Coach. */
+export function useStartCoach() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+  return useMutation({
+    mutationFn: async () => {
+      const before = await (await ok(api.coach.$get())).json();
+      if (before.enabled) return "/coach";
+      queryClient.setQueryData(STATUS, await (await ok(api.coach.$put({ json: { enabled: true } }))).json());
+      const chat = await (await ok(api.coach.chats.$post())).json();
+      return `/coach/${chat.id}`;
+    },
+    onSuccess: (path) => {
+      void queryClient.invalidateQueries({ queryKey: CHATS });
+      router.replace(path);
+    },
+  });
+}
+
 export type CoachEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string; title: string }
   | { type: "change"; change: Change }
-  | { type: "error"; error: "refused" | "failed" | "too_long" }
+  | { type: "error"; error: "refused" | "failed" | "too_long" | "own_key_failed" | "own_key_credit" }
   | { type: "done" };
 
 /** Why a message couldn't be sent, from the API's error code. */

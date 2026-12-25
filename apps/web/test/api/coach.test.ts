@@ -59,9 +59,18 @@ function openAiSse(reply: Reply) {
 }
 
 const BAD_KEY = "sk-bad-key-000000000000";
+const BROKE_KEY = "sk-or-no-credit-0000";
+const OPENROUTER_MODELS = [
+  { id: "old/chat", name: "Old Chat", created: 1, supported_parameters: ["tools"], architecture: { input_modalities: ["text"] } },
+  { id: "new/chat", name: "New Chat", created: 2, supported_parameters: ["tools"], architecture: { input_modalities: ["text", "image"] } },
+  { id: "new/chat:batch", name: "New Chat (batch)", created: 2, supported_parameters: ["tools"] },
+  { id: "no/tools", name: "No Tools", created: 3, supported_parameters: ["max_tokens"] },
+];
 
 /** The API key a request carried, in either header the SDK uses. */
 const keyOf = (headers: Record<string, string | undefined>) => headers["x-api-key"] ?? headers.authorization?.replace(/^Bearer /, "");
+
+const VERIFIER = "v".repeat(43);
 
 let stub: Server;
 let me: Client;
@@ -75,13 +84,19 @@ before(async () => {
     req.on("end", () => {
       // Checking a key before it's saved.
       if (req.method === "GET") {
+        if (req.url === "/openrouter/models") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: OPENROUTER_MODELS }));
         const bad = req.headers["x-api-key"] === BAD_KEY || req.headers.authorization === `Bearer ${BAD_KEY}`;
         res.writeHead(bad ? 401 : 200, { "content-type": "application/json" });
         return res.end(JSON.stringify(bad ? { type: "error", error: { type: "authentication_error", message: "invalid key" } } : { data: [], has_more: false, first_id: null, last_id: null }));
       }
       const request = { ...JSON.parse(body), headers: req.headers };
+      if (req.url === "/openrouter/auth/keys") {
+        const good = request.code === "good-code" && request.code_challenge_method === "S256" && request.code_verifier === VERIFIER;
+        return res.writeHead(good ? 200 : 403, { "content-type": "application/json" }).end(JSON.stringify(good ? { key: "sk-or-own-key-2468" } : { error: "Invalid code" }));
+      }
       requests.push(request);
-      if (req.url?.startsWith("/v1/openai/")) {
+      if (req.headers.authorization === `Bearer ${BROKE_KEY}`) return res.writeHead(402).end("Insufficient credits");
+      if (req.url?.startsWith("/v1/openai/") || req.url?.startsWith("/openrouter/")) {
         res.writeHead(200, { "content-type": "text/event-stream" });
         return res.end(openAiSse(replies.shift() ?? { text: "Done." }));
       }
@@ -348,4 +363,50 @@ test("coach: on an OpenAI-compatible server, then back on Anthropic in the same 
   const toolUse = history.flatMap((m: { content: { type: string; id?: string }[] }) => m.content).find((b: { type: string }) => b.type === "tool_use");
   assert.equal(toolUse.id, call.id);
   assert.match(history.at(-1).content[0].text, /The person undid: Log mood/);
+});
+
+test("coach: signing in with OpenRouter", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const own = await signUp();
+  const refused = await own.call("POST", "/ai-key/openrouter", { code: "bad-code", verifier: VERIFIER });
+  assert.equal(refused.status, 422);
+  // The server under test needs OPENROUTER_BASE_URL set to the stand-in, as in CI.
+  const signedIn = await own.call("POST", "/ai-key/openrouter", { code: "good-code", verifier: VERIFIER });
+  assert.equal(signedIn.status, 200, JSON.stringify(signedIn.body));
+  assert.equal(signedIn.body.key.service, "openrouter");
+  assert.equal(signedIn.body.key.hint, "2468");
+  assert.ok(!JSON.stringify(signedIn.body).includes("sk-or-own-key-2468"));
+  const { baseUrl } = signedIn.body.key;
+
+  assert.equal((await own.call("PUT", "/coach", { enabled: true })).body.sentTo, "OpenRouter");
+  const chat = await newChat(own);
+  requests = [];
+  replies = [{ text: "Hi." }];
+  assert.equal((await send(chat, "Hello", own)).status, 200);
+  assert.equal(requests[0].headers.authorization, "Bearer sk-or-own-key-2468");
+  assert.equal(requests[0].model, "~anthropic/claude-sonnet-latest");
+  assert.deepEqual(requests[0].cache_control, { type: "ephemeral" });
+
+  // Only models that can use tools, newest first, on the saved key.
+  const models = await own.call("POST", "/ai-key/models", { provider: "openai", baseUrl });
+  assert.equal(models.status, 200, JSON.stringify(models.body));
+  assert.deepEqual(models.body.models, [
+    { id: "new/chat", name: "New Chat", images: true },
+    { id: "old/chat", name: "Old Chat", images: false },
+  ]);
+
+  // Picking a model keeps the key, and signing in again keeps the model.
+  assert.equal((await own.call("PUT", "/ai-key", { provider: "openai", baseUrl, model: "new/chat" })).body.key.model, "new/chat");
+  assert.equal((await own.call("POST", "/ai-key/openrouter", { code: "good-code", verifier: VERIFIER })).body.key.model, "new/chat");
+  requests = [];
+  await send(chat, "Again", own);
+  assert.equal(requests[0].model, "new/chat");
+  assert.equal(requests[0].cache_control, undefined);
+
+  // A pasted key is checked for real, though OpenRouter lists models to anyone.
+  assert.equal((await own.call("PUT", "/ai-key", { provider: "openai", key: BAD_KEY, baseUrl, model: "new/chat" })).body.error, "key_rejected");
+
+  assert.equal((await own.call("PUT", "/ai-key", { provider: "openai", key: BROKE_KEY, baseUrl, model: "new/chat" })).status, 200);
+  const broke = await send(chat, "Hello?", own);
+  assert.equal(broke.events.find((e) => e.event === "error")?.data.error, "own_key_credit");
 });

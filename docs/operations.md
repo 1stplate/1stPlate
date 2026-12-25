@@ -96,9 +96,9 @@ The same key runs the in-app AI coach, on `AI_COACH_MODEL` (default
 `claude-sonnet-5-5`). People turn it on themselves. On the hosted instance
 Pro gets 50 messages a day and Athlete 200.
 
-Anyone can use their own key instead (Profile → Your AI key): Anthropic,
-OpenAI or an OpenAI-compatible server. Their key runs the coach and scans
-with no daily limit. Keys are encrypted with a key made from
+Anyone can use their own AI instead (Coach → Your AI): by signing in with
+OpenRouter, or with a key for Anthropic, OpenAI or an OpenAI-compatible
+server. It runs the coach and scans with no daily limit. Keys are encrypted with a key made from
 `BETTER_AUTH_SECRET`. On a shared server, a compatible server must be at a
 public https address.
 

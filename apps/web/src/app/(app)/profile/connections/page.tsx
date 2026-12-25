@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { claudeConnectUrl } from "@/lib/claude";
 import { API_DOCS_URL } from "@/lib/links";
 import { WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhooks";
 
@@ -26,16 +27,7 @@ export default function ConnectionsPage() {
       <ErrorText>{data.isError && "Could not load your connections."}</ErrorText>
       {data.data && (
         <>
-          {data.data.mcpAllowed ? (
-            <HowTo data={data.data} />
-          ) : (
-            <p className="rounded-xl border border-line bg-surface p-4 text-sm">
-              AI coach connections are part of the Pro plan. Tokens still work with the API.{" "}
-              <Link href="/profile" className="font-medium text-accent">
-                See your plan
-              </Link>
-            </p>
-          )}
+          <HowTo data={data.data} />
           {data.data.apps.length > 0 && <Apps data={data.data} />}
           <Tokens data={data.data} />
           <Webhooks />
@@ -75,28 +67,36 @@ function Copyable({ value }: { value: string }) {
 }
 
 function HowTo({ data }: { data: Connections }) {
-  const url = data.mcpUrl ?? "";
+  const claude = claudeConnectUrl(data.mcpUrl);
   return (
     <section className="flex flex-col gap-4">
-      <SectionHeading
-        title="AI coach"
-        description="Connect Claude or another app that supports MCP. It can read your training and update workouts, templates, routines, goals and targets."
-      />
-      <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">Server address</h3>
-        <Copyable value={url} />
-      </div>
-      {data.oauth && (
-        <div className="flex flex-col gap-1 text-sm">
-          <h3 className="font-semibold">Claude (web, desktop and mobile)</h3>
-          <p className="text-muted">
-            In Claude, open Settings → Connectors → Add custom connector, paste the address, then sign in here when asked.
-          </p>
+      <SectionHeading title="AI apps" description="Coach from Claude or another app that supports MCP. It can read and change everything in 1stPlate." />
+      {claude && data.oauth && (
+        <div className="flex flex-col gap-2 text-sm">
+          <h3 className="font-semibold">Claude</h3>
+          <p className="text-muted">Add the connector, then sign in here when asked.</p>
+          <div>
+            <a
+              href={claude}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-lg bg-accent px-4 py-2 font-medium text-on-accent transition-colors hover:opacity-90"
+            >
+              Connect Claude
+            </a>
+          </div>
         </div>
       )}
       <div className="flex flex-col gap-1 text-sm">
-        <h3 className="font-semibold">Claude Code and other apps</h3>
+        <h3 className="font-semibold">Claude Code</h3>
         <p className="text-muted">Make a token below. You&apos;ll get a command to paste.</p>
+      </div>
+      <div className="flex flex-col gap-2 text-sm">
+        <h3 className="font-semibold">Other apps</h3>
+        <p className="text-muted">
+          {claude ? "Add this server address. In ChatGPT it needs a Business, Enterprise or Edu plan." : "Add this server address in an app on this network. Web apps can't reach it."}
+        </p>
+        <Copyable value={data.mcpUrl ?? ""} />
       </div>
     </section>
   );
@@ -128,12 +128,8 @@ function Tokens({ data }: { data: Connections }) {
         <div className="flex flex-col gap-2 rounded-xl border border-accent bg-accent-soft/40 p-4">
           <p className="text-sm font-semibold">Copy your token now. It won&apos;t be shown again.</p>
           <Copyable value={made} />
-          {data.mcpAllowed && (
-            <>
-              <p className="text-sm text-muted">Claude Code:</p>
-              <Copyable value={`claude mcp add --transport http 1stplate ${data.mcpUrl} --header "Authorization: Bearer ${made}"`} />
-            </>
-          )}
+          <p className="text-sm text-muted">Claude Code:</p>
+          <Copyable value={`claude mcp add --transport http 1stplate ${data.mcpUrl} --header "Authorization: Bearer ${made}"`} />
           <div>
             <Button variant="secondary" onClick={() => setMade(undefined)}>
               Done

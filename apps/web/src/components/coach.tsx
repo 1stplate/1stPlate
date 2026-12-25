@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { AiSetup } from "@/components/ai-setup";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, PageHeader, SectionHeading, Textarea } from "@/components/ui";
 import {
@@ -27,52 +28,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "
 /** Messages left today on this instance's key, or null when there's no limit (or the person uses their own key). */
 const leftToday = (s: CoachStatus) => (s.ownKey || s.today.limit === null ? null : Math.max(0, s.today.limit - s.today.used));
 
-const ownKeyLink = (
-  <Link href="/profile/ai-key" className="font-medium text-accent">
-    Use your own AI key
-  </Link>
-);
-
-/** Use ChatGPT, Claude or another AI app instead, through Profile → Connections. */
-function ConnectCard() {
-  return (
-    <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-4">
-      <h2 className="text-sm font-semibold">Use ChatGPT or Claude</h2>
-      <p className="text-sm text-muted">Connect the AI app you already use, and coach from there with the same data.</p>
-      <div>
-        <Link href="/profile/connections" className="text-sm font-medium text-accent">
-          Set up a connection
-        </Link>
-      </div>
-    </section>
-  );
-}
-
-/** Asks the person to turn the coach on, saying what it sees and where it goes. */
-function TurnOn({ sentTo }: { sentTo: string }) {
-  const set = useSetCoach();
-  return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
-      <h2 className="text-base font-semibold">Your AI coach</h2>
-      <p className="text-sm">
-        Ask about your training, food and goals, or tell it what you did and it logs it. It can read and change everything in 1stPlate, including
-        blood work and medications.
-      </p>
-      <p className="text-sm text-muted">
-        Your messages and the data it reads are sent to {sentTo} to answer you. Changes show with an Undo button, and it asks before deleting anything. It
-        isn&apos;t medical advice.
-      </p>
-      <div>
-        <Button type="button" disabled={set.isPending} onClick={() => set.mutate(true)}>
-          Turn on the coach
-        </Button>
-      </div>
-      <ErrorText>{set.isError && "Could not turn it on. Try again."}</ErrorText>
-    </section>
-  );
-}
-
-/** The Coach area's home: turning it on, chats, and other ways to coach. */
+/** The Coach area's home: choosing an AI, then chats. */
 export function CoachHome() {
   const status = useCoachStatus();
   const s = status.data;
@@ -83,27 +39,7 @@ export function CoachHome() {
       <PageHeader title="Coach" />
       {status.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{status.isError && "Could not load the coach. Reload to try again."}</ErrorText>
-      {s && !s.available && (
-        <p className="rounded-xl border border-line bg-surface p-4 text-sm">
-          The AI coach isn&apos;t set up on this server. {ownKeyLink}, or connect ChatGPT or Claude.
-        </p>
-      )}
-      {s?.available && !usable && (
-        <p className="rounded-xl border border-line bg-surface p-4 text-sm">
-          The AI coach is part of the Pro plan.{" "}
-          <Link href="/profile" className="font-medium text-accent">
-            See your plan
-          </Link>
-          , or{" "}
-          <Link href="/profile/ai-key" className="font-medium text-accent">
-            use your own AI key
-          </Link>
-          .
-        </p>
-      )}
-      {usable && !s.enabled && <TurnOn sentTo={s.sentTo} />}
-      {usable && s.enabled && <Chats status={s} />}
-      {s && <ConnectCard />}
+      {s && (usable && s.enabled ? <Chats status={s} /> : <AiSetup status={s} />)}
       {s?.enabled && <Settings />}
     </div>
   );
@@ -123,11 +59,9 @@ function Chats({ status }: { status: CoachStatus }) {
           New chat
         </Button>
         {left !== null && <span className="text-sm text-muted">{left === 0 ? "No messages left today" : `${left} messages left today`}</span>}
-        {status.ownKey && (
-          <Link href="/profile/ai-key" className="text-sm text-muted hover:text-foreground">
-            On your own AI key
-          </Link>
-        )}
+        <Link href="/coach/ai" className="text-sm text-muted hover:text-foreground">
+          {status.ownKey ? `On ${status.sentTo}` : "Change AI"}
+        </Link>
       </div>
       <ErrorText>{create.isError && "Could not start a chat. Try again."}</ErrorText>
       {chats.data && chats.data.length > 0 && (
@@ -180,10 +114,11 @@ const ERRORS: Record<string, string> = {
   limit_reached: "You've used today's coach messages.",
   busy: "The coach is still answering.",
   coach_off: "The coach is turned off.",
-  coach_needs_plan: "The AI coach is part of the Pro plan.",
-  coach_unavailable: "The AI coach isn't set up on this server.",
+  coach_needs_plan: "Choose your AI first, under Coach.",
+  coach_unavailable: "Choose your AI first, under Coach.",
   failed: "Something went wrong. Try again.",
-  own_key_failed: "Your AI key didn't work. Check it in Profile, under Your AI key.",
+  own_key_failed: "Your AI didn't answer. Check it under Coach, Your AI.",
+  own_key_credit: "Your AI account is out of credit. Add some with your provider.",
 };
 
 /** `after`: how many saved messages came before this one. */

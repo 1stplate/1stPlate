@@ -46,9 +46,15 @@ export default async function globalSetup() {
       // Checking a key before it's saved.
       if (req.method === "GET") {
         res.writeHead(200, { "content-type": "application/json" });
+        if (req.url === "/openrouter/models") return res.end(JSON.stringify({ data: [{ id: "~anthropic/claude-sonnet-latest", name: "Claude Sonnet Latest" }, { id: "openai/gpt", name: "GPT" }] }));
         return res.end(JSON.stringify({ data: [], has_more: false, first_id: null, last_id: null }));
       }
       const request = JSON.parse(body);
+      if (req.url === "/openrouter/auth/keys") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ key: "sk-or-e2e-own-key-8642" }));
+      if (req.url?.startsWith("/openrouter/")) {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: "Hello from OpenRouter." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+      }
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(sse(reply(request.messages), request.model));
     });

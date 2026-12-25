@@ -39,6 +39,8 @@ test("tokens: can't add anything that would outlive them", async () => {
     ["POST", `/webhooks/${id}/test`],
     ["PUT", "/ai-key", { provider: "anthropic", key: "sk-ant-not-a-real-key", model: "claude" }],
     ["DELETE", "/ai-key"],
+    ["POST", "/ai-key/models", { provider: "anthropic", key: "sk-ant-not-a-real-key" }],
+    ["POST", "/ai-key/openrouter", { code: "code", verifier: "v".repeat(43) }],
     ["POST", "/notifications/devices", { endpoint: "https://example.com/push", keys: { p256dh: "a", auth: "b" }, label: "x" }],
     ["POST", "/notifications/devices/replace", {}],
   ] as [string, string, object?][]) {

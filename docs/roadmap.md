@@ -99,8 +99,7 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   templates, routines, supplements, food, goals, measurements, targets, mood, stress and weekly check-ins through
   `/api/mcp` ([#74](https://github.com/1stplate/1stplate/issues/74)). People
   connect by signing in (OAuth) or with a personal access token from Profile →
-  Connections; tokens also work on the API. Pro and up on the hosted instance,
-  free everywhere else.
+  Connections; tokens also work on the API. Free on every plan.
 - A documented API (OpenAPI at `/api/v1/openapi.json`, rendered at
   https://www.1stplate.com/developers) with personal access tokens and signed
   webhooks for 30 events ([#27](https://github.com/1stplate/1stplate/issues/27)).
