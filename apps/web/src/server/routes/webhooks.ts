@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { EVENT_NAMES, newSecret, ping, urlProblem } from "../webhooks";
-import { type AuthEnv, requireUser } from "./_auth";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { validate as zValidator } from "./_validate";
 
 const { webhook, webhookDelivery } = schema;
@@ -28,9 +28,12 @@ const columns = {
 };
 const ownedBy = (userId: string, id: string) => and(eq(webhook.id, id), eq(webhook.userId, userId));
 
-/** Web addresses told about changes, signed with a secret shown once. */
+/**
+ * Web addresses told about changes, signed with a secret shown once. Signed-in
+ * people only: a webhook would outlive the token that added it.
+ */
 export const webhookRoutes = new Hono<AuthEnv>()
-  .use(requireUser)
+  .use(requireUser, sessionOnly)
   .get("/", async (c) => {
     const rows = await db.select(columns).from(webhook).where(eq(webhook.userId, c.get("user").id)).orderBy(desc(webhook.createdAt));
     return c.json(rows, 200);

@@ -6,7 +6,7 @@ import { urlProblem } from "../webhooks";
 import { CLOCK_TIME } from "@/lib/schedule";
 import { db } from "../db";
 import { pushPublicKey, sendPush } from "../notifications";
-import { type AuthEnv, requireUser } from "./_auth";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { validate as zValidator } from "./_validate";
 
 const { notificationSetting, pushSubscription } = schema;
@@ -54,6 +54,8 @@ const defaults = { routineReminders: true, leadMinutes: 0, checkInReminders: tru
 /** Push notifications: when to send them and which devices get them. */
 export const notificationRoutes = new Hono<AuthEnv>()
   .use(requireUser)
+  // A device would outlive the token that added it.
+  .use("/devices/*", sessionOnly)
   .get("/", async (c) => {
     const userId = c.get("user").id;
     const [settings] = await db.select(settingColumns).from(notificationSetting).where(eq(notificationSetting.userId, userId));
