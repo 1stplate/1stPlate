@@ -113,7 +113,7 @@ cost money to store or run on the hosted instance, and only where
 everything. Features ask `getPlan(userId)` in `apps/web/src/server/plans.ts`,
 never the table, so billing can later write the row without touching them.
 The basics (logging, history, trends, goals, the API, export) are never
-limited. AI coach connections (MCP) are Pro and up on the hosted instance.
+limited. Neither are AI apps connected through MCP.
 
 A licence key (`apps/web/src/server/license.ts`) is a plan signed with
 Ed25519: `1sp1.<payload>.<signature>`, the payload being base64url JSON with

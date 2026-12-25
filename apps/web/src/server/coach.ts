@@ -3,7 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { schema } from "@1stplate/db";
 import { and, asc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { anthropicClient, type ChatMessage, type ChatTool, type OpenAiKey, OpenAiError, type OwnKey, streamChat } from "./ai";
+import { anthropicClient, type ChatMessage, type ChatTool, type OpenAiKey, OpenAiError, outOfCredit, type OwnKey, streamChat } from "./ai";
 import { type ApiCall, runWithUndo } from "./coach-undo";
 import { db } from "./db";
 import { apiAs, type Call, COACH_INSTRUCTIONS, type CoachTool, coachTools } from "./mcp";
@@ -65,7 +65,7 @@ export type CoachEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string; title: string }
   | { type: "change"; change: ChangeView }
-  | { type: "error"; error: "refused" | "failed" | "too_long" | "own_key_failed" }
+  | { type: "error"; error: "refused" | "failed" | "too_long" | "own_key_failed" | "own_key_credit" }
   | { type: "done" };
 
 export type ChangeView = { id: string; tool: string; summary: string; status: "done" | "undone" | "confirm" | "declined"; canUndo: boolean };
@@ -392,7 +392,7 @@ export async function runTurn(opts: { user: User; origin: string; chatId: string
     emit({ type: "error", error: "too_long" });
   } catch (err) {
     console.error("coach: turn failed", err instanceof Error ? err.message : err);
-    emit({ type: "error", error: key ? "own_key_failed" : "failed" });
+    emit({ type: "error", error: !key ? "failed" : outOfCredit(err) ? "own_key_credit" : "own_key_failed" });
   } finally {
     running.delete(chatId);
   }

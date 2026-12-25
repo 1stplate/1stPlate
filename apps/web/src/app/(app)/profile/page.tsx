@@ -144,8 +144,8 @@ export default function ProfilePage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="label">Connections</h2>
-        <LinkCard href="/profile/connections" icon="spark" title="AI coach, API and webhooks" note="Connect Claude, scripts and other apps" />
-        <LinkCard href="/profile/ai-key" icon="key" title="Your AI key" note="Use your Anthropic or OpenAI key for the coach and photo scans" />
+        <LinkCard href="/profile/connections" icon="spark" title="Connections" note="AI apps, tokens, the API and webhooks" />
+        <LinkCard href="/coach/ai" icon="key" title="Your AI" note="Choose the AI for the coach and photo scans" />
         <LinkCard href="/profile/import" icon="upload" title="Import history" note="From Strong, Hevy or a fitness.md file" />
         <LinkCard href="/api/v1/account/export" download icon="download" title="Download my data" note="Everything in your account, as a JSON file" />
       </section>

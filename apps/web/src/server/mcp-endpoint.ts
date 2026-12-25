@@ -9,7 +9,6 @@ import { auth } from "./auth";
 import { db } from "./db";
 import { coachServer } from "./mcp";
 import { MCP_SCOPES, mcpResource } from "./mcp-config";
-import { getPlan } from "./plans";
 
 const { oauthConsent, user: userTable } = schema;
 type User = typeof auth.$Infer.Session.user;
@@ -17,12 +16,9 @@ type User = typeof auth.$Infer.Session.user;
 const rpcError = (status: number, message: string, headers?: HeadersInit) =>
   Response.json({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }, { status, headers });
 
-/** Serve one MCP request for a known user, if their account and plan allow it. */
+/** Serve one MCP request for a known user, if their account is open. */
 async function serve(request: Request, user: User) {
   if (accountState(user) !== "active") return rpcError(403, "This account is closed.");
-  if (!(await getPlan(user.id)).limits.mcp) {
-    return rpcError(403, "Connecting AI coaches needs the Pro plan or above on this instance.");
-  }
   const origin = new URL(request.url).origin;
   return createMcpHandler(() => coachServer(user, origin)).fetch(request);
 }
