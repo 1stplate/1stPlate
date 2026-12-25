@@ -35,6 +35,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything but built assets and uploads. Next.js cuts bodies that pass
-  // through here at 10 MB; the API checks the host itself (server/api.ts).
+  // through here at 10 MB; the API's route checks the host itself.
   matcher: ["/((?!_next/static/|_next/image|api/v1/(?:photos|import|scan/label|scan/meal|strength/reviews)$).*)"],
 };

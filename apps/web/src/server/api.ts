@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { hostAllowed } from "@/lib/allowed-hosts";
 import { db } from "./db";
 import { MAX_UPLOAD_BYTES } from "./photos";
 import { MAX_VIDEO_BYTES } from "./strength";
@@ -58,7 +57,6 @@ const importLimit = limitBody(2 * MAX_IMPORT_BYTES);
 export const api = new Hono()
   .basePath("/api/v1")
   // Before anything reads a body or looks at the session.
-  .use(async (c, next) => (hostAllowed(c.req.header("host")) ? next() : c.text("Unknown host", 421)))
   .use(sameOriginWrites)
   // The largest legitimate JSON request (a workout of 50 exercises with 50 sets each) is well under
   // 2 MB. Photo uploads and scans get room for a phone photo plus the form around it; lift videos are streamed.
