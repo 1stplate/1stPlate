@@ -71,3 +71,9 @@ test("current trend and its weekly rate", () => {
   assert.equal(t.day, days.at(-1));
   assert.ok(t.weeklyKg !== null && Math.abs(t.weeklyKg - -0.7) < 0.01, `got ${t.weeklyKg}`);
 });
+
+test("a gap in weigh-ins before the window doesn't count as change inside it", () => {
+  const days = lastDays(28);
+  const weighIns = [{ day: shiftDay(TODAY, -120), kg: 90 }, ...days.map((day) => ({ day, kg: 80 }))];
+  assert.equal(expenditure(TODAY, new Map(days.map((d) => [d, 2500])), weighIns).kcal, 2500);
+});

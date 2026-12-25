@@ -43,6 +43,10 @@ const {
   plan,
   progressPhoto,
   liftReview,
+  apiToken,
+  oauthClient,
+  oauthConsent,
+  webhook,
   notificationSetting,
   pushSubscription,
   aiScan,
@@ -67,8 +71,8 @@ function groupBy<T, K>(rows: T[], key: (row: T) => K) {
  * existed, or purged).
  *
  * `admin` is for an admin to preserve or hand over. `owner` is the person's
- * own download: it leaves out legal holds, the account audit log and which
- * admin granted a plan or reviewed a lift.
+ * own download: it leaves out legal holds, the account audit log, quarantined
+ * photos and which admin granted a plan, removed a photo or reviewed a lift.
  */
 export async function exportAccount(userId: string, audience: "admin" | "owner" = "admin") {
   const [owner] = await db.select().from(user).where(eq(user.id, userId));
@@ -183,6 +187,24 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     .select({ provider: aiKey.provider, baseUrl: aiKey.baseUrl, model: aiKey.model, hint: aiKey.hint, createdAt: aiKey.createdAt, updatedAt: aiKey.updatedAt })
     .from(aiKey)
     .where(eq(aiKey.userId, userId));
+
+  // Metadata only: the token hashes and signing secrets are left out.
+  const apiTokens = await db
+    .select({ name: apiToken.name, hint: apiToken.hint, createdAt: apiToken.createdAt, lastUsedAt: apiToken.lastUsedAt, expiresAt: apiToken.expiresAt })
+    .from(apiToken)
+    .where(eq(apiToken.userId, userId))
+    .orderBy(asc(apiToken.createdAt));
+  const connectedApps = await db
+    .select({ name: oauthClient.name, scopes: oauthConsent.scopes, createdAt: oauthConsent.createdAt })
+    .from(oauthConsent)
+    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+    .where(eq(oauthConsent.userId, userId))
+    .orderBy(asc(oauthConsent.createdAt));
+  const webhooks = await db
+    .select({ url: webhook.url, events: webhook.events, createdAt: webhook.createdAt, disabledAt: webhook.disabledAt })
+    .from(webhook)
+    .where(eq(webhook.userId, userId))
+    .orderBy(asc(webhook.createdAt));
 
   // The person's words and the coach's replies; tool calls and results are left out.
   const coachChats = await db.select().from(coachChat).where(eq(coachChat.userId, userId)).orderBy(asc(coachChat.createdAt));
@@ -366,17 +388,18 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
         sets: setsOfWorkoutExercise(e.id),
       })),
     })),
-    /** Details only; the images are on the Photos page. */
-    progressPhotos: photos,
     /** Food photos read by a vision model. The photos themselves were never kept. */
     aiScans: scans,
     /** Your own AI key's settings, without the key. */
     aiKey: ownAiKey ?? null,
+    apiTokens,
+    connectedApps,
+    webhooks,
     coach: { chats: coachChats, messages: coachMessages, changes: coachChanges },
   };
 
   if (audience === "admin") {
-    return { ...head, legalHold: hold ?? null, plan: currentPlan ?? null, ...body, liftReviews, auditLog };
+    return { ...head, legalHold: hold ?? null, plan: currentPlan ?? null, ...body, progressPhotos: photos, liftReviews, auditLog };
   }
   const ownPlan = currentPlan && {
     tier: currentPlan.tier,
@@ -389,6 +412,10 @@ export async function exportAccount(userId: string, audience: "admin" | "owner" 
     ...head,
     plan: ownPlan ?? null,
     ...body,
-    liftReviews: liftReviews.map((r) => ({ ...r, reviewedById: undefined, reviewedByEmail: undefined })),
+    /** Details only; the images are on the Photos page. The owner isn't told about quarantined photos. */
+    progressPhotos: photos
+      .filter((p) => p.status !== "quarantined")
+      .map((p) => ({ ...p, storageKey: undefined, statusById: undefined, statusByEmail: undefined, statusReason: p.status === "removed" ? p.statusReason : null })),
+    liftReviews: liftReviews.map((r) => ({ ...r, videoKey: undefined, reviewedById: undefined, reviewedByEmail: undefined })),
   };
 }

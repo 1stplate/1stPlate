@@ -45,6 +45,25 @@ function shapeOf(s: SetRow): Shape | null {
   return null;
 }
 
+/**
+ * An exercise's tracking. Apps let one exercise mix kinds and people can't fix
+ * an export, so time alone counts as cardio next to distances, and sets of a
+ * rarer kind are left out with a warning.
+ */
+function keepOneKind(doc: Document, e: Exercise, shapes: Shape[]): Exercise["tracking"] {
+  const whole = trackingOf(shapes);
+  if (whole) return whole;
+  const kindOf = (s: Shape) => (s === "time" || s === "distance" ? "cardio" : "strength");
+  const cardio = shapes.filter((s) => kindOf(s) === "cardio").length;
+  const keep = cardio > shapes.length / 2 ? "cardio" : "strength";
+  const kept = shapes.filter((s) => kindOf(s) === keep);
+  if (kept.length < shapes.length) {
+    e.sets = e.sets.filter((_, i) => kindOf(shapes[i]!) === keep);
+    doc.problems.push({ line: e.line, level: "warning", message: `"${e.name}" mixes weights with times or distances; ${shapes.length - kept.length} of its sets were skipped.` });
+  }
+  return trackingOf(kept) ?? "distance_duration";
+}
+
 /** Collects exported rows, one set each, into workouts. */
 function builder(source: string) {
   const doc: Document = { source, workouts: [], templates: [], measurements: [], problems: [] };
@@ -95,9 +114,7 @@ function builder(source: string) {
         if (w.exercises.length > MAX_EXERCISES) doc.problems.push({ line: w.line, level: "error", message: `"${w.name}" has more than ${MAX_EXERCISES} exercises.` });
         w.exercises = w.exercises.filter((e) => e.sets.length > 0);
         for (const e of w.exercises) {
-          const tracking = trackingOf(shapes.get(e)!);
-          if (tracking) e.tracking = tracking;
-          else doc.problems.push({ line: e.line, level: "error", message: `The sets of "${e.name}" mix weights, times and distances.` });
+          e.tracking = keepOneKind(doc, e, shapes.get(e)!);
           if (e.sets.length > MAX_SETS) doc.problems.push({ line: e.line, level: "error", message: `"${e.name}" has more than ${MAX_SETS} sets.` });
         }
       }

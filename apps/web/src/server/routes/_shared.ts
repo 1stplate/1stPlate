@@ -1,5 +1,7 @@
 import { schema } from "@1stplate/db";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -50,9 +52,18 @@ export async function saveStickyNote(tx: Tx | typeof db, userId: string, exercis
     .onConflictDoUpdate({ target: [exerciseNote.userId, exerciseNote.exerciseId], set: { ...values, updatedAt: new Date() } });
 }
 
+/** A real calendar day: "2026-02-30" matches the pattern but isn't one. */
+export const day = z
+  .string()
+  .regex(DAY_KEY)
+  .refine((d) => {
+    const parsed = new Date(`${d}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
+  }, "invalid date");
+
 /** The user's time zone, which decides the calendar day a record belongs to. */
-export async function timeZoneOf(userId: string) {
+export async function timeZoneOf(userId: string, tx: Tx | typeof db = db) {
   const { profile } = schema;
-  const [row] = await db.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
+  const [row] = await tx.select({ timezone: profile.timezone }).from(profile).where(eq(profile.userId, userId));
   return row?.timezone ?? "UTC";
 }

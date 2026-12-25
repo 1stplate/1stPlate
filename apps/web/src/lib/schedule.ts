@@ -59,6 +59,8 @@ export function zonedInstant(day: string, time: string, timeZone: string) {
   // Two passes settle the offset, including on days the clocks change.
   let guess = wall - offsetAt(wall, timeZone);
   guess = wall - offsetAt(guess, timeZone);
+  // A time the clocks skip moves forward, so a day never starts on the day before.
+  guess += Math.max(0, wall - (guess + offsetAt(guess, timeZone)));
   return new Date(guess);
 }
 

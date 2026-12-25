@@ -1,16 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { adminOrigin } from "@/lib/admin-origin";
+import { hostAllowed } from "@/lib/allowed-hosts";
 
 const isAdminPath = (pathname: string) => pathname === "/admin" || pathname.startsWith("/admin/");
 /** Pages, not the API, Next.js internals or files (icon.svg, favicon.ico). */
 const isPage = (pathname: string) => !pathname.startsWith("/api/") && !pathname.startsWith("/_next/") && !/\.[^/]+$/.test(pathname);
-
-/**
- * ALLOWED_HOSTS (comma-separated host:port values) refuses any other Host
- * header. The desktop app sets it, so a web page that points its own domain
- * at 127.0.0.1 (DNS rebinding) can't reach the app on this computer.
- */
-const allowedHosts = process.env.ALLOWED_HOSTS?.split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 
 /**
  * Host routing for the admin area. With ADMIN_URL set, its host serves the
@@ -21,7 +15,7 @@ const allowedHosts = process.env.ALLOWED_HOSTS?.split(",").map((h) => h.trim().t
  * is allowed in.
  */
 export function proxy(request: NextRequest) {
-  if (allowedHosts?.length && !allowedHosts.includes(request.headers.get("host")?.toLowerCase() ?? "")) {
+  if (!hostAllowed(request.headers.get("host"))) {
     return new NextResponse("Unknown host", { status: 421 });
   }
   const admin = adminOrigin();
@@ -40,6 +34,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything but built assets, so the host check covers the API too.
-  matcher: ["/((?!_next/static/|_next/image).*)"],
+  // Everything but built assets and uploads. Next.js cuts bodies that pass
+  // through here at 10 MB; the API checks the host itself (server/api.ts).
+  matcher: ["/((?!_next/static/|_next/image|api/v1/(?:photos|import|scan/label|scan/meal|strength/reviews)$).*)"],
 };

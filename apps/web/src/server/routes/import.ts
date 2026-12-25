@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { type Document, type Format, read, type Tracking } from "@1stplate/fitness-md";
-import { and, eq, gte, inArray, isNull, lte, max, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lte, max, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { inRange } from "@/lib/metrics";
@@ -140,13 +140,31 @@ async function matchExercises(tx: Tx | typeof db, userId: string, doc: Document,
   });
 }
 
+const MAX_WORKOUT_MS = 7 * 86_400_000;
+
+/** The sets the API would accept from the app; a warning says how many weren't. */
+function inRangeSets<T extends { weightKg: number | null; durationS: number | null; distanceM: number | null }>(
+  e: { name: string; line: number },
+  sets: T[],
+  reps: (s: T) => number | null,
+  problems: Document["problems"],
+) {
+  const kept = sets.filter(
+    (s) => (s.weightKg ?? 0) >= -500 && (s.weightKg ?? 0) <= 9999 && (reps(s) ?? 0) <= 1000 && (s.durationS ?? 0) <= 86_400 && (s.distanceM ?? 0) <= 1_000_000,
+  );
+  if (kept.length < sets.length) problems.push({ line: e.line, level: "warning", message: `"${e.name}" has ${sets.length - kept.length} sets out of range, skipped.` });
+  return kept;
+}
+
+const workoutKey = (w: { start: Date; name: string }) => `${w.start.toISOString()} ${w.name}`;
+
 /** What an import would do, or did: counts, problems, matches and what is skipped as already there. */
 async function plan(tx: Tx | typeof db, userId: string, body: z.infer<typeof importBody>) {
   const [settings] = await tx.select({ unitSystem: profile.unitSystem }).from(profile).where(eq(profile.userId, userId));
   const imperial = settings?.unitSystem === "imperial";
   const { format, doc } = read(body.text, {
     format: body.format,
-    timeZone: await timeZoneOf(userId),
+    timeZone: await timeZoneOf(userId, tx),
     weightUnit: body.weightUnit ?? (imperial ? "lb" : "kg"),
     distanceUnit: body.distanceUnit ?? (imperial ? "mi" : "km"),
   });
@@ -158,6 +176,23 @@ async function plan(tx: Tx | typeof db, userId: string, body: z.infer<typeof imp
     problems.push({ line: m.line, level: "warning", message: "That value is out of range, skipped." });
     return false;
   });
+
+  for (const w of doc.workouts) {
+    if (w.end && !(w.end.getTime() - w.start.getTime() <= MAX_WORKOUT_MS)) {
+      problems.push({ line: w.line, level: "warning", message: "That workout's length is out of range, skipped." });
+      w.end = null;
+    }
+    for (const e of w.exercises) e.sets = inRangeSets(e, e.sets, (s) => s.reps, problems);
+  }
+  for (const t of doc.templates) {
+    for (const e of t.exercises) {
+      e.sets = inRangeSets(e, e.sets, (s) => s.repsMax, problems);
+      if (e.progressionKg !== null && e.progressionKg > 100) {
+        problems.push({ line: e.line, level: "warning", message: `The progression of "${e.name}" is out of range, skipped.` });
+        e.progressionKg = null;
+      }
+    }
+  }
 
   const exercises = await matchExercises(tx, userId, doc, body.matches);
   for (const e of exercises) {
@@ -184,8 +219,19 @@ async function plan(tx: Tx | typeof db, userId: string, body: z.infer<typeof imp
         ).map((w) => minute(w.startedAt))
       : [],
   );
+  // Imported before and since moved to another time.
+  const imported = new Set(
+    format && doc.workouts.length
+      ? (
+          await tx
+            .select({ sourceId: workout.sourceId })
+            .from(workout)
+            .where(and(eq(workout.userId, userId), isNull(workout.deletedAt), eq(workout.source, sourceOf(format, doc))))
+        ).map((w) => w.sourceId)
+      : [],
+  );
   const workouts = doc.workouts.filter((w) => {
-    if (taken.has(minute(w.start))) return false;
+    if (taken.has(minute(w.start)) || imported.has(workoutKey(w))) return false;
     taken.add(minute(w.start));
     return true;
   });
@@ -295,7 +341,7 @@ async function write(tx: Tx, userId: string, p: Awaited<ReturnType<typeof plan>>
   for (const w of p.workouts) {
     const id = crypto.randomUUID();
     const end = w.end ?? w.start;
-    heads.push({ id, userId, name: w.name, notes: w.notes?.slice(0, 2000) ?? null, startedAt: w.start, endedAt: end, source: p.source, sourceId: `${w.start.toISOString()} ${w.name}` });
+    heads.push({ id, userId, name: w.name, notes: w.notes?.slice(0, 2000) ?? null, startedAt: w.start, endedAt: end, source: p.source, sourceId: workoutKey(w) });
     const group = groups(w.exercises);
     w.exercises.forEach((e, position) => {
       const workoutExerciseId = crypto.randomUUID();
@@ -315,6 +361,8 @@ async function write(tx: Tx, userId: string, p: Awaited<ReturnType<typeof plan>>
       );
     });
   }
+  // Deleted imports give up their keys, so the same file can be imported again.
+  if (heads.length) await tx.update(workout).set({ sourceId: null }).where(and(eq(workout.userId, userId), eq(workout.source, p.source!), isNotNull(workout.deletedAt)));
   for (const batch of chunks(heads, 1000)) await tx.insert(workout).values(batch);
   for (const batch of chunks(exerciseRows, 2000)) await tx.insert(workoutExercise).values(batch);
   for (const batch of chunks(setRows, 3000)) await tx.insert(workoutSet).values(batch);
@@ -367,6 +415,8 @@ async function write(tx: Tx, userId: string, p: Awaited<ReturnType<typeof plan>>
     }
   }
 
+  if (p.measurements.length)
+    await tx.update(measurement).set({ sourceId: null }).where(and(eq(measurement.userId, userId), eq(measurement.source, p.source!), isNotNull(measurement.deletedAt)));
   for (const batch of chunks(p.measurements, 2000)) {
     await tx
       .insert(measurement)

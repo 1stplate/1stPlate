@@ -11,8 +11,8 @@ import { ApiError, type Tx } from "./_shared";
 const { food, foodLogEntry, foodServing } = schema;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-/** Kilograms of a nutrient per 100 g of food. */
-const per100g = z.number().min(0).max(0.1);
+/** Kilograms of a nutrient per 100 g of food; more only when that stands in for a serving of unknown weight. */
+const per100g = z.number().min(0).max(1);
 const optional100g = per100g.nullable().default(null);
 
 /** UPC-A, EAN-8 and EAN-13 codes, stored as 13 digits. */
@@ -30,7 +30,7 @@ const foodBody = z.object({
   brand: text(80).nullable().default(null),
   barcodes: z.array(barcode).max(20).default([]),
   /** Per 100 g. */
-  energyKcal: z.number().min(0).max(900),
+  energyKcal: z.number().min(0).max(5000),
   proteinKg: per100g,
   carbsKg: per100g,
   fatKg: per100g,
@@ -125,6 +125,8 @@ async function one(userId: string, id: string) {
 }
 
 function values(body: z.infer<typeof foodBody>) {
+  const { energyKcal: kcal, proteinKg: protein, carbsKg: carbs, fatKg: fat, fiberKg: fiber, sugarKg: sugar, saturatedFatKg: saturated, sodiumKg: sodium } = body;
+  if (!body.massUnknown && (kcal > 900 || [protein, carbs, fat, fiber, sugar, saturated, sodium].some((n) => (n ?? 0) > 0.1))) throw new ApiError(400, "out_of_range");
   const { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg, massUnknown } = body;
   const rest = { name, brand, energyKcal, proteinKg, carbsKg, fatKg, fiberKg, sugarKg, saturatedFatKg, sodiumKg, massUnknown };
   return { ...rest, barcodes: [...new Set(body.barcodes)], search: foodSearchText(body) };

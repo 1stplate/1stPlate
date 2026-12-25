@@ -4,11 +4,12 @@ import { schema } from "@1stplate/db";
 import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { db } from "./db";
 
-const { apiToken, oauthAccessToken, oauthConsent, oauthRefreshToken, user } = schema;
+const { aiKey, apiToken, oauthAccessToken, oauthConsent, oauthRefreshToken, user, webhook } = schema;
 
 /**
- * Cut off every personal access token and connected app of an account, e.g.
- * after a password reset, when whoever had the old password may have made some.
+ * Cut off every personal access token, connected app, webhook and AI key of an
+ * account, e.g. after a password reset, when whoever had the old password may
+ * have made some. Webhooks are switched off, not deleted.
  */
 export async function revokeAllAccess(userId: string) {
   await db.transaction(async (tx) => {
@@ -16,6 +17,8 @@ export async function revokeAllAccess(userId: string) {
     await tx.delete(oauthAccessToken).where(eq(oauthAccessToken.userId, userId));
     await tx.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId));
     await tx.delete(oauthConsent).where(eq(oauthConsent.userId, userId));
+    await tx.delete(aiKey).where(eq(aiKey.userId, userId));
+    await tx.update(webhook).set({ disabledAt: new Date() }).where(and(eq(webhook.userId, userId), isNull(webhook.disabledAt)));
   });
 }
 

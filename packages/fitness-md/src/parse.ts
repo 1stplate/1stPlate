@@ -190,8 +190,10 @@ export function parse(text: string, options: Options = {}): Document {
     }
 
     if (line.startsWith("- ") || line === "-") {
+      // Long runs of spaces make these patterns slow to fail.
+      const flat = line.replace(/\s+/g, " ");
       if (section?.kind === "measurements") {
-        const m = line.match(MEASUREMENT);
+        const m = flat.match(MEASUREMENT);
         if (!m) {
           error(n, 'A measurement is "- YYYY-MM-DD HH:MM weight 82.4 kg".');
           continue;
@@ -213,7 +215,7 @@ export function parse(text: string, options: Options = {}): Document {
         error(n, "A set needs an exercise (##) above it.");
         continue;
       }
-      const m = line.match(SET);
+      const m = flat.match(SET);
       const template = section?.kind === "template";
       const measure = m ? parseMeasure(m[3]!, units, template) : null;
       if (!m || !measure) {

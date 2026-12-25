@@ -2,6 +2,7 @@ import { schema } from "@1stplate/db";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { urlProblem } from "../webhooks";
 import { CLOCK_TIME } from "@/lib/schedule";
 import { db } from "../db";
 import { pushPublicKey, sendPush } from "../notifications";
@@ -33,7 +34,7 @@ const settingsBody = z
   .refine((b) => (b.quietFrom === null) === (b.quietTo === null), "quietFrom and quietTo are both null or both set");
 
 const deviceBody = z.object({
-  endpoint: z.url().startsWith("https://").max(2048),
+  endpoint: z.url().startsWith("https://").max(2048).refine((url) => urlProblem(url) === null, "must be a public address"),
   keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
   label: z.string().trim().min(1).max(60),
 });

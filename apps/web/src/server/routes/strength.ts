@@ -1,29 +1,33 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { e1rm } from "@/lib/records";
 import { liftLoadKg, STRENGTH_LIFTS } from "@/lib/strength";
 import { db } from "../db";
 import { mediaStorage } from "../media-storage";
-import { newStorageKey, uploadsStatus } from "../photos";
+import { isHeld, newStorageKey, uploadsStatus } from "../photos";
 import { getPlan } from "../plans";
 import { eliteKg, MAX_VIDEO_BYTES, strengthProfile, strengthSummary, VIDEO_TYPES } from "../strength";
 import { type AuthEnv, requireUser } from "./_auth";
+import type { Tx } from "./_shared";
 
 const { liftReview, workoutSet, workoutExercise, workout, exercise } = schema;
 
 const reviewQuery = z.object({ setId: z.uuid() });
 
-/** Errors once a stream passes `max` bytes, so a body can't outgrow its declared length. */
-function capped(max: number) {
+/** Errors unless a stream is exactly `size` bytes, so a body can't outgrow its declared length or be cut short. */
+function exactly(size: number) {
   let seen = 0;
   return new TransformStream<Uint8Array, Uint8Array>({
     transform(chunk, controller) {
       seen += chunk.byteLength;
-      if (seen > max) controller.error(new Error("Body longer than its Content-Length"));
+      if (seen > size) controller.error(new Error("Body longer than its Content-Length"));
       else controller.enqueue(chunk);
+    },
+    flush() {
+      if (seen !== size) throw new Error("Body shorter than its Content-Length");
     },
   });
 }
@@ -84,30 +88,47 @@ export const strengthRoutes = new Hono<AuthEnv>()
     const age = plan.limits.strengthInsights ? who.age : null;
     if (estimate < eliteKg(set.sourceId, who.sex, who.bodyweightKg, age)) return c.json({ error: "not_elite" }, 400);
 
-    const [pending] = await db
-      .select({ id: liftReview.id })
-      .from(liftReview)
-      .where(and(eq(liftReview.userId, user.id), eq(liftReview.exerciseId, set.exerciseId), eq(liftReview.status, "pending")));
-    if (pending) return c.json({ error: "already_pending" }, 409);
+    const pending = async (tx: Tx | typeof db) => {
+      const [row] = await tx
+        .select({ id: liftReview.id })
+        .from(liftReview)
+        .where(and(eq(liftReview.userId, user.id), eq(liftReview.exerciseId, set.exerciseId), eq(liftReview.status, "pending")));
+      return Boolean(row);
+    };
+    if (await pending(db)) return c.json({ error: "already_pending" }, 409);
 
     const storage = mediaStorage()!;
     const videoKey = `${newStorageKey(user.id)}.video`;
-    await storage.putStream(videoKey, body.pipeThrough(capped(bytes)), bytes, type);
-    const [row] = await db
-      .insert(liftReview)
-      .values({
-        userId: user.id,
-        exerciseId: set.exerciseId,
-        workoutSetId: set.id,
-        weightKg: set.weightKg ?? 0,
-        reps: set.reps,
-        e1rmKg: estimate,
-        videoKey,
-        videoType: type,
-        videoBytes: bytes,
-      })
-      .returning({ id: liftReview.id, status: liftReview.status });
-    return c.json(row, 201);
+    const reps = set.reps;
+    try {
+      await storage.putStream(videoKey, body.pipeThrough(exactly(bytes)), bytes, type);
+      const row = await db.transaction(async (tx) => {
+        // One at a time per account, so two uploads at once can't both be pending.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lift-review:${user.id}`}))`);
+        if (await pending(tx)) return null;
+        const [inserted] = await tx
+          .insert(liftReview)
+          .values({
+            userId: user.id,
+            exerciseId: set.exerciseId,
+            workoutSetId: set.id,
+            weightKg: set.weightKg ?? 0,
+            reps,
+            e1rmKg: estimate,
+            videoKey,
+            videoType: type,
+            videoBytes: bytes,
+          })
+          .returning({ id: liftReview.id, status: liftReview.status });
+        return inserted;
+      });
+      if (row) return c.json(row, 201);
+    } catch (err) {
+      await storage.delete(videoKey).catch(() => {});
+      throw err;
+    }
+    await storage.delete(videoKey);
+    return c.json({ error: "already_pending" }, 409);
   })
   // Withdraw a review that hasn't been looked at yet.
   .delete("/reviews/:id", zValidator("param", z.object({ id: z.uuid() })), async (c) => {
@@ -116,6 +137,6 @@ export const strengthRoutes = new Hono<AuthEnv>()
       .where(and(eq(liftReview.id, c.req.valid("param").id), eq(liftReview.userId, c.get("user").id), eq(liftReview.status, "pending")))
       .returning({ videoKey: liftReview.videoKey });
     if (!row) return c.json({ error: "not_found" }, 404);
-    if (row.videoKey) await mediaStorage()?.delete(row.videoKey);
+    if (row.videoKey && !(await isHeld(c.get("user").id))) await mediaStorage()?.delete(row.videoKey);
     return c.json({ deleted: true }, 200);
   });

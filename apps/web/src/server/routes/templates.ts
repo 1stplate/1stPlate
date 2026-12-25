@@ -251,9 +251,9 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
 }
 
 /** Exercise names of each template, in order. */
-export async function exerciseNamesOf(templateIds: string[]) {
+export async function exerciseNamesOf(templateIds: string[], tx: Tx | typeof db = db) {
   if (templateIds.length === 0) return new Map<string, string[]>();
-  const rows = await db
+  const rows = await tx
     .select({ templateId: templateExercise.templateId, name: exercise.name })
     .from(templateExercise)
     .innerJoin(exercise, eq(exercise.id, templateExercise.exerciseId))

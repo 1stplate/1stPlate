@@ -84,8 +84,9 @@ export function expenditure(today: string, intake: Map<string, number>, weighIns
   const weighed = days.filter((d) => inWindow(d.day));
   const points = trend(days);
 
-  // From the day before the window if the trend reaches that far, else the first weigh-in in it.
-  const startDay = trendOn(points, shiftDay(from, -1)) === null ? weighed[0]?.day : shiftDay(from, -1);
+  // From the last weigh-in before the window if it was in the week before, else the first one in it.
+  const before = points.filter((p) => p.day < from).at(-1)?.day;
+  const startDay = before && between(before, from) <= 7 ? before : weighed[0]?.day;
   const lastDay = weighed.at(-1)?.day;
   const span = startDay && lastDay ? between(startDay, lastDay) : 0;
 

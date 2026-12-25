@@ -15,8 +15,7 @@ import {
 import { addDays, dayKey, zonedInstant } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { day } from "./_daily-score";
-import { timeZoneOf } from "./_shared";
+import { timeZoneOf, day } from "./_shared";
 import { validate as zValidator } from "./_validate";
 
 const { measurement } = schema;

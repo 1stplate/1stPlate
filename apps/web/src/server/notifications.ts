@@ -5,7 +5,7 @@ import { checkInDue } from "@/lib/life-areas";
 import { addDays, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { db } from "./db";
 
-const { checkInReminder, measurement, notificationSetting, profile, pushSubscription, routine, routineCheck, routineItem, routineReminder } = schema;
+const { checkInReminder, measurement, notificationSetting, profile, pushSubscription, routine, routineCheck, routineItem, routineReminder, user } = schema;
 
 /**
  * Push notifications through the browser Push API. Off unless the server has
@@ -122,6 +122,7 @@ export async function sendDueReminders(now = new Date()) {
       quietTo: notificationSetting.quietTo,
     })
     .from(routine)
+    .innerJoin(user, and(eq(user.id, routine.userId), isNull(user.deletionRequestedAt)))
     .leftJoin(profile, eq(profile.userId, routine.userId))
     .leftJoin(notificationSetting, eq(notificationSetting.userId, routine.userId))
     .where(
@@ -187,14 +188,17 @@ export async function sendDueCheckInReminders(now = new Date()) {
       quietTo: notificationSetting.quietTo,
     })
     .from(pushSubscription)
+    .innerJoin(user, and(eq(user.id, pushSubscription.userId), isNull(user.deletionRequestedAt)))
     .innerJoin(profile, eq(profile.userId, pushSubscription.userId))
     .leftJoin(notificationSetting, eq(notificationSetting.userId, pushSubscription.userId))
     .groupBy(pushSubscription.userId, profile.userId, notificationSetting.userId);
 
   for (const r of rows) {
     if (r.on === false) continue;
+    // Quiet hours over the usual time: send when they end.
+    const time = r.quietTo && inQuietHours(CHECK_IN_TIME, r.quietFrom, r.quietTo) ? r.quietTo : CHECK_IN_TIME;
     const due = dueDays(
-      { days: [r.checkInDay], time: CHECK_IN_TIME, timeZone: r.timeZone, lead: 0, quietFrom: r.quietFrom ?? null, quietTo: r.quietTo ?? null },
+      { days: [r.checkInDay], time, timeZone: r.timeZone, lead: 0, quietFrom: r.quietFrom ?? null, quietTo: r.quietTo ?? null },
       now,
     );
     for (const day of due) {

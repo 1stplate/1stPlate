@@ -3,10 +3,10 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, max } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { addDays, DAY_KEY, dayKey } from "@/lib/schedule";
+import { addDays, dayKey } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, timeZoneOf, type Tx } from "./_shared";
+import { ApiError, day, timeZoneOf, type Tx } from "./_shared";
 
 const { routineItem, supplement, supplementIntake } = schema;
 
@@ -29,7 +29,6 @@ const contentBody = fields.refine(together, pair);
 const createBody = fields.extend({ id: z.uuid().optional() }).refine(together, pair);
 const idParam = z.object({ id: z.uuid() });
 const listQuery = z.object({ kind: kind.optional() });
-const day = z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "invalid date");
 const rangeQuery = z
   .object({ from: day, to: day })
   .refine((r) => r.from <= r.to && r.to <= addDays(r.from, 366), "from must come before to, at most 366 days apart");

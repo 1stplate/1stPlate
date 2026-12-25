@@ -4,7 +4,7 @@ import { schema } from "@1stplate/db";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { open } from "./secret-box";
-import { outboundDispatcher } from "./webhooks";
+import { outboundDispatcher, urlProblem } from "./webhooks";
 
 const { aiKey } = schema;
 
@@ -54,12 +54,17 @@ export class OpenAiError extends Error {
 
 /** A request to an OpenAI-compatible server. On a shared server, only public addresses. */
 export async function openAiFetch(key: OpenAiKey, path: string, body: unknown, timeoutMs: number) {
+  // An IP address skips the dispatcher's DNS check, so check the URL itself too.
+  const problem = urlProblem(key.baseUrl);
+  if (problem) throw new OpenAiError(`URL ${problem}`);
   let res: Response;
   try {
     res = await fetch(`${key.baseUrl.replace(/\/+$/, "")}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "content-type": "application/json", ...(key.apiKey && { authorization: `Bearer ${key.apiKey}` }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // A redirect could lead to a private address; it counts as an error below.
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
       // @ts-expect-error undici's dispatcher option isn't in the DOM fetch types.
       dispatcher: outboundDispatcher(),
