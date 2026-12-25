@@ -8,6 +8,9 @@ export function dayKey(date: Date, timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
+/** Today on this device. */
+export const localToday = () => dayKey(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+
 /** The day key `n` days after `key` (negative for before). */
 export function addDays(key: string, n: number) {
   const d = new Date(`${key}T00:00:00Z`);
@@ -59,6 +62,8 @@ export function zonedInstant(day: string, time: string, timeZone: string) {
   // Two passes settle the offset, including on days the clocks change.
   let guess = wall - offsetAt(wall, timeZone);
   guess = wall - offsetAt(guess, timeZone);
+  // A time the clocks skip moves forward, so a day never starts on the day before.
+  guess += Math.max(0, wall - (guess + offsetAt(guess, timeZone)));
   return new Date(guess);
 }
 

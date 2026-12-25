@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { detect, parse, read, stringify } from "../src/index.ts";
+import { parseDuration } from "../src/time.ts";
 
 const EXAMPLE = `---
 format: fitness.md/0.1
@@ -205,6 +206,9 @@ test("hostile input parses quickly", () => {
   const start = performance.now();
   const long = parse(`${head}- 1${" ".repeat(200_000)}x\n`);
   parse(`${head}${"<!--".repeat(100_000)}\n`);
+  const gap = `- 2026-11-20${" ".repeat(480)}a${" ".repeat(480)}x\n`;
+  parse(`---\nformat: fitness.md/0.1\n---\n\n# Measurements\n${gap.repeat(20)}`);
+  parseDuration(`1${" ".repeat(40_000)}x`);
   assert.ok(performance.now() - start < 1000);
   assert.ok(long.problems.some((p) => p.message.startsWith("Line is longer")));
 });

@@ -24,7 +24,7 @@ export default function WorkoutPage() {
   if (current.data) {
     return (
       <WorkoutLogger
-        key={current.data.id}
+        key={`${current.data.id} ${profile.data.unitSystem}`}
         workout={current.data}
         unit={profile.data.unitSystem}
         timeZone={profile.data.timezone}

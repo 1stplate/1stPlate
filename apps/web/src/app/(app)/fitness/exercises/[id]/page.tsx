@@ -50,7 +50,7 @@ function describeSet(s: HistorySet, tracking: TrackingType, unit: UnitSystem) {
     case "weight_reps":
       return s.weightKg === null ? `${reps} reps` : `${formatWeight(s.weightKg, unit)} ${weightUnit(unit)} × ${reps}`;
     case "bodyweight_reps":
-      return `${reps} reps`;
+      return s.weightKg ? `${s.weightKg > 0 ? "+" : ""}${formatWeight(s.weightKg, unit)} ${weightUnit(unit)} × ${reps}` : `${reps} reps`;
     case "duration":
       return s.durationS === null ? "–" : formatDuration(s.durationS);
     case "distance_duration":

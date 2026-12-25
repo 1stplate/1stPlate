@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
+import { loadFresh } from "@/lib/sign-out";
 import { PRIVACY_URL } from "@/lib/links";
 import { PENDING_TIMEZONE_KEY } from "@/lib/profile";
 import { Button, ErrorText, Field, Input } from "./ui";
@@ -24,7 +24,6 @@ export function AuthForm({
   mode: "sign-in" | "sign-up";
   onSignedIn?: () => void;
 }) {
-  const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [checkEmail, setCheckEmail] = useState<string>();
@@ -73,7 +72,7 @@ export function AuthForm({
     setPending(false);
     if (onSignedIn) onSignedIn();
     // Signing in for an AI app (OAuth): the auth client is already taking the browser on to /connect.
-    else if (!new URLSearchParams(window.location.search).has("sig")) router.push("/dashboard");
+    else if (!new URLSearchParams(window.location.search).has("sig")) loadFresh("/dashboard");
   }
 
   if (checkEmail) return <CheckEmail email={checkEmail} />;

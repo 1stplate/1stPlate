@@ -7,7 +7,7 @@ import { asleepS, bedtimeShift, minutesAfterNoon, scoreSleep } from "@/lib/sleep
 import { ageFrom } from "@/lib/strength";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { day } from "./_daily-score";
+import { day } from "./_shared";
 import { validate as zValidator } from "./_validate";
 
 const { measurement, profile } = schema;

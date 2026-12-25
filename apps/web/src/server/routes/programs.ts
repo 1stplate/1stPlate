@@ -3,18 +3,17 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, notInArray, t
 import { Hono } from "hono";
 import { z } from "zod";
 import { buildStarter, fitToEvent, MAX_WEEKS, mondayOf, nextMonday, STARTER_IDS, STARTERS } from "@/lib/programs";
-import { DAY_KEY, dayKey, weekdayOf } from "@/lib/schedule";
+import { dayKey, weekdayOf } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 import { checkEvent } from "./events";
-import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
+import { ApiError, checkExercises, day, excluded, type Tx } from "./_shared";
 import { validate as zValidator } from "./_validate";
 
 const { exercise, personLink, profile, program, programSession, template, trainingEvent, user, workout } = schema;
 type Db = Tx | typeof db;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const day = z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "Not a real day");
 
 const blockBody = z.object({
   exerciseId: z.uuid(),

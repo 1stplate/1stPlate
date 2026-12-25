@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery } from "@tansta
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ok } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { signOut } from "@/lib/sign-out";
 import { Button, ErrorText } from "./ui";
 
 /** Shown to a closed account that signs in during its grace period. */
@@ -30,11 +30,6 @@ function Restore() {
     onSuccess: () => router.replace("/dashboard"),
   });
 
-  async function signOut() {
-    await authClient.signOut();
-    router.replace("/sign-in");
-  }
-
   const purgeAfter = status.data?.purgeAfter;
 
   return (
@@ -54,7 +49,7 @@ function Restore() {
             <Button onClick={() => restore.mutate()} disabled={restore.isPending}>
               {restore.isPending ? "Restoring…" : "Restore my account"}
             </Button>
-            <Button variant="secondary" onClick={signOut} disabled={restore.isPending}>
+            <Button variant="secondary" onClick={() => void signOut()} disabled={restore.isPending}>
               Sign out
             </Button>
           </div>

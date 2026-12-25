@@ -3,21 +3,12 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, eq, gte, isNull, like, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { addDays, DAY_KEY, dayKey, zonedInstant } from "@/lib/schedule";
+import { addDays, dayKey, zonedInstant } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { timeZoneOf, type Tx } from "./_shared";
+import { day, timeZoneOf, type Tx } from "./_shared";
 
 const { measurement } = schema;
-
-/** A real calendar day: "2026-02-30" matches the pattern but isn't one. */
-export const day = z
-  .string()
-  .regex(DAY_KEY)
-  .refine((d) => {
-    const parsed = new Date(`${d}T00:00:00Z`);
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === d;
-  }, "invalid date");
 
 const rangeQuery = z
   .object({ from: day, to: day })

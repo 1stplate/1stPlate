@@ -37,6 +37,12 @@ function toItem(i: Recipe["ingredients"][number], massUnit: "g" | "oz"): Item {
 
 /** Build a recipe from foods: ingredients, how many servings it makes and, optionally, its cooked weight. */
 export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
+  // The page stays mounted in the background, so a saved form is replaced with a clean one.
+  const [round, setRound] = useState(0);
+  return <RecipeForm key={round} recipe={recipe} onSaved={() => setRound(round + 1)} />;
+}
+
+function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void }) {
   const router = useRouter();
   const massUnit = useProfile().data?.unitSystem === "imperial" ? "oz" : "g";
   const save = useSaveRecipe();
@@ -76,7 +82,12 @@ export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
         return { foodId: item.food.id, servingName: serving?.name ?? null, quantity: serving ? num(item.amount) : null, massKg: masses[i] };
       }),
     };
-    save.mutate({ id: recipe?.id, body }, { onSuccess: () => router.push("/nutrition") });
+    save.mutate({ id: recipe?.id, body }, {
+      onSuccess: () => {
+        if (!recipe) onSaved();
+        router.push("/nutrition");
+      },
+    });
   }
 
   const update = (key: string, change: Partial<Item>) => setItems((all) => all.map((it) => (it.key === key ? { ...it, ...change } : it)));

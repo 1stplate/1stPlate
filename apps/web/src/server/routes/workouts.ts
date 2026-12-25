@@ -3,12 +3,11 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
 import { burnedFor } from "../energy";
 import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
-import { ApiError, checkExercises, excluded, type Tx } from "./_shared";
+import { ApiError, checkExercises, day, excluded, type Tx } from "./_shared";
 
 const { exercise, exerciseNote, profile, program, programSession, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
@@ -55,6 +54,8 @@ const contentBody = z.object({
   startedAt: instant.optional(),
   /** Left out = unchanged. */
   activeKcal: activeKcal.optional(),
+  /** The `updatedAt` this change was made from: a 409 if the workout changed since. Left out = replace whatever is there. */
+  updatedAt: instant.optional(),
   /** The full ordered list. Rows left out are deleted; array order sets position. */
   exercises: z.array(exerciseBody).max(50).default([]),
 });
@@ -66,7 +67,7 @@ const startBody = z
   templateId: z.uuid().optional(),
   /** The routine and scheduled day this is for; finishing ticks off the template in that routine that day. */
   routineId: z.uuid().optional(),
-  routineDay: z.string().regex(DAY_KEY).optional(),
+  routineDay: day.optional(),
   /** Start this program session; finishing marks it done. Leave templateId out: the session says what to do. */
   programSessionId: z.uuid().optional(),
   /** Defaults to the template's name, or "Workout". */
@@ -291,13 +292,16 @@ const MAX_AGE_DAYS = 180;
  */
 async function fromProgramSession(tx: Tx, userId: string, sessionId: string) {
   const [session] = await tx
-    .select({ name: programSession.name, notes: programSession.notes, templateId: programSession.templateId, blocks: programSession.blocks })
+    .select({ name: programSession.name, notes: programSession.notes, templateId: programSession.templateId, blocks: programSession.blocks, templateDeletedAt: template.deletedAt })
     .from(programSession)
+    .leftJoin(template, eq(template.id, programSession.templateId))
     .innerJoin(program, eq(program.id, programSession.programId))
     .where(and(eq(programSession.id, sessionId), eq(program.userId, userId), isNull(program.deletedAt), isNull(programSession.deletedAt)));
   if (!session) throw new ApiError(404, "session_not_found");
-  const head = { name: session.name, notes: session.notes, templateId: session.templateId };
-  if (session.templateId) return { ...(await fromTemplate(tx, userId, session.templateId)), ...head };
+  // With its template deleted, the session starts empty.
+  const templateId = session.templateDeletedAt ? null : session.templateId;
+  const head = { name: session.name, notes: session.notes, templateId };
+  if (templateId) return { ...(await fromTemplate(tx, userId, templateId)), ...head };
 
   const lifts = session.blocks.filter((b) => b.percent !== null).map((b) => b.exerciseId);
   const [bests, [prefs]] = await Promise.all([
@@ -648,8 +652,12 @@ export const workoutRoutes = new Hono<AuthEnv>()
   .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
-    const { exercises, ...head } = c.req.valid("json");
+    const { exercises, updatedAt, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
+      if (updatedAt) {
+        const [now] = await tx.select({ updatedAt: workout.updatedAt }).from(workout).where(ownedBy(userId, id)).for("update");
+        if (now && now.updatedAt.getTime() !== updatedAt.getTime()) throw new ApiError(409, "changed_since");
+      }
       const [updated] = await tx
         .update(workout)
         .set(head)

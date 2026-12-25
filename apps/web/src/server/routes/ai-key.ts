@@ -6,7 +6,7 @@ import { checkKey, OPENAI_URL, type OwnKey, ownKey } from "../ai";
 import { db } from "../db";
 import { open, seal } from "../secret-box";
 import { urlProblem } from "../webhooks";
-import { type AuthEnv, requireUser } from "./_auth";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { validate } from "./_validate";
 
 const { aiKey } = schema;
@@ -37,9 +37,9 @@ async function view(userId: string) {
   };
 }
 
-/** The person's own AI key for the coach and photo scans. The key itself is never sent back. */
+/** The person's own AI key for the coach and photo scans. The key itself is never sent back. Signed-in people only. */
 export const aiKeyRoutes = new Hono<AuthEnv>()
-  .use(requireUser)
+  .use(requireUser, sessionOnly)
   .get("/", async (c) => c.json({ key: await view(c.get("user").id) }, 200))
   // Checks the key with the provider before saving it.
   .put("/", validate("json", aiKeyInput), async (c) => {

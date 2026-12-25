@@ -34,6 +34,11 @@ before(async () => {
       // Checking a key before it's saved.
       if (req.method === "GET") return json({ data: [], has_more: false, first_id: null, last_id: null });
       lastRequest = { ...JSON.parse(body), headers: req.headers };
+      // A server that sends the caller somewhere else.
+      if (req.url?.startsWith("/v1/redirect/")) {
+        res.writeHead(307, { location: `${stubUrl.origin}/v1/openai/chat/completions` });
+        return res.end();
+      }
       // An OpenAI-compatible server, which may wrap the JSON in a code fence.
       if (req.url?.startsWith("/v1/openai/")) return json({ choices: [{ message: { content: `Here it is:\n\`\`\`json\n${JSON.stringify(reply)}\n\`\`\`` } }] });
       res.writeHead(200, { "content-type": "application/json" });
@@ -171,4 +176,8 @@ test("scans: on your own key, with no daily limit", async (t) => {
   assert.equal(lastRequest.model, "vision-model");
   assert.equal(lastRequest.headers.authorization, "Bearer sk-local");
   assert.match(lastRequest.messages[0].content[0].image_url.url, /^data:image\/jpeg;base64,/);
+
+  // Redirects aren't followed: they could lead to a private address.
+  const moved = await own.call("PUT", "/ai-key", { provider: "openai", key: "sk-local", baseUrl: `${stubUrl.origin}/v1/redirect`, model: "vision-model" });
+  if (moved.status === 200) assert.notEqual((await own.call("POST", "/scan/label", photo())).status, 200);
 });

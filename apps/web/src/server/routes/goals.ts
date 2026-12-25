@@ -1,6 +1,6 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, asc, desc, eq, gt, gte, isNull, lte, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { BLOOD_PREFIX, isBloodMetric, type MarkerInfo } from "@/lib/blood";
@@ -268,6 +268,8 @@ export const goalRoutes = new Hono<AuthEnv>()
       checkPace({ metric: body.metric }, body.pace);
     }
     const id = await db.transaction(async (tx) => {
+      // One at a time, so two at once can't both become the active goal.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`goal:${userId}`}))`);
       await retireMatching(tx, userId, body);
       const [row] = await tx
         .insert(goal)

@@ -48,6 +48,8 @@ export function utcToLocal(date: Date, timeZone: string) {
 
 /** Seconds from "1h 5m", "65m", "90s", "1:05:00" or "1:30". Minutes in `m`; null if it doesn't parse. */
 export function parseDuration(text: string): number | null {
+  // No real duration is near this long, and matching a long one is slow.
+  if (text.length > 100) return null;
   const t = text.trim().toLowerCase();
   const clock = t.match(/^(\d+):([0-5]\d)(?::([0-5]\d))?$/);
   if (clock) {

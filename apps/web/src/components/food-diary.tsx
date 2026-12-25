@@ -45,6 +45,12 @@ const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZone: string; target: NutritionTarget }) {
   const today = dayKey(new Date(), timeZone);
   const [day, setDay] = useState(today);
+  // Left open past midnight: move on with the day, unless looking at another one.
+  const [lastToday, setLastToday] = useState(today);
+  if (today !== lastToday) {
+    setLastToday(today);
+    if (day === lastToday) setDay(today);
+  }
   const log = useFoodLog(day);
   const burned = useBurned(day);
   const meals = useMeals();
@@ -266,11 +272,11 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
   const quick = entry.massKg === null;
   const byServing = entry.servingName !== null && entry.quantity !== null;
   const massUnit = unit === "imperial" ? "oz" : "g";
-  const [amount, setAmount] = useState(
-    byServing ? String(entry.quantity) : entry.massKg === null ? "" : String(Number((entry.massKg / (massUnit === "oz" ? OZ_KG : 0.001)).toFixed(1))),
-  );
+  const startAmount = byServing ? String(entry.quantity) : entry.massKg === null ? "" : String(Number((entry.massKg / (massUnit === "oz" ? OZ_KG : 0.001)).toFixed(1)));
+  const [amount, setAmount] = useState(startAmount);
   const [mealId, setMealId] = useState(meals.some((m) => m.id === entry.mealId) ? entry.mealId : meals[0]?.id);
-  const [kcal, setKcal] = useState(String(Math.round(entry.energyKcal)));
+  const startKcal = String(Math.round(entry.energyKcal));
+  const [kcal, setKcal] = useState(startKcal);
   const [problem, setProblem] = useState<string>();
 
   function save(e: React.FormEvent) {
@@ -278,12 +284,14 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
     const body: Parameters<typeof edit.mutate>[0]["body"] = { mealId };
     if (quick) {
       if (!(num(kcal) >= 0)) return setProblem("Enter the calories.");
-      body.energyKcal = num(kcal);
+      // Unchanged numbers aren't sent: they'd come back rounded.
+      if (kcal !== startKcal) body.energyKcal = num(kcal);
     } else {
       const n = num(amount);
       if (!(n > 0)) return setProblem("Enter an amount.");
-      if (byServing) body.quantity = n;
-      else body.massKg = n * (massUnit === "oz" ? OZ_KG : 0.001);
+      const changed = amount !== startAmount;
+      if (changed && byServing) body.quantity = n;
+      else if (changed) body.massKg = n * (massUnit === "oz" ? OZ_KG : 0.001);
     }
     edit.mutate({ id: entry.id, body }, { onSuccess: onClose });
   }
@@ -333,14 +341,22 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
   const [step, setStep] = useState<Step>({ kind: "search" });
   const [added, setAdded] = useState<string>();
   const [missing, setMissing] = useState<string>();
+  const [lookupFailed, setLookupFailed] = useState(false);
   const done = (name: string) => {
     setAdded(name);
     setStep({ kind: "search" });
   };
   const onScan = useCallback(async (code: string) => {
     setMissing(undefined);
-    let found = await findBarcode(code).catch(() => []);
-    if (found.length === 0 && code.length === 8) found = await findBarcode(expandUpcE(code)).catch(() => []);
+    setLookupFailed(false);
+    let found: Awaited<ReturnType<typeof findBarcode>>;
+    try {
+      found = await findBarcode(code);
+      if (found.length === 0 && code.length === 8) found = await findBarcode(expandUpcE(code));
+    } catch {
+      setLookupFailed(true);
+      return setStep({ kind: "search" });
+    }
     if (found[0]) setStep({ kind: "amount", food: found[0] });
     else {
       setMissing(code);
@@ -399,6 +415,7 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
         <FoodSearch
           added={added}
           missing={missing}
+          lookupFailed={lookupFailed}
           onPick={(food) => setStep({ kind: "amount", food })}
           onScan={() => setStep({ kind: "scan" })}
           onPhoto={() => setStep({ kind: "photo" })}
@@ -413,6 +430,7 @@ function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; 
 function FoodSearch({
   added,
   missing,
+  lookupFailed,
   onPick,
   onScan,
   onPhoto,
@@ -422,6 +440,7 @@ function FoodSearch({
 }: {
   added?: string;
   missing?: string;
+  lookupFailed: boolean;
   onPick: (food: Food) => void;
   onScan: () => void;
   onPhoto: () => void;
@@ -436,6 +455,7 @@ function FoodSearch({
   return (
     <div className="flex flex-col gap-3">
       {added && <p className="text-sm text-muted">Added {added}.</p>}
+      <ErrorText>{lookupFailed && "Could not look up the barcode. Check your connection and try again."}</ErrorText>
       {missing && (
         <p className="text-sm">
           No food has barcode {missing}.{" "}
@@ -886,7 +906,7 @@ function MealsEditor({ meals, onClose }: { meals: Meal[]; onClose: () => void })
       )}
       <p className="text-xs text-muted">Food already logged under a removed meal stays in your history.</p>
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending || named.length === 0}>
+        <Button type="submit" disabled={save.isPending || named.length === 0 || list.some((m) => m.id && !m.name.trim())}>
           Save
         </Button>
         <Button type="button" variant="secondary" onClick={onClose}>

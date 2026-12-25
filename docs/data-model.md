@@ -13,8 +13,10 @@ body fat are measurements, not profile fields, so they keep a history.
 
 `api_token` holds personal access tokens: a SHA-256 hash, the last four
 characters, a name, an optional expiry and when it was last used. A token
-works on `/api/v1` (except account, admin and token management) and on the
-MCP server at `/api/mcp`. Revoking deletes the row.
+works on `/api/v1` (except account, admin, token, webhook, AI key and push
+device management, so nothing it adds outlives it) and on the
+MCP server at `/api/mcp`. Revoking deletes the row. A password reset deletes
+every token, connected app and AI key, and switches off webhooks.
 
 AI apps can also connect through OAuth: `jwks` and the `oauth_*` tables
 belong to Better Auth's JWT and MCP plugins. Disconnecting an app deletes

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useFormDraft } from "@/lib/form-draft";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Icon } from "@/components/icons";
 import { Button, ErrorText, Field, Input, Select, Textarea } from "@/components/ui";
@@ -131,26 +132,18 @@ function toBody(d: Draft, unit: UnitSystem, program?: ProgramDetail): { body: Pr
 type Assigned = { save: (body: ProgramBody, onSuccess: () => void) => void; pending: boolean; failed: boolean };
 
 /** Build a program week by week, or change one. `assigned` saves a client's program instead of your own. */
-export function ProgramEditor({ program, unit, onDone, assigned }: { program?: ProgramDetail; unit: UnitSystem; onDone?: () => void; assigned?: Assigned }) {
+export function ProgramEditor({ program, unit: currentUnit, onDone, assigned }: { program?: ProgramDetail; unit: UnitSystem; onDone?: () => void; assigned?: Assigned }) {
   const router = useRouter();
   const { save } = useProgramMutations();
-  const [draft, setDraft] = useState(() => toDraft(program, unit));
+  const { draft, setDraft, setDirty, unit } = useFormDraft((u) => toDraft(program, u), program, currentUnit);
   const [startDay, setStartDay] = useState(program?.startDay ?? "");
   // A client's program holds copies in their templates, which aren't in this account's list.
   const theirs = assigned
     ? [...new Map(program?.sessions.flatMap((s) => (s.templateId && s.templateName ? [[s.templateId, s.templateName] as const] : []))).entries()].map(([id, name]) => ({ id, name }))
     : [];
-  const [dirty, setDirty] = useState(false);
   const [week, setWeek] = useState(0);
   const [open, setOpen] = useState<string>();
   const [problem, setProblem] = useState<string>();
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   const update = (change: (d: Draft) => Draft) => {
     setDraft(change);
@@ -200,8 +193,12 @@ export function ProgramEditor({ program, unit, onDone, assigned }: { program?: P
       {
         onSuccess: (saved) => {
           setDirty(false);
-          if (onDone) onDone();
-          else router.push(`${PROGRAMS_PATH}/${saved.id}`);
+          if (onDone) return onDone();
+          // The page stays mounted in the background, so clear the form for the next new program.
+          setDraft(toDraft(undefined, unit));
+          setWeek(0);
+          setOpen(undefined);
+          router.push(`${PROGRAMS_PATH}/${saved.id}`);
         },
       },
     );

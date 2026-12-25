@@ -2,11 +2,11 @@
 // and the purge. No "server-only" here: the purge schedule is started from
 // instrumentation, which is not bundled with the react-server condition.
 import { schema } from "@1stplate/db";
-import { and, eq, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import { mediaStorage } from "./media-storage";
 
-const { user, session, verification, legalHold, accountAudit } = schema;
+const { user, session, verification, legalHold, accountAudit, food, goal, recipeIngredient, template, workout } = schema;
 
 /** Days between closing an account and purging it. */
 export const GRACE_DAYS = 30;
@@ -67,6 +67,21 @@ export async function audit(
     actorEmail: entry.actor?.email ?? null,
     reason: entry.reason ?? null,
   });
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Deletes a user row, which cascades to everything it owns. What points at
+ * the user's own exercises and foods goes first: those keys don't cascade, so
+ * they would stop the delete.
+ */
+async function deleteUser(tx: Tx, id: string) {
+  await tx.delete(workout).where(eq(workout.userId, id));
+  await tx.delete(template).where(eq(template.userId, id));
+  await tx.delete(goal).where(eq(goal.userId, id));
+  await tx.delete(recipeIngredient).where(inArray(recipeIngredient.recipeId, tx.select({ id: food.id }).from(food).where(eq(food.ownerId, id))));
+  await tx.delete(user).where(eq(user.id, id));
 }
 
 /** Arbitrary constant; one purge at a time across instances and triggers. */
@@ -133,7 +148,7 @@ export async function purgeClosedAccounts(): Promise<PurgeResult> {
           await sp.delete(verification).where(or(eq(verification.value, row.id), eq(verification.identifier, row.email)));
           // Cascades to every table that references the user. A legal hold's
           // `restrict` key makes this fail rather than delete a held account.
-          await sp.delete(user).where(eq(user.id, row.id));
+          await deleteUser(sp, row.id);
           return true;
         });
         if (done) {
@@ -166,7 +181,7 @@ export async function deleteAccountNow(id: string, actor: { id: string; email: s
     if (held) return "held" as const;
     await audit({ userId: row.id, userEmail: row.email, action: "purged", actor, reason }, tx);
     await tx.delete(verification).where(or(eq(verification.value, row.id), eq(verification.identifier, row.email)));
-    await tx.delete(user).where(eq(user.id, row.id));
+    await deleteUser(tx, row.id);
     return "deleted" as const;
   });
   if (outcome === "deleted") await deleteMedia([id]);

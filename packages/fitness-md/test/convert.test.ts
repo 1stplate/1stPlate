@@ -88,3 +88,15 @@ test("parses export dates", () => {
   assert.equal(parseLocal("2026-03-08 02:30", "America/New_York")!.toISOString(), "2026-03-08T07:30:00.000Z");
   assert.equal(parseLocal("31 Feb 2026, 07:00", "UTC"), null);
 });
+
+test("an exercise that mixes kinds doesn't block the import", () => {
+  const head = "Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds\n";
+  const row = (name: string, order: number, values: string) => `2026-11-20 07:15:02,Gym,1h,${name},${order},${values}\n`;
+  const doc = fromStrong(
+    head + row("Run", 1, "0,0,5,1500") + row("Run", 2, "0,0,0,600") + row("Plank", 1, "20,5,0,0") + row("Plank", 2, "0,0,0,60") + row("Plank", 3, "0,0,0,60"),
+  );
+  assert.deepEqual(doc.problems.map((p) => p.level), ["warning"]);
+  const [run, plank] = doc.workouts[0]!.exercises;
+  assert.deepEqual([run!.tracking, run!.sets.length], ["distance_duration", 2]);
+  assert.deepEqual([plank!.tracking, plank!.sets.length], ["duration", 2]);
+});

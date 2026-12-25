@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { signUp } from "./sign-up";
 
 test.beforeEach(async ({ context, baseURL }) => signUp(context, baseURL!));
@@ -133,4 +133,51 @@ test("reorder, note and preview a template", async ({ page }) => {
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByRole("textbox", { name: /^Sticky note for/ })).toHaveCount(1);
   await expect(page.getByRole("textbox", { name: "Sticky note for Back Squat (Barbell)" })).toHaveValue("Knees out");
+});
+
+/** Starts a workout with one bench press set of 100 kg and opens it. */
+async function openWorkout(page: Page) {
+  const exercises = await (await page.request.get("/api/v1/exercises")).json();
+  const idOf = (name: string) => exercises.find((e: { name: string }) => e.name === name).id as string;
+  const { id } = await (await page.request.post("/api/v1/workouts", { data: { name: "Push" } })).json();
+  const bench = { exerciseId: idOf("Bench Press (Barbell)"), sets: [{ weightKg: 100, reps: 5 }] };
+  const read = async () => (await page.request.get(`/api/v1/workouts/${id}`)).json();
+  const save = (exercises: object[]) => page.request.put(`/api/v1/workouts/${id}`, { data: { name: "Push", exercises } });
+  await save([bench]);
+  await page.goto("/fitness/workout");
+  await expect(page.getByRole("textbox", { name: "Set 1 kg" })).toHaveValue("100");
+  return { idOf, read, save };
+}
+
+test("a set ticked just before leaving the screen is saved", async ({ page }) => {
+  const { read } = await openWorkout(page);
+  await page.getByRole("button", { name: "Set 1 done" }).click();
+  await page.getByRole("link", { name: "Profile" }).first().click();
+  await expect.poll(async () => (await read()).exercises[0].sets[0].completedAt).not.toBeNull();
+});
+
+test("changing units leaves the weights in an open workout alone", async ({ page }) => {
+  const { read } = await openWorkout(page);
+  await page.getByRole("link", { name: "Profile" }).first().click();
+  await page.waitForURL(/\/profile/);
+  const units = page.locator("section").filter({ has: page.getByRole("heading", { name: "Units and time zone" }) }).last();
+  await units.getByRole("button", { name: "Edit" }).click();
+  await units.getByRole("combobox", { name: "Units" }).selectOption("imperial");
+  await units.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("combobox", { name: "Units" })).toHaveCount(0);
+  await page.goBack();
+  const weight = page.getByRole("textbox", { name: "Set 1 lb" });
+  await expect(weight).toHaveValue("220.46");
+  await page.getByRole("button", { name: "Set 1 done" }).click();
+  await expect.poll(async () => (await read()).exercises[0].sets[0].completedAt).not.toBeNull();
+  expect((await read()).exercises[0].sets[0].weightKg).toBeCloseTo(100, 1);
+});
+
+test("an exercise added elsewhere survives a change made here", async ({ page }) => {
+  const { idOf, read, save } = await openWorkout(page);
+  const { exercises } = await read();
+  await save([...exercises, { exerciseId: idOf("Push-Up"), sets: [{ reps: 12 }] }]);
+  await page.getByRole("textbox", { name: "Set 1 kg" }).fill("105");
+  await expect(page.getByRole("heading", { name: "Push-Up" })).toBeVisible();
+  await expect.poll(async () => (await read()).exercises.map((e: { sets: { weightKg: number }[] }) => e.sets[0].weightKg)).toEqual([105, null]);
 });

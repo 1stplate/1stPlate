@@ -2,10 +2,9 @@ import { schema } from "@1stplate/db";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { DAY_KEY } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, type Tx } from "./_shared";
+import { ApiError, day, type Tx } from "./_shared";
 import { validate as zValidator } from "./_validate";
 
 const { program, trainingEvent } = schema;
@@ -14,7 +13,7 @@ const eventBody = z.object({
   id: z.uuid().optional(),
   /** "City marathon", "State championships". */
   name: z.string().trim().min(1).max(120),
-  day: z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "Not a real day"),
+  day,
   notes: z.string().trim().min(1).max(2000).nullable().default(null),
 });
 const patchBody = eventBody.omit({ id: true }).extend({ notes: z.string().trim().min(1).max(2000).nullable() }).partial();

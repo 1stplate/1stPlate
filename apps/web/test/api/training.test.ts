@@ -141,3 +141,46 @@ test("routines: schedule and tick off an item", async () => {
   const far = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
   assert.equal((await me.call("GET", `/routines/schedule?from=${today}&to=${far}`)).status, 400, "range is capped");
 });
+
+test("routines: many ticks at once all go through", async () => {
+  const items = Array.from({ length: 100 }, () => ({ id: crypto.randomUUID(), kind: "water", amountL: 0.1 }));
+  const made = await me.call("POST", "/routines", { name: "Water", items });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const today = new Date().toISOString().slice(0, 10);
+  const ticks = Promise.all(items.map((i) => me.call("PUT", `/routines/${made.body.id}/days/${today}/items/${i.id}`, { checked: true })));
+  const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("still waiting after 20 s")), 20_000).unref());
+  assert.deepEqual([...new Set((await Promise.race([ticks, late])).map((r) => r.status))], [200]);
+});
+
+test("events: a day that doesn't exist is refused", async () => {
+  assert.equal((await me.call("POST", "/events", { name: "Race", day: "2027-02-30" })).status, 400);
+});
+
+test("programs: a session whose template was deleted still starts", async () => {
+  const runner = await signUp();
+  const template = await runner.call("POST", "/templates", { name: "Gone", exercises: [{ exerciseId, sets: [{}] }] });
+  const program = await runner.call("POST", "/programs", {
+    name: "Block",
+    startsOn: "2027-01-04",
+    weeks: 1,
+    sessions: [{ week: 0, weekday: 0, name: "Day one", templateId: template.body.id }],
+  });
+  assert.equal(program.status, 201, JSON.stringify(program.body));
+  assert.ok((await runner.call("DELETE", `/templates/${template.body.id}`)).status < 300);
+  const started = await runner.call("POST", "/workouts", { programSessionId: program.body.sessions[0].id });
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  assert.equal(started.body.name, "Day one");
+});
+
+test("workouts: a change made from an old copy is refused", async () => {
+  const lifter = await signUp();
+  const old = (await lifter.call("POST", "/workouts", { name: "Mine" })).body;
+  const body = { name: "Mine", exercises: [{ exerciseId, sets: [{ reps: 5 }] }], updatedAt: old.updatedAt };
+  const saved = await lifter.call("PUT", `/workouts/${old.id}`, body);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const stale = await lifter.call("PUT", `/workouts/${old.id}`, { ...body, exercises: [] });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error, "changed_since");
+  assert.equal((await lifter.call("PUT", `/workouts/${old.id}`, { ...body, updatedAt: saved.body.updatedAt })).status, 200);
+  assert.equal((await lifter.call("PUT", `/workouts/${old.id}`, { ...body, updatedAt: undefined })).status, 200, "without one it replaces");
+});

@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DashboardSettings } from "@/components/dashboard-settings";
 import { DeleteAccountSection } from "@/components/delete-account";
@@ -12,10 +11,10 @@ import { Icon, type IconName } from "@/components/icons";
 import { PlanSection } from "@/components/plan-section";
 import { Button, DetailList, ErrorText, Field, Input, PageHeader, SectionHeading, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
 import { DISCORD_URL, ROADMAP_URL } from "@/lib/links";
 import { formatBodyFat, parseBodyFat, useLogBody, useMeasurements } from "@/lib/measurements";
 import { scanKey, useScanStatus } from "@/lib/scan";
+import { signOut } from "@/lib/sign-out";
 import { useProfile } from "@/lib/profile";
 import { applyTheme, GLASS_SCENES, type GlassScene, type Theme, THEMES } from "@/lib/theme";
 import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
@@ -24,7 +23,6 @@ type Profile = InferResponseType<typeof api.profile.$get, 200>;
 type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "glassScene" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const me = useQuery({
     queryKey: ["me"],
@@ -48,12 +46,6 @@ export default function ProfilePage() {
       if (json.aiPhotos !== undefined) void queryClient.invalidateQueries({ queryKey: scanKey });
     },
   });
-
-  async function signOut() {
-    await authClient.signOut();
-    queryClient.clear();
-    router.push("/sign-in");
-  }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
@@ -166,7 +158,7 @@ export default function ProfilePage() {
 
       <div className="flex flex-col gap-8 border-t border-line pt-8">
         <div>
-          <Button variant="secondary" onClick={signOut}>
+          <Button variant="secondary" onClick={() => void signOut()}>
             Sign out
           </Button>
         </div>
@@ -483,6 +475,8 @@ function BodyForm({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const heightM = parseHeight(height, unit);
+    // Unchanged fields aren't sent: they'd come back rounded.
+    const sameHeight = JSON.stringify(height) === JSON.stringify(startHeight);
     if (heightM === undefined || (heightM !== null && (heightM < 0.5 || heightM > 2.75))) {
       return setProblem("Height doesn't look right.");
     }
@@ -493,7 +487,7 @@ function BodyForm({
     setProblem(undefined);
     try {
       await patch.mutateAsync({
-        heightM,
+        ...(!sameHeight && { heightM }),
         birthDate: birthDate || null,
         sex: (sex || null) as Profile["sex"],
       });

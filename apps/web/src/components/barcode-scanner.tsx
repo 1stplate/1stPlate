@@ -45,7 +45,8 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (code: string) => 
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        if (stopped || !video.current) return;
+        // Closed while the camera was starting: turn it off again.
+        if (stopped || !video.current) return stream.getTracks().forEach((t) => t.stop());
         video.current.srcObject = stream;
         await video.current.play();
         const detector = await makeDetector();

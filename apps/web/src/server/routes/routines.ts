@@ -4,10 +4,10 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, max, notInArray, sq
 import { Hono } from "hono";
 import { z } from "zod";
 import { METRICS } from "@/lib/metrics";
-import { addDays, CLOCK_TIME, DAY_KEY, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
+import { addDays, CLOCK_TIME, dayKey, weekdayOf, zonedInstant } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, excluded, timeZoneOf, type Tx } from "./_shared";
+import { ApiError, day, excluded, timeZoneOf, type Tx } from "./_shared";
 import { clearMood, moodOn, writeMood } from "./mood";
 import { checkSupplements, logRoutineIntake, removeRoutineIntake } from "./supplements";
 import { exerciseNamesOf } from "./templates";
@@ -74,7 +74,6 @@ const contentBody = z.object({
 const createBody = contentBody.extend({ id: z.uuid().optional() });
 const orderBody = z.object({ ids: z.array(z.uuid()).max(500) });
 const idParam = z.object({ id: z.uuid() });
-const day = z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "invalid date");
 const dayParam = z.object({ id: z.uuid(), day });
 const itemParam = dayParam.extend({ itemId: z.uuid() });
 const checkBody = z.object({
@@ -194,7 +193,7 @@ async function readRoutine(tx: Tx | typeof db, userId: string, id: string) {
     .leftJoin(supplement, eq(supplement.id, routineItem.supplementId))
     .where(and(eq(routineItem.routineId, id), isNull(routineItem.deletedAt)))
     .orderBy(asc(routineItem.position));
-  const names = await exerciseNamesOf(rows.flatMap((r) => (r.templateId ? [r.templateId] : [])));
+  const names = await exerciseNamesOf(rows.flatMap((r) => (r.templateId ? [r.templateId] : [])), tx);
 
   const items = rows.map((r) => {
     switch (r.kind) {
@@ -565,7 +564,7 @@ export const routineRoutes = new Hono<AuthEnv>()
           );
       }
       if (item.kind === "task" || item.kind === "template") return;
-      const timeZone = await timeZoneOf(userId);
+      const timeZone = await timeZoneOf(userId, tx);
       // Today's tick is stamped now; another day's at its midday.
       const at = day === dayKey(now, timeZone) ? now : zonedInstant(day, "12:00", timeZone);
       switch (item.kind) {

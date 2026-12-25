@@ -4,11 +4,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActionBar } from "@/components/action-bar";
 import { ClosedNotes } from "@/components/closed-notes";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { useFormDraft } from "@/lib/form-draft";
 import { METRICS } from "@/lib/metrics";
 import { useProfile } from "@/lib/profile";
 import { routinesKey, scheduleKey } from "@/lib/routines";
@@ -124,22 +125,14 @@ export function RoutineEditor({ routine }: { routine?: RoutineDetail }) {
   return <EditorForm key={routine?.id ?? "new"} routine={routine} unit={unit} />;
 }
 
-function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSystem }) {
+function EditorForm({ routine, unit: currentUnit }: { routine?: RoutineDetail; unit: UnitSystem }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const library = useTemplates();
   const stack = useSupplements();
-  const [draft, setDraft] = useState(() => toDraft(routine, unit));
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, unit, sending, saved: stored } = useFormDraft((u) => toDraft(routine, u), routine, currentUnit);
   const [problem, setProblem] = useState<string>();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   const update = (change: (d: Draft) => Draft) => {
     setDraft(change);
@@ -159,12 +152,13 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
         ? (await ok(api.routines[":id"].$put({ param: { id: routine.id }, json: body }))).json()
         : (await ok(api.routines.$post({ json: { ...body, id: crypto.randomUUID() } }))).json(),
     onSuccess: (saved) => {
-      setDirty(false);
+      stored();
       queryClient.setQueryData(["routines", saved.id], saved);
       refresh();
       if (!routine) {
         // The page stays mounted in the background, so clear the form for the next new routine.
         setDraft(toDraft(undefined, unit));
+        setDirty(false);
         router.push(ROUTINES_PATH);
       }
     },
@@ -192,6 +186,7 @@ function EditorForm({ routine, unit }: { routine?: RoutineDetail; unit: UnitSyst
   function submit() {
     const result = toBody(draft, unit);
     if ("error" in result) return setProblem(result.error);
+    sending();
     save.mutate(result.body);
   }
 

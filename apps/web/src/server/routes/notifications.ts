@@ -2,10 +2,11 @@ import { schema } from "@1stplate/db";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { urlProblem } from "../webhooks";
 import { CLOCK_TIME } from "@/lib/schedule";
 import { db } from "../db";
 import { pushPublicKey, sendPush } from "../notifications";
-import { type AuthEnv, requireUser } from "./_auth";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { validate as zValidator } from "./_validate";
 
 const { notificationSetting, pushSubscription } = schema;
@@ -33,7 +34,7 @@ const settingsBody = z
   .refine((b) => (b.quietFrom === null) === (b.quietTo === null), "quietFrom and quietTo are both null or both set");
 
 const deviceBody = z.object({
-  endpoint: z.url().startsWith("https://").max(2048),
+  endpoint: z.url().startsWith("https://").max(2048).refine((url) => urlProblem(url) === null, "must be a public address"),
   keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
   label: z.string().trim().min(1).max(60),
 });
@@ -53,6 +54,8 @@ const defaults = { routineReminders: true, leadMinutes: 0, checkInReminders: tru
 /** Push notifications: when to send them and which devices get them. */
 export const notificationRoutes = new Hono<AuthEnv>()
   .use(requireUser)
+  // A device would outlive the token that added it.
+  .use("/devices/*", sessionOnly)
   .get("/", async (c) => {
     const userId = c.get("user").id;
     const [settings] = await db.select(settingColumns).from(notificationSetting).where(eq(notificationSetting.userId, userId));

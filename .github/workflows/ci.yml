@@ -40,6 +40,7 @@ jobs:
       DATABASE_URL: postgres://firstplate:firstplate@localhost:5432/firstplate
       BETTER_AUTH_SECRET: ci-only-not-a-secret-ci-only-not-a-secret
       BETTER_AUTH_URL: http://localhost:3000
+      PURGE_SECRET: ci-only
       # Label scans talk to a stand-in for the Anthropic API that the API tests start.
       ANTHROPIC_API_KEY: ci-stub
       ANTHROPIC_BASE_URL: http://127.0.0.1:4010

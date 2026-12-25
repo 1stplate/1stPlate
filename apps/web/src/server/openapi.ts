@@ -166,19 +166,8 @@ const DOCS: Record<string, Doc> = {
 
   "GET /plan": { summary: "Your plan and what it includes" },
 
-  "GET /webhooks": { summary: "Your webhooks" },
-  "POST /webhooks": { summary: "Add a webhook", description: "The response holds the signing secret. It is shown only once." },
-  "PATCH /webhooks/{id}": { summary: "Change a webhook" },
-  "DELETE /webhooks/{id}": { summary: "Delete a webhook" },
-  "POST /webhooks/{id}/test": { summary: "Send a test event" },
-  "GET /webhooks/{id}/deliveries": { summary: "Recent deliveries and their results" },
-
   "GET /notifications": { summary: "Notification settings and devices", description: "`publicKey` is null when this server has notifications off." },
   "PATCH /notifications/settings": { summary: "Change when notifications are sent" },
-  "POST /notifications/devices": { summary: "Add a device (a browser Push API subscription)" },
-  "POST /notifications/devices/replace": { summary: "Move a device to the new push address its browser gave it" },
-  "POST /notifications/devices/remove": { summary: "Remove a device by its endpoint" },
-  "DELETE /notifications/devices/{id}": { summary: "Remove a device" },
   "POST /notifications/test": { summary: "Send a test notification to every device" },
 
   "GET /coach": { summary: "AI coach: whether it is available and on, and today's messages", description: "A `today.limit` of 0 means the plan doesn't include it on this instance." },
@@ -195,13 +184,10 @@ const DOCS: Record<string, Doc> = {
   "POST /coach/changes/{id}/undo": { summary: "Undo a change the coach made" },
   "POST /coach/changes/{id}/confirm": { summary: "Confirm a delete the coach asked for" },
   "POST /coach/changes/{id}/decline": { summary: "Decline a delete the coach asked for" },
-  "GET /ai-key": { summary: "Your own AI key: provider, model and its last 4 characters", description: "The key itself is never returned." },
-  "PUT /ai-key": { summary: "Save your own AI key", description: "Used for the coach and photo scans in place of this instance's, with no daily limit. Checked with the provider first: 422 `key_rejected` or `unreachable` when it doesn't work." },
-  "DELETE /ai-key": { summary: "Remove your own AI key" },
 };
 
 /** Endpoints left out of the public description: the admin area, internal jobs, and signed-in-only screens. */
-const HIDDEN = /^\/(admin|cron|account|connections|people)(\/|$)|^\/plan\/license$/;
+const HIDDEN = /^\/(admin|cron|account|connections|people|webhooks|ai-key)(\/|$)|^\/plan\/license$|^\/notifications\/devices(\/|$)/;
 
 /** Hono wraps a handler when its sub-app has its own error handler; the original is kept on it. */
 function recordedOn(handler: unknown): Recorded | undefined {

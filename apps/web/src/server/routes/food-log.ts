@@ -1,12 +1,12 @@
 import { schema } from "@1stplate/db";
 import { validate as zValidator } from "./_validate";
-import { and, asc, eq, gte, isNull, lte, notInArray } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { addDays, DAY_KEY, dayKey } from "@/lib/schedule";
+import { addDays, dayKey } from "@/lib/schedule";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, timeZoneOf, type Tx } from "./_shared";
+import { ApiError, day, timeZoneOf, type Tx } from "./_shared";
 import { visibleTo } from "./foods";
 
 const { food, foodLogEntry, foodServing, meal } = schema;
@@ -14,7 +14,6 @@ const { food, foodLogEntry, foodServing, meal } = schema;
 export const DEFAULT_MEALS = ["Breakfast", "Lunch", "Dinner", "Snacks"];
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const day = z.string().regex(DAY_KEY).refine((d) => !Number.isNaN(Date.parse(d)), "invalid date");
 const rangeQuery = z
   .object({ from: day, to: day })
   .refine((r) => r.from <= r.to && r.to <= addDays(r.from, 366), "from must come before to, at most 366 days apart");
@@ -100,10 +99,13 @@ const meals = (tx: Tx | typeof db, userId: string) =>
 export async function mealsOf(userId: string) {
   const live = await meals(db, userId);
   if (live.length) return live;
-  const [any] = await db.select({ id: meal.id }).from(meal).where(eq(meal.userId, userId)).limit(1);
-  if (any) return live;
-  await db.insert(meal).values(DEFAULT_MEALS.map((name, position) => ({ userId, name, position })));
-  return meals(db, userId);
+  return db.transaction(async (tx) => {
+    // One at a time, so two first visits at once don't make them twice.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`default-meals:${userId}`}))`);
+    const [any] = await tx.select({ id: meal.id }).from(meal).where(eq(meal.userId, userId)).limit(1);
+    if (!any) await tx.insert(meal).values(DEFAULT_MEALS.map((name, position) => ({ userId, name, position })));
+    return meals(tx, userId);
+  });
 }
 
 async function checkMeal(tx: Tx | typeof db, userId: string, id: string) {

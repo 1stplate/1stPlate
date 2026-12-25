@@ -19,5 +19,7 @@ export const cronRoutes = new Hono()
     if (!timingSafeEqual(digest(given), digest(secret))) return c.json({ error: "unauthorized" }, 401);
     const result = await runPurge("purge endpoint");
     if (!result) return c.json({ error: "purge_failed" }, 500);
+    // A failure to purge any account fails the job, so someone looks at the log.
+    if (result.failed > 0) return c.json(result, 500);
     return c.json(result, 200);
   });

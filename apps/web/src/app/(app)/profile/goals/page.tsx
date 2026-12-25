@@ -25,6 +25,7 @@ import { useMeasurements } from "@/lib/measurements";
 import { GOAL_METRICS, HEART_METRICS, isHeart, METRICS, type Metric, SIZE_METRICS } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, type PaceMetric } from "@/lib/pace";
 import { useProfile } from "@/lib/profile";
+import { localToday } from "@/lib/schedule";
 import { RECORD_KINDS, RECORD_LABELS, type RecordKind, type TrackingType } from "@/lib/records";
 import type { UnitSystem } from "@/lib/units";
 
@@ -158,8 +159,6 @@ function GoalItem({ goal, unit, timeZone }: { goal: Goal; unit: UnitSystem; time
     </div>
   );
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 type Choice = "body_mass" | "body_fat" | "size" | "heart" | "blood" | "lift";
 
@@ -337,7 +336,7 @@ function AddGoal({ unit, existing, onClose }: { unit: UnitSystem; existing: Goal
             />
           </Field>
           <Field label="By (optional)">
-            <Input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
+            <Input type="date" value={date} min={localToday()} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
       )}
