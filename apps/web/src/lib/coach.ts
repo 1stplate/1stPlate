@@ -3,7 +3,6 @@ import type { InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
 
 export type CoachStatus = InferResponseType<typeof api.coach.$get, 200>;
-export type ChatSummary = InferResponseType<typeof api.coach.chats.$get, 200>[number];
 export type Chat = InferResponseType<(typeof api.coach.chats)[":id"]["$get"], 200>;
 export type Change = Chat["messages"][number]["changes"][number];
 

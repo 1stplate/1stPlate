@@ -18,6 +18,7 @@ import {
   useUploadPhoto,
 } from "@/lib/photos";
 import { useProfile } from "@/lib/profile";
+import { zonedInstant } from "@/lib/schedule";
 import { formatWeight, type UnitSystem, weightUnit } from "@/lib/units";
 
 const dayLabel = (day: string) =>
@@ -119,7 +120,7 @@ function AddPhotos({ timeZone, onClose }: { timeZone: string; onClose: () => voi
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setProblem(undefined);
-    const takenAt = day === today ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString();
+    const takenAt = day === today ? new Date().toISOString() : zonedInstant(day, "12:00", timeZone).toISOString();
     for (const p of left) {
       setState(p.key, "uploading");
       try {

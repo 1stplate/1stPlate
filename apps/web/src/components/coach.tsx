@@ -209,7 +209,9 @@ export function ChatView({ id }: { id: string }) {
     void end.current?.scrollIntoView({ block: "end" });
   }, [messages.length, pending?.reply, pending?.changes.length]);
 
+  /** Resolves to false when the message didn't go through. */
   async function send(text: string) {
+    let sent = true;
     setError(null);
     setPending({ after: saved.length, text, reply: "", reading: null, changes: [] });
     try {
@@ -220,11 +222,13 @@ export function ChatView({ id }: { id: string }) {
         else if (e.type === "error") setError(ERRORS[e.error] ?? ERRORS.failed);
       });
     } catch (err) {
+      sent = false;
       setError(ERRORS[err instanceof SendError ? err.code : "failed"] ?? ERRORS.failed);
     }
     // Swap the streamed reply for the saved one once it has loaded.
     await afterReply();
     setPending(null);
+    return sent;
   }
 
   if (chat.isPending) return <p className="text-sm text-muted">Loading…</p>;
@@ -347,13 +351,14 @@ function ChangeCard({ chatId, change }: { chatId: string; change: Change }) {
   );
 }
 
-function Composer({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => void }) {
+function Composer({ disabled, onSend }: { disabled: boolean; onSend: (text: string) => Promise<boolean> }) {
   const [text, setText] = useState("");
-  const submit = () => {
+  const submit = async () => {
     const t = text.trim();
     if (!t || disabled) return;
     setText("");
-    onSend(t);
+    // Give the words back if they weren't sent, unless something new was typed.
+    if (!(await onSend(t))) setText((now) => now || t);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter sends; Shift+Enter starts a new line.

@@ -337,8 +337,10 @@ function WebhookRow({ hook, onChange }: { hook: Webhook; onChange: () => void })
         </div>
       </div>
       {result && <p className="text-xs text-muted">{result}</p>}
+      <ErrorText>{(test.isError || toggle.isError || remove.isError) && "That didn't work. Try again."}</ErrorText>
       {open && (
         <div className="flex flex-col gap-1 text-xs text-muted">
+          {deliveries.isError && <span>Could not load what was sent.</span>}
           {deliveries.data?.length === 0 && <span>Nothing sent yet.</span>}
           {deliveries.data?.map((d) => (
             <span key={d.id}>

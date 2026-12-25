@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { InferRequestType } from "hono/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,232 +10,42 @@ import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/c
 import { StickyNote } from "@/components/sticky-note";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
-import { useProfile } from "@/lib/profile";
+import { type SaveStatus, useAutosave } from "@/lib/autosave";
 import { carriesLoad } from "@/lib/energy";
-import { RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
+import { useProfile } from "@/lib/profile";
+import { RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
+import { distanceUnit, formatDuration, type UnitSystem, weightUnit } from "@/lib/units";
+import { useStickyNotes } from "@/lib/sticky-notes";
+import { useUnsavedWarning } from "@/lib/unsaved";
 import {
-  distanceUnit,
-  formatDistance,
-  formatDuration,
-  formatWeight,
-  parseDuration,
-  toKg,
-  toMetres,
-  type UnitSystem,
-  weightUnit,
-} from "@/lib/units";
+  type Body,
+  type Draft,
+  type DraftExercise,
+  type DraftSet,
+  emptySet,
+  type Field,
+  fieldsOf,
+  fieldText,
+  mergeDraft,
+  parseField,
+  REQUIRED,
+  type SetType,
+  toBody,
+  toDraft,
+  type TrackingType,
+  type Values,
+} from "@/lib/workout-draft";
 import { currentWorkoutKey, useNow, type WorkoutDetail } from "@/lib/workouts";
 
-type Body = InferRequestType<(typeof api.workouts)[":id"]["$put"]>["json"];
-type SetType = keyof typeof setTypeLabels;
-type TrackingType = keyof typeof trackingTypeLabels;
 type Previous = WorkoutDetail["previous"];
 type Bests = WorkoutDetail["bests"];
-type Field = "weight" | "reps" | "duration" | "distance";
-
-/** Form state: number fields stay as typed text; they convert on each save. */
-type DraftSet = {
-  id: string;
-  setType: SetType;
-  weight: string;
-  reps: string;
-  duration: string;
-  distance: string;
-  /** Rate of perceived exertion, 1-10. */
-  rpe: number | null;
-  completedAt: string | null;
-};
-
-type DraftExercise = {
-  id: string;
-  exerciseId: string;
-  name: string;
-  trackingType: TrackingType;
-  /** Logged with the weight carried, like rucking. */
-  loaded: boolean;
-  supersetGroup: number | null;
-  restSeconds: number | null;
-  /** Interval timer set in the template, filled in when starting intervals. */
-  intervals: IntervalPlan | null;
-  notes: string | null;
-  sets: DraftSet[];
-};
-
-type Draft = { name: string; notes: string | null; exercises: DraftExercise[] };
 
 /** Rest when the exercise has no rest time of its own. */
 const DEFAULT_REST = 90;
 const REST_OPTIONS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
 /** Steps offered under a weight or reps field while it is being edited. */
 const STEPS: Record<"kg" | "lb" | "reps", number[]> = { kg: [-5, -2.5, 2.5, 5], lb: [-10, -5, 5, 10], reps: [-1, 1] };
-
-const FIELDS: Record<TrackingType, Field[]> = {
-  weight_reps: ["weight", "reps"],
-  bodyweight_reps: ["reps"],
-  duration: ["duration"],
-  distance_duration: ["distance", "duration"],
-};
-
-/** The fields shown for an exercise: a carried load adds weight. */
-const fieldsOf = (e: { trackingType: TrackingType; loaded: boolean }): Field[] =>
-  e.loaded ? ["weight", ...FIELDS[e.trackingType]] : FIELDS[e.trackingType];
-
-/** The fields a set needs before it can be ticked done. */
-const REQUIRED: Record<TrackingType, Field[]> = {
-  weight_reps: ["reps"],
-  bodyweight_reps: ["reps"],
-  duration: ["duration"],
-  distance_duration: ["distance", "duration"],
-};
-
-const emptySet = (): DraftSet => ({
-  id: crypto.randomUUID(),
-  setType: "working",
-  weight: "",
-  reps: "",
-  duration: "",
-  distance: "",
-  rpe: null,
-  completedAt: null,
-});
-
-type Values = {
-  weightKg: number | null;
-  reps: number | null;
-  durationS: number | null;
-  distanceM: number | null;
-};
-
-const fieldText = (v: Values, unit: UnitSystem): Record<Field, string> => ({
-  weight: v.weightKg === null ? "" : formatWeight(v.weightKg, unit),
-  reps: v.reps === null ? "" : String(v.reps),
-  duration: v.durationS === null ? "" : formatDuration(v.durationS),
-  distance: v.distanceM === null ? "" : formatDistance(v.distanceM, unit),
-});
-
-/** Parse one field; null when empty, undefined when it does not parse. */
-function parseField(field: Field, text: string, unit: UnitSystem): number | null | undefined {
-  const t = text.trim();
-  if (!t) return null;
-  if (field === "duration") return parseDuration(t);
-  const n = Number(t);
-  // Weight may be negative: assistance on a bodyweight set.
-  if (!Number.isFinite(n) || (n < 0 && field !== "weight")) return undefined;
-  if (field === "reps") return Number.isInteger(n) && n <= 1000 ? n : undefined;
-  if (field === "weight") return n <= 99_999 && n >= -1000 ? toKg(n, unit) : undefined;
-  return n <= 9999 ? toMetres(n, unit) : undefined;
-}
-
-function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
-  return {
-    name: w.name,
-    notes: w.notes,
-    exercises: w.exercises.map((e) => ({
-      id: e.id,
-      exerciseId: e.exerciseId,
-      name: e.exercise.name,
-      trackingType: e.exercise.trackingType,
-      loaded: carriesLoad(e.exercise.sourceId),
-      supersetGroup: e.supersetGroup,
-      restSeconds: e.restSeconds,
-      intervals: e.intervals,
-      notes: e.notes,
-      sets: e.sets.map((s) => ({
-        id: s.id,
-        setType: s.setType,
-        ...fieldText(s, unit),
-        rpe: s.rpe,
-        completedAt: s.completedAt,
-      })),
-    })),
-  };
-}
-
-/** Request body from the form. Fields that do not parse are sent empty. */
-function toBody(d: Draft, unit: UnitSystem): Body {
-  const value = (f: Field, s: DraftSet) => parseField(f, s[f], unit) ?? null;
-  return {
-    name: d.name.trim() || "Workout",
-    notes: d.notes?.trim() || null,
-    exercises: d.exercises.map((e) => ({
-      id: e.id,
-      exerciseId: e.exerciseId,
-      supersetGroup: e.supersetGroup,
-      restSeconds: e.restSeconds,
-      intervals: e.intervals,
-      notes: e.notes?.trim() || null,
-      sets: e.sets.map((s) => ({
-        id: s.id,
-        setType: s.setType,
-        weightKg: value("weight", s),
-        reps: value("reps", s),
-        durationS: value("duration", s),
-        distanceM: value("distance", s),
-        rpe: s.rpe,
-        completedAt: s.completedAt,
-      })),
-    })),
-  };
-}
-
-type SaveStatus = "saved" | "saving" | "error";
-
-/**
- * Saves the latest body a moment after it changes, one request at a time,
- * retrying on failure. `flush` saves right away and resolves once the server
- * has everything.
- */
-function useAutosave(send: (body: Body) => Promise<void>) {
-  const [status, setStatus] = useState<SaveStatus>("saved");
-  const latest = useRef<Body | null>(null);
-  const sent = useRef<string>("");
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const retry = useRef<() => void>(undefined);
-
-  const flush = useCallback((): Promise<void> => {
-    clearTimeout(timer.current);
-    const run = queue.current.then(async () => {
-      const body = latest.current;
-      const json = JSON.stringify(body);
-      if (!body || json === sent.current) return;
-      setStatus("saving");
-      try {
-        await send(body);
-        sent.current = json;
-        setStatus(JSON.stringify(latest.current) === json ? "saved" : "saving");
-      } catch (err) {
-        setStatus("error");
-        timer.current = setTimeout(() => retry.current?.(), 5000);
-        throw err;
-      }
-    });
-    queue.current = run.catch(() => {});
-    return run;
-  }, [send]);
-
-  useEffect(() => {
-    retry.current = () => void flush().catch(() => {});
-  }, [flush]);
-
-  const schedule = useCallback(
-    (body: Body, initial = false) => {
-      latest.current = body;
-      if (initial) {
-        sent.current = JSON.stringify(body);
-        return;
-      }
-      setStatus((s) => (s === "error" ? s : "saving"));
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => void flush().catch(() => {}), 700);
-    },
-    [flush],
-  );
-
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return { status, schedule, flush };
-}
 
 /** Rest countdown, kept in localStorage so a reload does not lose it. */
 function useRestTimer(workoutId: string) {
@@ -311,57 +120,83 @@ export function WorkoutLogger({
   const intervals = useIntervals(workout.id);
   const supersetTickAll = useProfile().data?.supersetTickAll ?? false;
   const { markLogged } = intervals;
-  const [sticky, setSticky] = useState<Record<string, string>>(workout.stickyNotes ?? {});
-  const stickyTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const sticky = useStickyNotes(workout.stickyNotes ?? {});
+  const addStickies = sticky.add;
 
-  /** Saves a sticky note a moment after typing stops, retrying on failure. */
-  function changeSticky(exerciseId: string, note: string) {
-    setSticky((s) => ({ ...s, [exerciseId]: note }));
-    const save = async () => {
-      try {
-        await ok(api.exercises[":id"].note.$put({ param: { id: exerciseId }, json: { note: note.trim() || null } }));
-      } catch {
-        stickyTimers.current.set(exerciseId, setTimeout(save, 5000));
-      }
-    };
-    clearTimeout(stickyTimers.current.get(exerciseId));
-    stickyTimers.current.set(exerciseId, setTimeout(save, 700));
-  }
+  /** The workout as last read from the server, and bodies sent since without an answer. */
+  const server = useRef({ draft: toDraft(workout, unit), updatedAt: workout.updatedAt });
+  const unanswered = useRef(new Set<string>());
+  const latest = useRef(draft);
+
+  /** Takes in a newer copy from the server, keeping what changed here since. Returns the body to save. */
+  const absorb = useCallback(
+    (theirs: WorkoutDetail) => {
+      const now = toDraft(theirs, unit);
+      // Our own save, whose answer got lost, is not someone else's change.
+      const base = unanswered.current.has(JSON.stringify(toBody(now, unit))) ? now : server.current.draft;
+      server.current = { draft: now, updatedAt: theirs.updatedAt };
+      setDraft((mine) => mergeDraft(base, mine, now));
+      return toBody(mergeDraft(base, latest.current, now), unit);
+    },
+    [unit],
+  );
 
   const send = useCallback(
     async (body: Body) => {
-      const saved = await (
-        await ok(api.workouts[":id"].$put({ param: { id: workout.id }, json: body }))
-      ).json();
+      const put = (json: Body) => {
+        const text = JSON.stringify(json);
+        unanswered.current.add(text);
+        // `keepalive` lets the request finish after the page closes; browsers cap those at 64 KB.
+        return api.workouts[":id"].$put(
+          { param: { id: workout.id }, json: { ...json, updatedAt: server.current.updatedAt } },
+          { init: { keepalive: text.length < 60_000 } },
+        );
+      };
+      let res = await put(body);
+      // Changed somewhere else since: take that in and save on top of it. Thrown
+      // inside the route's transaction, so the typed client does not list it.
+      if ((res.status as number) === 409) {
+        unanswered.current.delete(JSON.stringify(body));
+        body = absorb(await (await ok(api.workouts[":id"].$get({ param: { id: workout.id } }))).json());
+        res = await put(body);
+      }
+      const saved = await (await ok(Promise.resolve(res))).json();
+      unanswered.current.clear();
+      server.current = { draft: toDraft(saved, unit), updatedAt: saved.updatedAt };
       // The draft stays as typed; only what the server adds is taken from the reply.
       setPrevious(saved.previous);
       setBests(saved.bests);
-      // Notes of newly added exercises; ones already here keep what is typed.
-      setSticky((s) => ({ ...saved.stickyNotes, ...s }));
+      addStickies(saved.stickyNotes);
       queryClient.setQueryData(saved.endedAt ? ["workouts", saved.id] : currentWorkoutKey, saved);
       if (saved.endedAt) {
         void queryClient.invalidateQueries({ queryKey: ["workouts", "history"] });
         void queryClient.invalidateQueries({ queryKey: ["workouts", "recent"] });
         void queryClient.invalidateQueries({ queryKey: ["workouts", "burned"] });
       }
+      return body;
     },
-    [workout.id, queryClient],
+    [workout.id, unit, queryClient, absorb, addStickies],
   );
   const autosave = useAutosave(send);
-  const { schedule } = autosave;
+  const { schedule, synced } = autosave;
 
-  const first = useRef(true);
+  // A newer copy arrived, such as after changing it on another device.
+  const seen = useRef<string>(undefined);
   useEffect(() => {
-    schedule(toBody(draft, unit), first.current);
-    first.current = false;
+    if (seen.current === undefined) synced(toBody(toDraft(workout, unit), unit));
+    else if (Date.parse(workout.updatedAt) > Date.parse(server.current.updatedAt)) {
+      absorb(workout);
+      synced(toBody(toDraft(workout, unit), unit));
+    }
+    seen.current = workout.updatedAt;
+  }, [workout, unit, absorb, synced]);
+
+  useEffect(() => {
+    latest.current = draft;
+    schedule(toBody(draft, unit));
   }, [draft, unit, schedule]);
 
-  useEffect(() => {
-    if (autosave.status === "saved") return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [autosave.status]);
+  useUnsavedWarning(autosave.status !== "saved");
 
   const update = (change: (d: Draft) => Draft) => setDraft(change);
   const updateExercise = (id: string, change: (e: DraftExercise) => DraftExercise) =>
@@ -487,6 +322,7 @@ export function WorkoutLogger({
   const discard = useMutation({
     mutationFn: () => ok(api.workouts[":id"].$delete({ param: { id: workout.id } })),
     onSuccess: () => {
+      autosave.stop();
       timer.stop();
       intervals.stop();
       if (finished) {
@@ -731,8 +567,8 @@ export function WorkoutLogger({
               finished={finished}
               intervalsRunning={!!intervals.intervals}
               onIntervals={(plan) => startIntervals(e, plan)}
-              sticky={sticky[e.exerciseId] ?? ""}
-              onSticky={(note) => changeSticky(e.exerciseId, note)}
+              sticky={sticky.notes[e.exerciseId] ?? ""}
+              onSticky={(note) => sticky.change(e.exerciseId, note)}
               onChange={(change) => updateExercise(e.id, change)}
               onToggle={(s) => toggleDone(i, s)}
               onMove={(by) => move(i, by)}
@@ -815,11 +651,12 @@ const smallDanger = "rounded-md px-2 py-1 text-sm text-danger hover:bg-danger-so
 
 type PreviousSet = Previous[string]["sets"][number];
 
-/** `text` moved by `by`, never below zero, with float noise rounded away. */
+/** `text` moved by `by`, never from above zero to below it, with float noise rounded away. */
 function stepped(text: string, fallback: string | undefined, by: number) {
   const n = Number(text.trim() || fallback || 0);
   const base = Number.isFinite(n) ? n : 0;
-  return String(Math.max(0, Math.round((base + by) * 100) / 100));
+  const next = Math.round((base + by) * 100) / 100;
+  return String(base < 0 ? next : Math.max(0, next));
 }
 
 function ExerciseCard({

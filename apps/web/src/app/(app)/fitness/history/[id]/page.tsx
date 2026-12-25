@@ -44,7 +44,7 @@ export default function PastWorkoutPage({ params }: PageProps<"/fitness/history/
         profile.data &&
         (editing ? (
           <WorkoutLogger
-            key={workout.data.id}
+            key={`${workout.data.id} ${profile.data.unitSystem}`}
             workout={workout.data}
             unit={profile.data.unitSystem}
             timeZone={profile.data.timezone}

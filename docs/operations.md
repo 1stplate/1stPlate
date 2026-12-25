@@ -134,7 +134,8 @@ lock, so they can overlap safely:
 - **Daily from GitHub Actions** (`.github/workflows/account-purge.yml`,
   11:41 UTC): in case the machine was stopped, the job calls
   `POST /api/v1/cron/purge`, which wakes it and purges. The run log shows
-  only the HTTP status, not how many accounts were purged.
+  only the HTTP status, not how many accounts were purged. It fails if any
+  account couldn't be purged; `fly logs` says why.
 
 The workflow needs:
 

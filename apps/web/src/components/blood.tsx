@@ -72,6 +72,12 @@ function rowFor(marker: BloodMarker | undefined, system: UnitSystem, metric = ""
 
 /** Add a blood test (no `draw`) or change one. */
 export function BloodDrawForm({ draw }: { draw?: BloodDraw }) {
+  // The page stays mounted in the background, so a saved form is replaced with a clean one.
+  const [round, setRound] = useState(0);
+  return <DrawForm key={round} draw={draw} onSaved={() => setRound(round + 1)} />;
+}
+
+function DrawForm({ draw, onSaved }: { draw?: BloodDraw; onSaved: () => void }) {
   const router = useRouter();
   const system = useUnitSystem() ?? "metric";
   const markers = useBloodMarkers();
@@ -147,7 +153,10 @@ export function BloodDrawForm({ draw }: { draw?: BloodDraw }) {
     save.mutate(
       { id: draw?.id ?? crypto.randomUUID(), isNew: !draw, day, lab: lab.trim() || null, notes: notes.trim() || null, results },
       {
-        onSuccess: () => router.push("/readiness/blood"),
+        onSuccess: () => {
+          if (!draw) onSaved();
+          router.push("/readiness/blood");
+        },
         onError: () => setProblem("Could not save. Check the values and try again."),
       },
     );

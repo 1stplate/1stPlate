@@ -7,6 +7,7 @@ import { type Goal, type GoalSubject, inputUnit, parseGoalInput, subjectOf, toIn
 import { useLogMeasurement } from "@/lib/measurements";
 import { METRICS, type Metric } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE } from "@/lib/pace";
+import { localToday } from "@/lib/schedule";
 import type { UnitSystem } from "@/lib/units";
 
 /** Record today's value for a measurement goal. */
@@ -42,8 +43,6 @@ export function LogValue({ metric, unit, onClose }: { metric: Metric; unit: Unit
     </form>
   );
 }
-
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** Change the target or date, or remove the goal. */
 export function EditGoal({
@@ -85,7 +84,7 @@ export function EditGoal({
           <Input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} autoFocus />
         </Field>
         <Field label="By (optional)">
-          <Input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} />
+          <Input type="date" value={date} min={localToday()} onChange={(e) => setDate(e.target.value)} />
         </Field>
       </div>
       {isPaceMetric(metric) && (

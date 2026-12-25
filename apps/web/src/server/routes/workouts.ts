@@ -54,6 +54,8 @@ const contentBody = z.object({
   startedAt: instant.optional(),
   /** Left out = unchanged. */
   activeKcal: activeKcal.optional(),
+  /** The `updatedAt` this change was made from: a 409 if the workout changed since. Left out = replace whatever is there. */
+  updatedAt: instant.optional(),
   /** The full ordered list. Rows left out are deleted; array order sets position. */
   exercises: z.array(exerciseBody).max(50).default([]),
 });
@@ -650,8 +652,12 @@ export const workoutRoutes = new Hono<AuthEnv>()
   .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
-    const { exercises, ...head } = c.req.valid("json");
+    const { exercises, updatedAt, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
+      if (updatedAt) {
+        const [now] = await tx.select({ updatedAt: workout.updatedAt }).from(workout).where(ownedBy(userId, id)).for("update");
+        if (now && now.updatedAt.getTime() !== updatedAt.getTime()) throw new ApiError(409, "changed_since");
+      }
       const [updated] = await tx
         .update(workout)
         .set(head)

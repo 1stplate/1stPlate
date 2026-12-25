@@ -18,7 +18,6 @@ export const mealRead = z.object({
   /** A nutrition label in the photo, read as a label scan reads one. */
   label: labelRead.omit({ isLabel: true }).nullable(),
 });
-export type MealRead = z.infer<typeof mealRead>;
 
 /** Most items a plate is read into. */
 export const MAX_ITEMS = 12;

@@ -171,3 +171,16 @@ test("programs: a session whose template was deleted still starts", async () => 
   assert.equal(started.status, 201, JSON.stringify(started.body));
   assert.equal(started.body.name, "Day one");
 });
+
+test("workouts: a change made from an old copy is refused", async () => {
+  const lifter = await signUp();
+  const old = (await lifter.call("POST", "/workouts", { name: "Mine" })).body;
+  const body = { name: "Mine", exercises: [{ exerciseId, sets: [{ reps: 5 }] }], updatedAt: old.updatedAt };
+  const saved = await lifter.call("PUT", `/workouts/${old.id}`, body);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const stale = await lifter.call("PUT", `/workouts/${old.id}`, { ...body, exercises: [] });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.error, "changed_since");
+  assert.equal((await lifter.call("PUT", `/workouts/${old.id}`, { ...body, updatedAt: saved.body.updatedAt })).status, 200);
+  assert.equal((await lifter.call("PUT", `/workouts/${old.id}`, { ...body, updatedAt: undefined })).status, 200, "without one it replaces");
+});

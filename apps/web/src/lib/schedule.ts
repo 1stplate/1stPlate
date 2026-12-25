@@ -8,6 +8,9 @@ export function dayKey(date: Date, timeZone: string) {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
+/** Today on this device. */
+export const localToday = () => dayKey(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+
 /** The day key `n` days after `key` (negative for before). */
 export function addDays(key: string, n: number) {
   const d = new Date(`${key}T00:00:00Z`);

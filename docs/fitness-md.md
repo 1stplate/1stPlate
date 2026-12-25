@@ -299,6 +299,9 @@ Strong and Hevy CSV exports are converted on import, by the same package:
 | Strong | CSV, one row per set | Weights and distances carry no unit, so the import asks; times are read in the account's time zone |
 | Hevy | CSV, one row per set | Columns name their units; set types and supersets carry over |
 
+An exercise that mixes weights with times or distances keeps the kind most
+of its sets use; the rest are skipped with a warning.
+
 Anything else (Fitbod, a spreadsheet, a notebook) goes through fitness.md,
 by hand or with an assistant.
 

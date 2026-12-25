@@ -1,10 +1,9 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth-client";
+import { loadFresh, signOut } from "@/lib/sign-out";
 import { PRIVACY_URL } from "@/lib/links";
 import { Icon } from "./icons";
 import { Button, ErrorText, Field, Input } from "./ui";
@@ -47,7 +46,6 @@ export function DeleteAccountSection() {
 }
 
 function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
-  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const status = useQuery({
@@ -71,9 +69,7 @@ function DeleteAccountForm({ onCancel }: { onCancel: () => void }) {
     },
     onSuccess: async () => {
       // The server has already ended every session; this clears the cookie too.
-      await authClient.signOut().catch(() => {});
-      // Leaving the signed-in area drops its query cache with it.
-      router.replace("/account-deleted");
+      await signOut("/account-deleted").catch(() => loadFresh("/account-deleted"));
     },
   });
 

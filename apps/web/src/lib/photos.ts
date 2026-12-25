@@ -56,15 +56,6 @@ export function useDeletePhoto() {
   });
 }
 
-export function useUpdatePhoto() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...json }: { id: string; pose?: Pose; takenAt?: string }) =>
-      (await ok(api.photos[":id"].$patch({ param: { id }, json }))).json(),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["photos"] }),
-  });
-}
-
 /** The calendar day (YYYY-MM-DD) a moment falls on in a time zone. */
 export const dayIn = (iso: string | Date, timeZone: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(iso));

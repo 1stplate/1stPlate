@@ -3,7 +3,7 @@
 import { useMutation, useQueries, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType } from "hono/client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ActionBar } from "@/components/action-bar";
 import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
@@ -12,6 +12,7 @@ import { type IntervalPlan, IntervalSetup } from "@/components/interval-timer";
 import { StickyNote } from "@/components/sticky-note";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { api, ok } from "@/lib/api";
+import { useFormDraft } from "@/lib/form-draft";
 import { useDragSort } from "@/lib/drag-sort";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
@@ -237,23 +238,15 @@ export function TemplateEditor({ template, folderId = "" }: { template?: Templat
   return <EditorForm key={template?.id ?? "new"} template={template} unit={unit} folderId={folderId} />;
 }
 
-function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; unit: UnitSystem; folderId: string }) {
+function EditorForm({ template, unit: currentUnit, folderId }: { template?: TemplateDetail; unit: UnitSystem; folderId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const folders = useTemplates().data?.folders ?? [];
-  const [draft, setDraft] = useState(() => toDraft(template, unit, folderId));
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, unit, sending, saved: stored } = useFormDraft((u) => toDraft(template, u, folderId), template, currentUnit);
   const [problem, setProblem] = useState<string>();
   const [picking, setPicking] = useState(!template);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
-
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   const update = (change: (d: Draft) => Draft) => {
     setDraft(change);
@@ -294,7 +287,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
         ? (await ok(api.templates[":id"].$put({ param: { id: template.id }, json: body }))).json()
         : (await ok(api.templates.$post({ json: { ...body, id: crypto.randomUUID() } }))).json(),
     onSuccess: (saved) => {
-      setDirty(false);
+      stored();
       // Older notes are sticky notes now; drop the changes that were saved.
       const now = new Map(saved.exercises.map((e) => [e.exerciseId, e.stickyNote ?? ""]));
       const kept = new Map(saved.exercises.map((e) => [e.id, e.notes ?? ""]));
@@ -311,6 +304,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
       if (!template) {
         // The page stays mounted in the background, so clear the form for the next new template.
         setDraft(toDraft(undefined, unit, folderId));
+        setDirty(false);
         setPicking(true);
         router.push("/fitness/workout");
       }
@@ -340,6 +334,7 @@ function EditorForm({ template, unit, folderId }: { template?: TemplateDetail; u
   function submit() {
     const result = toBody(draft, unit, savedStickies);
     if ("error" in result) return setProblem(result.error);
+    sending();
     save.mutate(result.body);
   }
 

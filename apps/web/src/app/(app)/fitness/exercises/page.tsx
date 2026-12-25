@@ -243,7 +243,14 @@ function ExerciseForm({ exercise, onDone }: { exercise?: Detail; onDone: () => v
   });
 
   return (
-    <form action={(form) => save.mutate(form)} className="flex flex-col gap-3 rounded-xl border border-line p-4">
+    <form
+      // Not `action`: React would empty the form even when the save fails.
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(new FormData(e.currentTarget));
+      }}
+      className="flex flex-col gap-3 rounded-xl border border-line p-4"
+    >
       <Field label="Name">
         <Input name="name" required maxLength={120} autoFocus defaultValue={exercise?.name} />
       </Field>
