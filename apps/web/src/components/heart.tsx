@@ -4,21 +4,24 @@ import Link from "next/link";
 import { useState } from "react";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { fitnessAge, vo2FromRun, vo2Percentile } from "@/lib/cardio";
+import { parseGoalInput } from "@/lib/goals";
 import { useLatestMeasurements, useLogMeasurement } from "@/lib/measurements";
+import { inRange } from "@/lib/metrics";
 import { useProfile } from "@/lib/profile";
 import { ageFrom } from "@/lib/strength";
-import { parseDuration, toMetres } from "@/lib/units";
+import { parseDuration, toMetres, type UnitSystem } from "@/lib/units";
 
-/** VO2 max against people the same age and sex, and a way to work it out from a run. */
+/** VO2 max against people the same age and sex, and ways to add it: typed in, or worked out from a run. */
 export function Vo2Card() {
   const profile = useProfile().data;
   const latest = useLatestMeasurements();
-  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState<"value" | "run">();
   if (!profile || !latest.data) return null;
   const vo2 = latest.data.find((l) => l.metric === "vo2_max")?.value;
   const age = profile.birthDate ? ageFrom(profile.birthDate) : null;
   const sex = profile.sex;
-  const estimating = open || vo2 === undefined;
+  const form = adding ?? (vo2 === undefined ? "value" : undefined);
+  const close = () => setAdding(undefined);
 
   return (
     <section aria-label="VO2 max" className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 md:p-5">
@@ -49,13 +52,20 @@ export function Vo2Card() {
           {sex && age !== null && <Percentile value={vo2Percentile(vo2, sex, age)} who={`${sex === "male" ? "men" : "women"} your age`} />}
         </div>
       )}
-      {estimating ? (
-        <RunEstimate unit={profile.unitSystem} onDone={() => setOpen(false)} closable={vo2 !== undefined} />
-      ) : (
-        <button type="button" onClick={() => setOpen(true)} className="self-start text-sm font-semibold text-accent">
-          Work it out from a run
-        </button>
-      )}
+      {form === "value" && <ValueForm unit={profile.unitSystem} onDone={close} closable={vo2 !== undefined} />}
+      {form === "run" && <RunEstimate unit={profile.unitSystem} onDone={close} closable={vo2 !== undefined} />}
+      <div className="flex flex-wrap gap-x-5 gap-y-2">
+        {form !== "value" && (
+          <button type="button" onClick={() => setAdding("value")} className="text-sm font-semibold text-accent">
+            Enter a value
+          </button>
+        )}
+        {form !== "run" && (
+          <button type="button" onClick={() => setAdding("run")} className="text-sm font-semibold text-accent">
+            Work it out from a run
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -73,6 +83,44 @@ function Percentile({ value, who }: { value: number; who: string }) {
   );
 }
 
+type FormProps = { unit: UnitSystem; closable: boolean; onDone: () => void };
+
+function ValueForm({ unit, closable, onDone }: FormProps) {
+  const log = useLogMeasurement();
+  const [text, setText] = useState("");
+  const value = parseGoalInput({ kind: "measurement", metric: "vo2_max" }, text, unit);
+  const usable = value !== undefined && inRange("vo2_max", value);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (usable) log.mutate({ metric: "vo2_max", value }, { onSuccess: onDone });
+      }}
+      className="flex flex-col gap-3"
+    >
+      <p className="text-sm text-muted">Use the number from your fitness tracker or a lab test.</p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Field label="VO2 max (mL/kg/min)">
+          <Input inputMode="decimal" value={text} placeholder="45" onChange={(e) => setText(e.target.value)} />
+        </Field>
+      </div>
+      {text.trim() && !usable && <p className="text-sm text-muted">Enter a number from 10 to 100.</p>}
+      <ErrorText>{log.isError && "Could not save. Try again."}</ErrorText>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!usable || log.isPending}>
+          Save
+        </Button>
+        {closable && (
+          <Button type="button" variant="secondary" onClick={onDone}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
 const RACES = [
   { label: "5K", m: 5000 },
   { label: "10K", m: 10_000 },
@@ -80,7 +128,7 @@ const RACES = [
   { label: "Marathon", m: 42_195 },
 ] as const;
 
-function RunEstimate({ unit, closable, onDone }: { unit: "metric" | "imperial"; closable: boolean; onDone: () => void }) {
+function RunEstimate({ unit, closable, onDone }: FormProps) {
   const log = useLogMeasurement();
   const [race, setRace] = useState("5000");
   const [distance, setDistance] = useState("");
