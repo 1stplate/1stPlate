@@ -25,8 +25,19 @@ test("log a waist measurement and open its history", async ({ page }) => {
   await expect(page.getByRole("listitem").filter({ hasText: "86.5 cm" })).toBeVisible();
 });
 
+test("enter VO2 max from a fitness tracker", async ({ page }) => {
+  await page.goto("/readiness/heart");
+  await page.getByLabel("VO2 max (mL/kg/min)").fill("5");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.getByLabel("VO2 max (mL/kg/min)").fill("47.5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("link", { name: /VO2 max.*47\.5/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enter a value" })).toBeVisible();
+});
+
 test("work out VO2 max from a 5K", async ({ page }) => {
   await page.goto("/readiness/heart");
+  await page.getByRole("button", { name: "Work it out from a run" }).click();
   await page.getByLabel("Time").fill("19:57");
   await expect(page.getByText("About 49.8 mL/kg/min").or(page.getByText("About 49.9 mL/kg/min")).or(page.getByText("About 50 mL/kg/min"))).toBeVisible();
   await page.getByRole("button", { name: "Save as VO2 max" }).click();
