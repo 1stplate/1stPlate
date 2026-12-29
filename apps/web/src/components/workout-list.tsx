@@ -39,7 +39,7 @@ export function WorkoutList({
   const year = new Intl.DateTimeFormat(undefined, { timeZone, year: "numeric" });
   const thisYear = year.format(new Date());
   return (
-    <ul className="divide-y divide-line">
+    <ul className="glass-panel divide-y divide-line">
       {workouts.map((w) => {
         const started = new Date(w.startedAt);
         const y = year.format(started);

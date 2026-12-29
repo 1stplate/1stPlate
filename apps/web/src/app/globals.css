@@ -344,6 +344,19 @@ html[data-theme="glass"] main .border.rounded-xl:not([data-scene], .bg-surface, 
   -webkit-backdrop-filter: blur(22px) saturate(1.5);
   backdrop-filter: blur(22px) saturate(1.5);
 }
+/* Lists and charts with no box in other finishes get a panel here, so their text is readable over the scene. */
+html[data-theme="glass"] .glass-panel:not(:empty) {
+  padding-inline: 1rem;
+  border: 1px solid var(--t-line);
+  border-radius: 1.375rem;
+  background: var(--t-surface);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: inset 0 1px 0 var(--t-shine), 0 8px 28px rgb(4 12 32 / 0.14);
+}
+html[data-theme="glass"] div.glass-panel {
+  padding-block: 1rem;
+}
 /* Blur would trap a menu's click-away layer inside the card, so an open menu's card goes without. */
 html[data-theme="glass"] main .border.rounded-xl:has(.fixed) {
   -webkit-backdrop-filter: none;

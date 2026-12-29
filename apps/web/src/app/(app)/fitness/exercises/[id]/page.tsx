@@ -164,20 +164,22 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
                 No sets count toward this yet{kind === "e1rm" && " (it needs a weight and 1 to 12 reps)"}.
               </p>
             ) : (
-              <ProgressChart
-                key={kind}
-                points={points}
-                title={`${RECORD_LABELS[kind]} per session`}
-                format={(v) => formatValue(kind, v, unit)}
-                scale={kind === "distance" ? distanceScale(unit) : kind === "reps" || kind === "duration" ? 1 : weightScale(unit)}
-                formatDate={(d) => short.format(d)}
-              />
+              <div className="glass-panel">
+                <ProgressChart
+                  key={kind}
+                  points={points}
+                  title={`${RECORD_LABELS[kind]} per session`}
+                  format={(v) => formatValue(kind, v, unit)}
+                  scale={kind === "distance" ? distanceScale(unit) : kind === "reps" || kind === "duration" ? 1 : weightScale(unit)}
+                  formatDate={(d) => short.format(d)}
+                />
+              </div>
             )}
           </section>
 
           <section className="flex flex-col gap-2">
             <h2 className="font-medium">Sessions</h2>
-            <ul className="divide-y divide-line">
+            <ul className="glass-panel divide-y divide-line">
               {sessions.map((s) => (
                 <li key={s.workoutId} className="py-3">
                   <Link href={`/fitness/history/${s.workoutId}`} className="flex items-baseline justify-between gap-3 hover:underline">
