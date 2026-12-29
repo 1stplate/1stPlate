@@ -164,14 +164,16 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
                 No sets count toward this yet{kind === "e1rm" && " (it needs a weight and 1 to 12 reps)"}.
               </p>
             ) : (
-              <ProgressChart
-                key={kind}
-                points={points}
-                title={`${RECORD_LABELS[kind]} per session`}
-                format={(v) => formatValue(kind, v, unit)}
-                scale={kind === "distance" ? distanceScale(unit) : kind === "reps" || kind === "duration" ? 1 : weightScale(unit)}
-                formatDate={(d) => short.format(d)}
-              />
+              <div className="glass-panel">
+                <ProgressChart
+                  key={kind}
+                  points={points}
+                  title={`${RECORD_LABELS[kind]} per session`}
+                  format={(v) => formatValue(kind, v, unit)}
+                  scale={kind === "distance" ? distanceScale(unit) : kind === "reps" || kind === "duration" ? 1 : weightScale(unit)}
+                  formatDate={(d) => short.format(d)}
+                />
+              </div>
             )}
           </section>
 
