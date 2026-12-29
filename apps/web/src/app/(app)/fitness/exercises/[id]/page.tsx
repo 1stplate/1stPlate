@@ -177,7 +177,7 @@ function Progress({ history, unit, timeZone }: { history: History; unit: UnitSys
 
           <section className="flex flex-col gap-2">
             <h2 className="font-medium">Sessions</h2>
-            <ul className="divide-y divide-line">
+            <ul className="glass-panel divide-y divide-line">
               {sessions.map((s) => (
                 <li key={s.workoutId} className="py-3">
                   <Link href={`/fitness/history/${s.workoutId}`} className="flex items-baseline justify-between gap-3 hover:underline">

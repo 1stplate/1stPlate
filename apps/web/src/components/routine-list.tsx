@@ -43,7 +43,7 @@ export function RoutineList() {
         </p>
       )}
 
-      <ul className="divide-y divide-line">
+      <ul className="glass-panel divide-y divide-line">
         {shown.map((r, i) => {
           const schedule = formatSchedule(r.schedule);
           const names = r.items.map((i) => i.name);
