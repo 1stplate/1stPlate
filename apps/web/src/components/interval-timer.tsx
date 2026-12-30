@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, DURATION_LIST_ID, Input } from "@/components/ui";
 import { formatDuration, parseDuration } from "@/lib/units";
 import { useNow } from "@/lib/workouts";
+import { useWakeLock } from "@/lib/wake-lock";
 
 /** Countdown before the first round. */
 const READY_S = 5;
@@ -158,20 +159,7 @@ export function IntervalBar({
     }
   }, [s.phase, s.round, left, paused]);
 
-  // Keeps the screen on while the timer runs.
-  useEffect(() => {
-    if (paused || s.phase === "done" || !("wakeLock" in navigator)) return;
-    let lock: WakeLockSentinel | null = null;
-    let gone = false;
-    navigator.wakeLock
-      .request("screen")
-      .then((l) => (gone ? void l.release() : (lock = l)))
-      .catch(() => {});
-    return () => {
-      gone = true;
-      void lock?.release();
-    };
-  }, [paused, s.phase]);
+  useWakeLock(!paused && s.phase !== "done");
 
   if (s.phase === "done") {
     return (

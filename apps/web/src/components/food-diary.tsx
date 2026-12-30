@@ -16,6 +16,7 @@ import {
   formatGrams,
   formatKcal,
   type Meal,
+  mealNow,
   servingLabel,
   totals,
   useBurned,
@@ -65,10 +66,8 @@ export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZo
   });
   useEffect(() => {
     if (!wantAdd || !meals.data?.length) return;
-    const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
-    const slot = hour < 11 ? 0 : hour < 16 ? 1 : hour < 21 ? 2 : 3;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to meals arriving
-    setAdding(meals.data[Math.min(slot, meals.data.length - 1)].id);
+    setAdding(mealNow(meals.data, timeZone)?.id);
     setWantAdd(false);
     reveal(ref.current);
   }, [wantAdd, meals.data, timeZone]);

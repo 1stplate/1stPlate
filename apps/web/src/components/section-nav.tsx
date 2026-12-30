@@ -19,6 +19,11 @@ const coach: Section[] = [
   { href: "/coach/people", label: "People" },
 ];
 
+const nutrition: Section[] = [
+  { href: "/nutrition", label: "Diary", exact: true },
+  { href: "/nutrition/recipes", label: "Recipes" },
+];
+
 /** An area's sections, as a segmented control. */
 function SectionNav({ label, sections }: { label: string; sections: Section[] }) {
   const pathname = usePathname();
@@ -45,3 +50,4 @@ function SectionNav({ label, sections }: { label: string; sections: Section[] })
 
 export const FitnessNav = () => <SectionNav label="Fitness" sections={fitness} />;
 export const CoachNav = () => <SectionNav label="Coach" sections={coach} />;
+export const NutritionNav = () => <SectionNav label="Nutrition" sections={nutrition} />;

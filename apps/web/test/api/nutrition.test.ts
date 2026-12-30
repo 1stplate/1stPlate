@@ -114,3 +114,23 @@ test("food with no known weight: one serving, logged by servings only", async ()
   const two = await me.call("POST", "/foods", { name: "Two", energyKcal: 1, proteinKg: 0, carbsKg: 0, fatKg: 0, servings: [{ name: "a", massKg: 0.1 }, { name: "b", massKg: 0.2 }], massUnknown: true });
   assert.equal(two.body.error, "one_serving");
 });
+
+test("recipes: steps are kept until they are replaced, and it logs by its serving", async () => {
+  const me = await signUp();
+  const oats = (await me.call("POST", "/foods", { name: "My oats", energyKcal: 380, proteinKg: 0.013, carbsKg: 0.06, fatKg: 0.007 })).body;
+  const body = { name: "Porridge", servings: 2, ingredients: [{ foodId: oats.id, massKg: 0.1 }] };
+  const made = await me.call("POST", "/recipes", { ...body, steps: ["Boil the milk", " Stir in the oats "] });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.deepEqual(made.body.steps, ["Boil the milk", "Stir in the oats"]);
+  const path = `/recipes/${made.body.id}`;
+  // An app that doesn't know about steps leaves them alone.
+  assert.deepEqual((await me.call("PUT", path, { ...body, name: "Oats" })).body.steps, ["Boil the milk", "Stir in the oats"]);
+  assert.deepEqual((await me.call("PUT", path, { ...body, steps: [] })).body.steps, []);
+  assert.equal((await me.call("PUT", path, { ...body, steps: [" "] })).status, 400);
+
+  const { servingId } = (await me.call("GET", path)).body;
+  const mealId = (await me.call("GET", "/meals")).body[0].id;
+  const logged = await me.call("POST", "/food-log", { mealId, day: "2026-12-01", foodId: made.body.id, servingId, quantity: 2 });
+  assert.equal(logged.status, 201, JSON.stringify(logged.body));
+  assert.equal(Math.round(logged.body.energyKcal), 380);
+});
