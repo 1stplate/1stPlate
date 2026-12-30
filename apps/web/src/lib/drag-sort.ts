@@ -15,6 +15,9 @@ const EDGE = 80;
 /** A press becomes a drag after moving this many pixels. */
 const SLOP = 4;
 
+/** iOS selects nearby text on a long press unless the touch itself is cancelled; pointer events still fire. */
+const cancelTouch = (e: TouchEvent) => e.preventDefault();
+
 type Drag = { from: number; to: number; dy: number };
 
 type Start = {
@@ -150,6 +153,12 @@ export function useDragSort(
   const handle = (index: number) => ({
     ref: (el: HTMLElement | null) => {
       handles.current[index] = el;
+      // React's own touch listeners are passive, so they can't cancel.
+      el?.addEventListener("touchstart", cancelTouch, { passive: false });
+      return () => {
+        handles.current[index] = null;
+        el?.removeEventListener("touchstart", cancelTouch);
+      };
     },
     style: {
       touchAction: "none",
@@ -179,7 +188,7 @@ export function useDragSort(
   const list = {
     ref: listEl,
     // Without this the browser scrolls to make up for the items changing height.
-    style: { overflowAnchor: "none", ...(fold && { minHeight: fold.height, paddingTop: fold.pad }) } satisfies CSSProperties,
+    style: { overflowAnchor: "none", ...(fold && { minHeight: fold.height, paddingTop: fold.pad, userSelect: "none", WebkitUserSelect: "none" }) } satisfies CSSProperties,
   };
 
   /** Spread on item `index` itself. */

@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ActionBar } from "@/components/action-bar";
 import { ClosedNotes } from "@/components/closed-notes";
-import { Icon } from "@/components/icons";
+import { LinkRow } from "@/components/link-row";
 import { Button, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import {
   BLOOD_GROUPS,
@@ -48,15 +47,11 @@ export function BloodWorkLink() {
   const draws = useBloodDraws();
   const latest = draws.data?.[0];
   return (
-    <Link href="/readiness/blood" className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 hover:bg-raised">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-semibold">Blood work</span>
-        <span className="truncate font-mono text-xs text-muted">
-          {latest ? `${formatDay(latest.day)} · ${outOfRange(latest)}` : "Log lab results and follow each marker."}
-        </span>
-      </span>
-      <Icon name="chevron" size={16} className="text-muted" />
-    </Link>
+    <LinkRow
+      href="/readiness/blood"
+      title="Blood work"
+      detail={latest ? `${formatDay(latest.day)} · ${outOfRange(latest)}` : "Log lab results and follow each marker."}
+    />
   );
 }
 
@@ -307,22 +302,22 @@ function DrawForm({ draw, onSaved }: { draw?: BloodDraw; onSaved: () => void }) 
       <ErrorText>{problem}</ErrorText>
       <ActionBar>
         <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? "Saving…" : draw ? "Save changes" : "Save blood test"}
+          {save.isPending ? "Saving…" : draw ? "Save" : "Save blood test"}
         </Button>
         {draw &&
           (confirming ? (
             <span className="ml-auto flex items-center gap-2">
               <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(draw.id, { onSuccess: () => router.push("/readiness/blood") })}>
-                Delete
+                Yes, delete
               </Button>
               <Button type="button" variant="secondary" onClick={() => setConfirming(false)}>
                 Keep
               </Button>
             </span>
           ) : (
-            <button type="button" className="ml-auto text-sm font-medium text-danger" onClick={() => setConfirming(true)}>
-              Delete blood test
-            </button>
+            <Button type="button" variant="danger" className="ml-auto" onClick={() => setConfirming(true)}>
+              Delete
+            </Button>
           ))}
       </ActionBar>
     </form>

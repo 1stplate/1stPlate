@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
+import { LinkRow } from "@/components/link-row";
 import { Button, ErrorText, Select } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import {
@@ -431,16 +432,14 @@ export function WeeklyCheckInLink() {
   const checkIns = useWeeklyCheckIns();
   const latest = checkIns.data?.at(-1);
   return (
-    <Link href="/readiness/weekly" className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4 hover:bg-raised">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-semibold">Weekly check-in</span>
-        <span className="truncate font-mono text-xs text-muted">
-          {latest
-            ? LIFE_AREA_NAMES.map((a) => `${LIFE_AREAS[a].label} ${latest.areas[a] ? formatLife(latest.areas[a]!.score!) : "–"}`).join(" · ")
-            : "Health, finance, connection and pursuit, once a week."}
-        </span>
-      </span>
-      <Icon name="chevron" size={16} className="text-muted" />
-    </Link>
+    <LinkRow
+      href="/readiness/weekly"
+      title="Weekly check-in"
+      detail={
+        latest
+          ? LIFE_AREA_NAMES.map((a) => `${LIFE_AREAS[a].label} ${latest.areas[a] ? formatLife(latest.areas[a]!.score!) : "–"}`).join(" · ")
+          : "Health, finance, connection and pursuit, once a week."
+      }
+    />
   );
 }

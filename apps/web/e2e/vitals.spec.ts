@@ -82,3 +82,14 @@ test("sleep sits with mood and stress, with a trend for the dates picked", async
   await expect(page.getByLabel("Chart range")).toHaveValue("custom");
   await expect(page.getByLabel("Trend line")).not.toBeChecked();
 });
+
+test("Readiness groups everything but the check-ins under Health", async ({ page }) => {
+  await page.goto("/readiness");
+  const health = page.getByRole("region", { name: "Health", exact: true });
+  await expect(health.getByRole("link")).toHaveText([/^Health score/, /^Weekly check-in/, /^Heart/, /^Body/, /^Blood work/]);
+  await expect(health.getByRole("button", { name: "Add medication" })).toBeVisible();
+  await health.getByRole("button", { name: "Health", exact: true }).click();
+  await expect(health.getByRole("link")).toHaveCount(0);
+  await page.reload();
+  await expect(health.getByRole("button", { name: "Health", exact: true })).toHaveAttribute("aria-expanded", "false");
+});

@@ -434,9 +434,8 @@ function EditorForm({ routine, unit: currentUnit }: { routine?: RoutineDetail; u
       </ErrorText>
       <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!routine && !dirty)}>
-          {save.isPending ? "Saving…" : routine ? "Save changes" : "Create routine"}
+          {save.isPending ? "Saving…" : routine ? (!dirty && save.isSuccess ? "Saved" : "Save") : "Create routine"}
         </Button>
-        {routine && !dirty && save.isSuccess && <span className="text-sm text-muted">Saved</span>}
         {routine && (
           <span className="ml-auto flex flex-wrap justify-end gap-2">
             {!confirmingDelete && (
@@ -461,7 +460,7 @@ function EditorForm({ routine, unit: currentUnit }: { routine?: RoutineDetail; u
               </>
             ) : (
               <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
-                Delete routine
+                Delete
               </Button>
             )}
           </span>

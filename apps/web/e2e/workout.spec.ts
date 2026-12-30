@@ -33,7 +33,7 @@ test("cancel leaves a template without saving", async ({ page }) => {
   await page.goto(`/fitness/templates/${template.id}`);
   await page.getByRole("textbox", { name: "Name" }).fill("Legs B");
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
   await expect(page).toHaveURL(/\/fitness\/workout$/);
 
   await page.goto(`/fitness/templates/${template.id}`);
@@ -57,7 +57,7 @@ test("replace an exercise in a template and keep its sets", async ({ page }) => 
     await page.getByRole("searchbox", { name: "Search exercises" }).fill(to);
     await page.getByRole("button", { name: new RegExp(`^${to.replace(/[()]/g, "\\$&")}.*Choose$`) }).first().click();
     await expect(page.getByRole("heading", { name: to })).toBeVisible();
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   };
 
@@ -104,6 +104,8 @@ test("reorder, note and preview a template", async ({ page }) => {
   // Typing the note can scroll the handle off screen.
   const handle = page.getByTitle("Drag to move").first();
   await handle.scrollIntoViewIfNeeded();
+  // A long press on the handle must not select text on iOS.
+  expect(await handle.evaluate((el) => el.dispatchEvent(new Event("touchstart", { bubbles: true, cancelable: true })))).toBe(false);
   const grip = (await handle.boundingBox())!;
   const x = grip.x + grip.width / 2;
   const y = grip.y + grip.height / 2;
@@ -116,7 +118,7 @@ test("reorder, note and preview a template", async ({ page }) => {
   await expect(headings).toHaveText([names[1], names[2], names[0]]);
   await expect(page.getByRole("textbox", { name: "Set 1 Reps" })).toHaveCount(3);
 
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   const saved = await (await page.request.get(`/api/v1/templates/${id}`)).json();
   expect(saved.exercises.map((e: { stickyNote: string | null }) => e.stickyNote)).toEqual([null, null, "Knees out"]);
@@ -204,4 +206,19 @@ test("a template card opens its preview, its name opens the editor, and Move to 
 
   await page.getByRole("link", { name: "Leg day" }).click();
   await expect(page).toHaveURL(/\/fitness\/templates\/[0-9a-f-]+$/);
+});
+
+test("the template editor's buttons stay on one row", async ({ page, isMobile }) => {
+  const { id } = await (await page.request.post("/api/v1/templates", { data: { name: "Leg day", exercises: [] } })).json();
+  // A narrow phone, in the theme with the most padding.
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  await page.request.patch("/api/v1/profile", { data: { theme: "glass" } });
+  await page.goto(`/fitness/templates/${id}`);
+  const bar = page.locator("[data-action-bar]");
+  const rows = async () => new Set(await bar.getByRole("button").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size;
+  await expect(bar.getByRole("button")).toHaveText(["Save", "Cancel", "Duplicate", "Delete"]);
+  expect(await rows()).toBe(1);
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(bar.getByRole("button")).toHaveText(["Save", "Cancel", "Yes, delete", "Keep"]);
+  expect(await rows()).toBe(1);
 });
