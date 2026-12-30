@@ -195,3 +195,30 @@ test("put recipes in your own order", async ({ page }) => {
   await expect(rows).toHaveCount(1);
   await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
 });
+
+test("dropping a recipe doesn't scroll the page", async ({ page }) => {
+  const post = async (path: string, data: object) => (await page.request.post(`/api/v1${path}`, { data })).json();
+  const oats = await post("/foods", { name: "My oats", energyKcal: 380, proteinKg: 0, carbsKg: 0, fatKg: 0 });
+  for (let i = 10; i < 30; i++) await post("/recipes", { name: `Recipe ${i}`, servings: 1, ingredients: [{ foodId: oats.id, massKg: 0.1 }] });
+
+  await page.goto("/nutrition/recipes");
+  const rows = page.getByRole("list", { name: "Recipes" }).getByRole("listitem");
+  await expect(rows).toHaveCount(20);
+  await page.evaluate(() => window.scrollTo(0, 40));
+  const drag = async (name: string, by: number) => {
+    const box = (await page.getByRole("button", { name: new RegExp(`^Move ${name}`) }).boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + Math.sign(by) * 10);
+    await page.mouse.move(x, y + by, { steps: 5 });
+    await page.mouse.up();
+  };
+  // Past the top of the list, then to a spot between two rows.
+  await drag("Recipe 11", -100);
+  await expect(rows.first()).toContainText("Recipe 11");
+  expect(await page.evaluate(() => window.scrollY)).toBe(40);
+  await drag("Recipe 11", 80);
+  await expect(rows.nth(1)).toContainText("Recipe 11");
+  expect(await page.evaluate(() => window.scrollY)).toBe(40);
+});

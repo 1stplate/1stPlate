@@ -22,12 +22,12 @@ type Drag = { from: number; to: number; dy: number };
 
 type Start = {
   from: number;
-  /** How far below the handle's top it was grabbed. */
-  grab: number;
   /** Page y of the pointer when the drag started. */
   startY: number;
   /** Page y of each item's middle when the drag started. */
   mids: number[];
+  /** Page y of each item's top and bottom when the drag started. */
+  edges: { top: number; bottom: number }[];
   /** How far the others move to make room: the dragged item's height plus the gap. */
   room: number;
   /** The pointer's latest window y. */
@@ -59,7 +59,6 @@ export function useDragSort(
   const latest = useRef<Drag | null>(null);
   /** Where a handle was pressed, until it moves far enough to be a drag. */
   const press = useRef<{ index: number; y: number } | null>(null);
-  const handles = useRef<(HTMLElement | null)[]>([]);
   const listEl = useRef<HTMLOListElement | null>(null);
   /** The list's held height and top padding while its items are short. */
   const [fold, setFold] = useState<{ height: number; pad: number } | null>(null);
@@ -119,9 +118,9 @@ export function useDragSort(
     const ownTop = own.top + window.scrollY;
     start.current = {
       from: index,
-      grab: pressY - before,
       startY: pressY + window.scrollY,
       mids: rects.map((r) => (r ? r.top + window.scrollY + r.height / 2 : Infinity)),
+      edges: rects.map((r) => ({ top: (r?.top ?? 0) + window.scrollY, bottom: (r?.bottom ?? 0) + window.scrollY })),
       room: own.height + gap,
       y,
       minDy: top - ownTop,
@@ -139,24 +138,27 @@ export function useDragSort(
     if (!s) return;
     start.current = null;
     const moved = commit && d !== null && d.to !== d.from;
+    const to = moved ? d.to : s.from;
+    // Where the item lands among the short ones: the place it takes, not where the pointer let go.
+    const own = s.edges[s.from];
+    const landing = (to > s.from ? s.edges[to].bottom - (own.bottom - own.top) : s.edges[to].top) - window.scrollY;
     flushSync(() => {
       setDrag(null);
       setFold(null);
       if (moved) onMove(d.from, d.to);
     });
-    // The items are full height again: keep the dropped one where it was let go.
-    const el = handles.current[moved ? d.to : s.from];
-    if (el) window.scrollBy(0, el.getBoundingClientRect().top - (s.y - s.grab));
+    // The items are full height again, which may have shifted it: keep it there.
+    const shift = (items.current[to]?.getBoundingClientRect().top ?? landing) - landing;
+    // A pixel or so is only a divider line that moved, not worth a scroll.
+    if (Math.abs(shift) > 2) window.scrollBy(0, shift);
   };
 
   /** Spread on the drag handle of item `index`. */
   const handle = (index: number) => ({
     ref: (el: HTMLElement | null) => {
-      handles.current[index] = el;
       // React's own touch listeners are passive, so they can't cancel.
       el?.addEventListener("touchstart", cancelTouch, { passive: false });
       return () => {
-        handles.current[index] = null;
         el?.removeEventListener("touchstart", cancelTouch);
       };
     },
