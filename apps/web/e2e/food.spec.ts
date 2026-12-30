@@ -187,6 +187,12 @@ test("put recipes in your own order", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
   await page.reload();
   await expect(sort).toHaveValue("name");
+  // Each row says what the list is sorted by, and only servings otherwise.
+  await expect(rows.first()).toHaveText("Apple pieServings: 1");
+  await sort.selectOption("Carbs");
+  await expect(rows.first()).toHaveText("Apple pieServings: 1 · Carbs: 0 g");
+  await sort.selectOption("Freezer");
+  await expect(rows.first()).toHaveText("Apple pieServings: 1 · Freezer: Not rated");
   await sort.selectOption("Manual");
   await expect(rows).toContainText(["Curry", "Bread", "Apple pie"]);
 

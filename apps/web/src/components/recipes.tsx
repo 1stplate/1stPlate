@@ -5,9 +5,9 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { ErrorText, Input, PageHeader, Select } from "@/components/ui";
 import { useDragSort } from "@/lib/drag-sort";
-import { formatGrams, formatKcal } from "@/lib/food";
+import { formatGrams } from "@/lib/food";
 import { perServing, RECIPE_SORTS, type RecipeSort, sortRecipes } from "@/lib/recipe-sort";
-import { RECIPES_PATH, useRecipeOrder, useRecipes } from "@/lib/recipes";
+import { type RecipeSummary, RECIPES_PATH, useRecipeOrder, useRecipes } from "@/lib/recipes";
 
 const SORT_KEY = "1stplate:recipe-sort";
 const isSort = (value: string | null): value is RecipeSort => RECIPE_SORTS.some((s) => s.value === value);
@@ -32,6 +32,15 @@ function useSort() {
     }
   };
   return [by, change] as const;
+}
+
+/** The line under a recipe's name: its servings, and what the list is sorted by. */
+function rowNote(r: RecipeSummary, by: RecipeSort) {
+  const servings = `Servings: ${r.servings}`;
+  if (by === "manual" || by === "name") return servings;
+  const label = RECIPE_SORTS.find((s) => s.value === by)!.label;
+  const value = by === "freezer" ? (r.freezerRating ? `${r.freezerRating}/5` : "Not rated") : `${formatGrams(perServing(r, `${by}Kg`))} g`;
+  return `${servings} · ${label}: ${value}`;
 }
 
 /** The Nutrition area's Recipes section: search them, open one, or start a new one. */
@@ -99,12 +108,8 @@ export function Recipes() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{r.name}</span>
                         <span className="block truncate text-xs text-muted">
-                          Makes {r.servings} {r.servings === 1 ? "serving" : "servings"}
-                          {r.freezerRating && ` · Freezer ${r.freezerRating}/5`}
+                          {rowNote(r, by)}
                         </span>
-                      </span>
-                      <span className="shrink-0 font-mono text-xs text-muted">
-                        {by === "protein" || by === "carbs" || by === "fat" ? `${formatGrams(perServing(r, `${by}Kg`))} g ${by}` : `${formatKcal(perServing(r, "energyKcal"))} kcal`}
                       </span>
                       <Icon name="chevron" size={16} className="text-muted" />
                     </Link>
