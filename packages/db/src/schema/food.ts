@@ -42,6 +42,8 @@ export const food = pgTable(
     recipeServings: integer(),
     /** A recipe's weight once cooked. Null: the ingredients' total weight. */
     recipeMassKg: numeric({ mode: "number" }),
+    /** How to make a recipe, one step each, in order. */
+    recipeSteps: text().array().notNull().default([]),
     /**
      * The serving's weight isn't known (a label with no grams or ml). The one
      * serving stands in as 100 g, so the per-100 g values are per serving, and

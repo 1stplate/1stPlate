@@ -40,6 +40,13 @@ export function entryAmount(e: Pick<Entry, "servingName" | "quantity" | "massKg"
   return "Quick add";
 }
 
+/** The meal for the time of day: the first until 11, then the second, and so on. */
+export function mealNow<M>(meals: M[], timeZone: string): M | undefined {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+  const slot = hour < 11 ? 0 : hour < 16 ? 1 : hour < 21 ? 2 : 3;
+  return meals[Math.min(slot, meals.length - 1)];
+}
+
 /** Calories and macros added up. Missing macros count as zero. */
 export function totals(entries: Entry[]) {
   return entries.reduce(

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
+import { Button, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { type Food, foodNote, formatGrams, formatKcal, servingLabel, useFoodSearch } from "@/lib/food";
 import { MACROS, macroLabels } from "@/lib/nutrition";
 import { useProfile } from "@/lib/profile";
-import { type Recipe, type RecipeSummary, RECIPES_PATH, useDeleteRecipe, useRecipes, useSaveRecipe } from "@/lib/recipes";
+import { type Recipe, RECIPES_PATH, useDeleteRecipe, useSaveRecipe } from "@/lib/recipes";
+import { MAX_STEP_LENGTH, MAX_STEPS, parseSteps } from "@/lib/steps";
 
 const OZ_KG = 0.028349523125;
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
@@ -52,9 +53,11 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
   const toUnit = (kg: number) => trim(massUnit === "oz" ? kg / OZ_KG : kg * 1000);
   const [cooked, setCooked] = useState(recipe?.cookedMassKg ? toUnit(recipe.cookedMassKg) : "");
   const [items, setItems] = useState<Item[]>(() => recipe?.ingredients.map((i) => toItem(i, massUnit)) ?? []);
+  const [steps, setSteps] = useState(recipe?.steps.join("\n") ?? "");
   const [adding, setAdding] = useState(!recipe);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
+  const stepList = parseSteps(steps);
   const count = num(servings);
   const masses = items.map(massOf);
   const ingredientMass = masses.reduce((n, m) => n + (m > 0 ? m : 0), 0);
@@ -68,6 +71,8 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
     : masses.some((m) => !(m > 0)) ? "Every ingredient needs an amount."
     : !(Number.isInteger(count) && count >= 1 && count <= 100) ? "Servings is a whole number, 1 to 100."
     : cookedMass !== null && !(cookedMass > 0) ? "Cooked weight must be a number."
+    : stepList.length > MAX_STEPS ? `Use up to ${MAX_STEPS} steps.`
+    : stepList.some((t) => t.length > MAX_STEP_LENGTH) ? `Keep each step under ${MAX_STEP_LENGTH} characters.`
     : null;
 
   function submit(e: React.FormEvent) {
@@ -77,6 +82,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
       name: name.trim(),
       servings: count,
       cookedMassKg: cookedMass,
+      steps: stepList,
       ingredients: items.map((item, i) => {
         const serving = item.food.servings.find((s) => s.id === item.how);
         return { foodId: item.food.id, servingName: serving?.name ?? null, quantity: serving ? num(item.amount) : null, massKg: masses[i] };
@@ -85,7 +91,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
     save.mutate({ id: recipe?.id, body }, {
       onSuccess: () => {
         if (!recipe) onSaved();
-        router.push("/nutrition");
+        router.push(RECIPES_PATH);
       },
     });
   }
@@ -175,6 +181,10 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
         )}
       </section>
 
+      <Field label="Steps (optional, one per line)">
+        <Textarea rows={5} placeholder={"Soak the oats overnight\nTop with berries"} value={steps} onChange={(e) => setSteps(e.target.value)} />
+      </Field>
+
       <Field label={`Cooked weight (${massUnit}, optional)`}>
         <Input
           inputMode="decimal"
@@ -205,14 +215,14 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
         <Button type="submit" disabled={save.isPending || Boolean(problem)} title={problem ?? undefined}>
           {save.isPending ? "Saving…" : "Save recipe"}
         </Button>
-        <Link href="/nutrition" className="flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-raised">
+        <Link href={RECIPES_PATH} className="flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-raised">
           Cancel
         </Link>
         {recipe &&
           (confirmingDelete ? (
             <span className="ml-auto flex flex-wrap items-center gap-2 text-sm">
               Delete “{recipe.name}”? Food already logged stays.
-              <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(recipe.id, { onSuccess: () => router.push("/nutrition") })}>
+              <Button type="button" variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(recipe.id, { onSuccess: () => router.push(RECIPES_PATH) })}>
                 Yes, delete
               </Button>
               <Button type="button" variant="secondary" onClick={() => setConfirmingDelete(false)}>
@@ -271,47 +281,3 @@ function IngredientSearch({ exclude, onPick, onDone }: { exclude?: string; onPic
     </div>
   );
 }
-
-/** Nutrition page: the user's recipes, each a tap from editing, with a way to start one. */
-export function RecipesCard() {
-  const recipes = useRecipes();
-  const list = recipes.data ?? [];
-  return (
-    <section aria-label="Recipes" className="flex flex-col rounded-xl border border-line bg-surface">
-      <div className="flex items-center gap-2 px-4 pt-3 md:px-5">
-        <Icon name="list" size={15} className="text-muted" />
-        <h2 className="label ml-1 flex-1">Recipes</h2>
-        <Link
-          href={`${RECIPES_PATH}/new`}
-          className="-my-1 flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-accent hover:bg-raised"
-        >
-          <Icon name="plus" size={14} strokeWidth={2} />
-          New recipe
-        </Link>
-      </div>
-      <ErrorText>{recipes.isError && "Could not load recipes."}</ErrorText>
-      {recipes.isPending ? (
-        <p className="px-4 py-3 text-sm text-muted md:px-5">Loading…</p>
-      ) : list.length === 0 ? (
-        <p className="px-4 pt-2 pb-4 text-sm text-muted md:px-5">Build a recipe from foods, then log it by the serving.</p>
-      ) : (
-        <ul className="mt-2 divide-y divide-line border-t border-line">
-          {list.map((r) => (
-            <li key={r.id}>
-              <Link href={`${RECIPES_PATH}/${r.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-raised md:px-5">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{r.name}</span>
-                  <span className="block truncate text-xs text-muted">Makes {r.servings} {r.servings === 1 ? "serving" : "servings"}</span>
-                </span>
-                <span className="shrink-0 font-mono text-xs text-muted">{formatKcal(perServing(r))} kcal</span>
-                <Icon name="chevron" size={16} className="text-muted" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-const perServing = (r: RecipeSummary) => (r.energyKcal * r.servingMassKg) / 0.1;

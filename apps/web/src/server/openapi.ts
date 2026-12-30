@@ -120,7 +120,7 @@ const DOCS: Record<string, Doc> = {
   "GET /recipes": { summary: "Your recipes", description: "Nutrients per 100 g, plus the weight of one serving." },
   "GET /recipes/{id}": { summary: "A recipe with its ingredients" },
   "POST /recipes": { summary: "Create a recipe", description: "A food made from other foods. Its nutrients are worked out from the ingredients; log it like any food." },
-  "PUT /recipes/{id}": { summary: "Replace a recipe", description: "Ingredients left out are removed." },
+  "PUT /recipes/{id}": { summary: "Replace a recipe", description: "Ingredients left out are removed. Without `steps`, its steps stay." },
   "DELETE /recipes/{id}": { summary: "Delete a recipe", description: "Entries already logged keep their copy." },
   "GET /meals": { summary: "Your meals, in order" },
   "PUT /meals": { summary: "Replace your meals", description: "Meals left out are removed." },

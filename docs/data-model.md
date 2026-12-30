@@ -364,6 +364,8 @@ carbs and 9 of fat (`apps/web/src/lib/nutrition.ts`).
   the recipe works out its per-100 g nutrients and its one serving
   ("serving", the total weight divided by the servings), so it logs like any
   food. An optional nutrient is left null if any ingredient lacks it.
+  `recipe_steps` is how to make it. What is ticked while cooking stays on the
+  device.
 - `meal`: a user's meals, in order. The first read creates Breakfast, Lunch,
   Dinner and Snacks. Removing one soft-deletes it; its entries keep it.
 - `food_log_entry`: food eaten, on a `day` and under a meal. The name and

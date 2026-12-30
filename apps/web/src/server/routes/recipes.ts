@@ -4,6 +4,7 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { MAX_STEP_LENGTH, MAX_STEPS } from "@/lib/steps";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
 import { ApiError, type Tx } from "./_shared";
@@ -29,6 +30,8 @@ const recipeBody = z.object({
   /** Weight once cooked; null uses the ingredients' total weight. */
   cookedMassKg: z.number().positive().max(100).nullable().default(null),
   ingredients: z.array(ingredientBody).min(1).max(100),
+  /** Left out: a new recipe has none, and an existing one keeps its own. */
+  steps: z.array(text(MAX_STEP_LENGTH)).max(MAX_STEPS).optional().describe("How to make it, one step each, in order"),
 });
 const createBody = recipeBody.extend({ id: z.uuid().optional() });
 const idParam = z.object({ id: z.uuid() });
@@ -102,6 +105,7 @@ async function write(tx: Tx, userId: string, id: string, body: z.infer<typeof re
       search: foodSearchText({ name: body.name }),
       recipeServings: body.servings,
       recipeMassKg: body.cookedMassKg,
+      ...(body.steps && { recipeSteps: body.steps }),
     })
     .where(eq(food.id, id));
   await tx.delete(foodServing).where(eq(foodServing.foodId, id));
@@ -118,10 +122,14 @@ async function readRecipe(tx: Tx | typeof db, userId: string, id: string) {
       name: food.name,
       servings: food.recipeServings,
       cookedMassKg: food.recipeMassKg,
+      steps: food.recipeSteps,
+      /** Its own serving, to log it by. */
+      servingId: foodServing.id,
       ...nutrients,
       updatedAt: food.updatedAt,
     })
     .from(food)
+    .innerJoin(foodServing, and(eq(foodServing.foodId, food.id), eq(foodServing.name, RECIPE_SERVING), isNull(foodServing.deletedAt)))
     .where(ownedRecipe(userId, id));
   if (!head) return undefined;
   const rows = await tx
@@ -209,7 +217,7 @@ export const recipeRoutes = new Hono<AuthEnv>()
     });
     return c.json(row!, 201);
   })
-  // Replace a recipe: name, servings, cooked weight and ingredients.
+  // Replace a recipe: name, servings, cooked weight, ingredients and steps.
   .put("/:id", zValidator("param", idParam), zValidator("json", recipeBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
