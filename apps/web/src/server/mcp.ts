@@ -58,7 +58,7 @@ export const text = (data: unknown) => ({
   content: [{ type: "text" as const, text: data === null || data === undefined ? "Done." : JSON.stringify(data, null, 2) }],
 });
 export const READ = { readOnlyHint: true, openWorldHint: false } as const;
-const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+export const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 /** Changes nothing, but sends a photo to the AI provider. */
 const SCAN = { readOnlyHint: true, openWorldHint: true } as const;
 const DELETE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;

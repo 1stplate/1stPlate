@@ -522,3 +522,65 @@ test("coach: chats about a client go when they stop sharing", async (t) => {
   assert.equal((await send(chat, "How are they?", x.coach)).events.at(-1)?.event, "error");
   assert.equal((await x.coach.call("GET", `/coach/chats/${chat}`)).status, 404);
 });
+
+test("coach: drafts a program for a client, who sees it once it's assigned", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const { coach, client, id } = await coaching({ training: true, ai: true });
+  const chat = await newChat(coach);
+  const program = (name: string, extra = {}) => ({
+    name,
+    weeks: 2,
+    startDay: "2027-01-06",
+    sessions: [
+      { week: 1, weekday: 0, name: "Bench 2", blocks: [{ exerciseId, sets: 3, reps: 5 }] },
+      { week: 0, weekday: 0, name: "Bench 1", blocks: [{ exerciseId, sets: 3, reps: 5, percent: 0.7 }] },
+    ],
+    ...extra,
+  });
+  const cards = async () => (await coach.call("GET", `/coach/chats/${chat}`)).body.messages.flatMap((m: { changes: unknown[] }) => m.changes) as { id: string; status: string; summary: string }[];
+  const theirs = async () => (await client.call("GET", "/programs")).body as { id: string; name: string }[];
+
+  // A problem goes back to the AI, and nothing is saved.
+  const bad = await runInChat(coach, chat, "draft_client_program", { clientId: id, program: program("Bad", { sessions: [{ week: 0, weekday: 0, name: "X", blocks: [{ exerciseId: crypto.randomUUID() }] }] }) });
+  assert.equal(bad.is_error, true);
+  assert.deepEqual(await cards(), []);
+
+  assert.match((await runInChat(coach, chat, "draft_client_program", { clientId: id, program: program("First") })).content, /not assigned/);
+  await runInChat(coach, chat, "draft_client_program", { clientId: id, program: program("Bench block") });
+  // The second takes the first one's place, and the client has neither.
+  assert.deepEqual((await cards()).map((c) => [c.summary, c.status]), [["Program for API Test: First", "declined"], ["Program for API Test: Bench block", "confirm"]]);
+  assert.deepEqual(await theirs(), []);
+
+  const [old, card] = await cards();
+  const draft = (await coach.call("GET", `/coach/drafts/${card.id}`)).body;
+  assert.equal(draft.program.startDay, "2027-01-04");
+  assert.deepEqual(draft.program.sessions.map((s: { name: string }) => s.name), ["Bench 1", "Bench 2"]);
+  assert.ok(draft.program.sessions[0].blocks[0].name);
+
+  // The coach edits it, and the AI sees the edit.
+  const body = { name: "Edited block", weeks: 2, startDay: draft.program.startDay, sessions: draft.program.sessions.map((s: { id: string; week: number; weekday: number; name: string }) => ({ id: s.id, week: s.week, weekday: s.weekday, name: s.name, blocks: [{ exerciseId, sets: 4, reps: 6 }] })) };
+  assert.equal((await coach.call("PUT", `/coach/drafts/${card.id}`, body)).status, 200);
+  assert.equal((await coach.call("PUT", `/coach/drafts/${old.id}`, body)).status, 409);
+  assert.match((await runInChat(coach, chat, "get_program_draft", {})).content, /Edited block/);
+  assert.match(JSON.stringify(requests[0].messages.at(-1)), /edited the draft: Program for API Test: Edited block/);
+
+  // Only the coach, signed in, can reach it.
+  assert.equal((await client.call("GET", `/coach/drafts/${card.id}`)).status, 404);
+  assert.equal((await client.call("POST", `/coach/changes/${card.id}/confirm`)).status, 404);
+  const { token } = (await coach.call("POST", "/connections/tokens", { name: "script", expiresInDays: null })).body;
+  const asToken = (method: string, path: string) => fetch(`${origin}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await asToken("GET", `/coach/drafts/${card.id}`)).status, 403);
+  assert.equal((await asToken("POST", `/coach/changes/${card.id}/confirm`)).status, 404);
+  assert.deepEqual(await theirs(), []);
+
+  assert.equal((await coach.call("POST", `/coach/changes/${card.id}/confirm`)).body.status, "done");
+  assert.equal((await coach.call("POST", `/coach/changes/${card.id}/confirm`)).status, 409);
+  assert.deepEqual((await theirs()).map((p) => p.name), ["Edited block"]);
+  const got = (await client.call("GET", `/programs/${(await theirs())[0].id}`)).body;
+  assert.equal(got.coach, "API Test");
+  assert.equal(got.sessions[0].blocks[0].sets, 4);
+
+  // Without training shared, there is nothing to draft for.
+  const other = await coaching({ body: true, ai: true });
+  assert.equal((await runInChat(other.coach, await newChat(other.coach), "draft_client_program", { clientId: other.id, program: program("No") })).is_error, true);
+});

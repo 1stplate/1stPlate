@@ -1,5 +1,6 @@
 import { schema } from "@1stplate/db";
 import { and, asc, desc, eq, notExists } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -8,8 +9,10 @@ import { ownKey, providerName } from "../ai";
 import { chatClients, openClient } from "../client-ai";
 import { db } from "../db";
 import { getPlan } from "../plans";
-import { type AuthEnv, requireUser } from "./_auth";
+import { DRAFT_TOOL, readDraft, saveDraft } from "../program-drafts";
+import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { ApiError } from "./_shared";
+import { programInput } from "./programs";
 import { validate } from "./_validate";
 
 const { coachChange, coachChat, coachChatClient, coachMessage, profile } = schema;
@@ -49,13 +52,16 @@ async function load(userId: string) {
 }
 
 /** The caller's chats. Ones that read a client's data are only for the person signed in, not for tokens. */
-const chatsOf = ({ user, via }: AuthEnv["Variables"]) =>
-  and(
-    eq(coachChat.userId, user.id),
-    via === "session" ? undefined : notExists(db.select({ id: coachChatClient.chatId }).from(coachChatClient).where(eq(coachChatClient.chatId, coachChat.id))),
-  );
+const visibleTo = (via: AuthEnv["Variables"]["via"], chatId: PgColumn) =>
+  via === "session" ? undefined : notExists(db.select({ id: coachChatClient.chatId }).from(coachChatClient).where(eq(coachChatClient.chatId, chatId)));
+const chatsOf = ({ user, via }: AuthEnv["Variables"]) => and(eq(coachChat.userId, user.id), visibleTo(via, coachChat.id));
 const ownedChat = (caller: AuthEnv["Variables"], id: string) => and(eq(coachChat.id, id), chatsOf(caller));
-const ownedChange = (userId: string, id: string) => and(eq(coachChange.id, id), eq(coachChange.userId, userId));
+const ownedChange = ({ user, via }: AuthEnv["Variables"], id: string) => and(eq(coachChange.id, id), eq(coachChange.userId, user.id), visibleTo(via, coachChange.chatId));
+async function findDraft(caller: AuthEnv["Variables"], id: string) {
+  const [change] = await db.select().from(coachChange).where(and(ownedChange(caller, id), eq(coachChange.tool, DRAFT_TOOL)));
+  if (!change) throw new ApiError(404, "not_found");
+  return change;
+}
 
 type Shown = { role: "user" | "assistant"; text: string; createdAt: Date; changes: ChangeView[] };
 
@@ -188,9 +194,17 @@ export const coachRoutes = new Hono<AuthEnv>()
     });
   })
 
+  // A program the coach's AI drafted for a client, waiting to be assigned (confirm) or discarded (decline).
+  .get("/drafts/:id", sessionOnly, validate("param", idParam), async (c) => c.json(await readDraft(await findDraft(c.var, c.req.valid("param").id)), 200))
+  .put("/drafts/:id", sessionOnly, validate("param", idParam), validate("json", programInput.content), async (c) => {
+    const row = await saveDraft(c.get("user"), await findDraft(c.var, c.req.valid("param").id), c.req.valid("json"));
+    if (!row) return c.json({ error: "not_waiting" }, 409);
+    return c.json(await readDraft(row), 200);
+  })
+
   .post("/changes/:id/undo", validate("param", idParam), async (c) => {
     const user = c.get("user");
-    const [change] = await db.select().from(coachChange).where(ownedChange(user.id, c.req.valid("param").id));
+    const [change] = await db.select().from(coachChange).where(ownedChange(c.var, c.req.valid("param").id));
     if (!change) return c.json({ error: "not_found" }, 404);
     if (change.status !== "done" || change.undo === null) return c.json({ error: "cannot_undo" }, 409);
     try {
@@ -203,7 +217,7 @@ export const coachRoutes = new Hono<AuthEnv>()
   })
   .post("/changes/:id/confirm", validate("param", idParam), async (c) => {
     const user = c.get("user");
-    const [change] = await db.select().from(coachChange).where(ownedChange(user.id, c.req.valid("param").id));
+    const [change] = await db.select().from(coachChange).where(ownedChange(c.var, c.req.valid("param").id));
     if (!change) return c.json({ error: "not_found" }, 404);
     if (change.status !== "confirm") return c.json({ error: "not_waiting" }, 409);
     try {
@@ -215,7 +229,7 @@ export const coachRoutes = new Hono<AuthEnv>()
   })
   .post("/changes/:id/decline", validate("param", idParam), async (c) => {
     const user = c.get("user");
-    const [change] = await db.select().from(coachChange).where(ownedChange(user.id, c.req.valid("param").id));
+    const [change] = await db.select().from(coachChange).where(ownedChange(c.var, c.req.valid("param").id));
     if (!change) return c.json({ error: "not_found" }, 404);
     if (change.status !== "confirm") return c.json({ error: "not_waiting" }, 409);
     const row = await settleDelete(user, new URL(c.req.url).origin, change, false);

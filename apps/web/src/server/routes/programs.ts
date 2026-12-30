@@ -113,7 +113,7 @@ const coachOf = sql<string | null>`(select u.name from ${personLink} l join ${us
 type SessionRow = { blocks: (typeof programSession.$inferSelect)["blocks"]; doneAt: Date | null; workoutId: string | null };
 
 /** Adds exercise names to blocks, and whether each session is done. */
-async function complete<T extends SessionRow>(tx: Db, rows: T[]) {
+export async function complete<T extends SessionRow>(tx: Db, rows: T[]) {
   const ids = [...new Set(rows.flatMap((r) => r.blocks.map((b) => b.exerciseId)))];
   const found = ids.length
     ? await tx.select({ id: exercise.id, name: exercise.name, trackingType: exercise.trackingType }).from(exercise).where(inArray(exercise.id, ids))

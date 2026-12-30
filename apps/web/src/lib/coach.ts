@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useRouter } from "next/navigation";
 import { api, ok } from "@/lib/api";
+import type { ProgramBody } from "@/lib/program-data";
 
 export type CoachStatus = InferResponseType<typeof api.coach.$get, 200>;
 export type Chat = InferResponseType<(typeof api.coach.chats)[":id"]["$get"], 200>;
@@ -80,7 +81,35 @@ export function useSettleChange(chatId: string) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: chatKey(chatId) });
+      void queryClient.invalidateQueries({ queryKey: ["coach", "drafts"] });
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== "coach" });
+    },
+  });
+}
+
+const draftKey = (id: string) => ["coach", "drafts", id];
+
+/** A program the AI drafted for a client, or null when it's gone. */
+export function useProgramDraft(id: string) {
+  return useQuery({
+    queryKey: draftKey(id),
+    queryFn: async () => {
+      const res = await api.coach.drafts[":id"].$get({ param: { id } });
+      if (res.ok) return res.json();
+      if ([400, 404].includes(res.status)) return null;
+      throw new Error(`Request failed (${res.status})`);
+    },
+  });
+}
+
+/** Save the coach's edits to a draft. */
+export function useSaveDraft(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (json: ProgramBody) => (await ok(api.coach.drafts[":id"].$put({ param: { id }, json }))).json(),
+    onSuccess: (draft) => {
+      queryClient.setQueryData(draftKey(id), draft);
+      void queryClient.invalidateQueries({ queryKey: chatKey(draft.chatId) });
     },
   });
 }

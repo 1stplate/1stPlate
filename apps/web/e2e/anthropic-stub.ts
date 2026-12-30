@@ -10,7 +10,24 @@ const stubUrl = new URL(process.env.ANTHROPIC_BASE_URL ?? "http://127.0.0.1:4010
 
 type Block = { text: string } | { tool: string; input: unknown };
 
-function reply(messages: { content: { type: string; text?: string }[] }[]): Block[] {
+type Content = { type: string; text?: string; content?: string };
+
+/** "Draft…": looks up an exercise, then drafts a program with it for the client in the chat. */
+function draft(messages: { content: Content[] }[]): Block[] | undefined {
+  const words = JSON.stringify(messages);
+  if (!/Draft a 4-week program/.test(words)) return;
+  const result = messages.at(-1)!.content[0]?.content;
+  if (!result) return [{ tool: "search_exercises", input: { query: "bench press", limit: 1 } }];
+  if (/^Drafted/.test(result)) return [{ text: "It's ready for you to review." }];
+  const exerciseId = /[0-9a-f-]{36}/.exec(result)![0];
+  const clientId = /clientId[\\":]+([0-9a-f-]{36})/.exec(words)![1];
+  const sessions = [0, 1, 2, 3].map((week) => ({ week, weekday: 0, name: "Upper body", blocks: [{ exerciseId, sets: 3, reps: 8 }] }));
+  return [{ tool: "draft_client_program", input: { clientId, program: { name: "Strength base", weeks: 4, sessions } } }];
+}
+
+function reply(messages: { content: Content[] }[]): Block[] {
+  const drafted = draft(messages);
+  if (drafted) return drafted;
   const last = messages.at(-1)!;
   if (last.content[0]?.type === "tool_result") return [{ text: "Logged it. Tap Undo if it's wrong." }];
   const words = last.content.map((b) => b.text ?? "").join(" ");
