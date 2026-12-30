@@ -110,7 +110,7 @@ const DOCS: Record<string, Doc> = {
     description: "Expenditure is what you'd eat to hold your weight, from the last 4 weeks of food and weigh-ins. Null, with what's missing, until there's enough.",
   },
 
-  "GET /foods": { summary: "Search foods by words or barcode", description: "With neither, the foods you logged most recently." },
+  "GET /foods": { summary: "Search foods by words or barcode", description: "With neither, the foods you logged most recently. `mine=true` keeps to your own foods, and lists them all without words." },
   "GET /foods/{id}": { summary: "One food with its servings" },
   "POST /foods": { summary: "Create a custom food", description: "Nutrients are per 100 g: kcal, the rest in kg." },
   "PUT /foods/{id}": { summary: "Replace a custom food", description: "Not for recipes: use PUT /recipes/{id}." },

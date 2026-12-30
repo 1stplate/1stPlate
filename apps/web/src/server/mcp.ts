@@ -530,11 +530,11 @@ export function coachTools(call: Call): CoachTool[] {
     "search_foods",
     {
       title: "Search foods",
-      description: "Find foods by words or barcode, with their servings. With neither, the foods the person logged most recently.",
+      description: "Find foods by words or barcode, with their servings. With neither, the foods the person logged most recently. mine \"true\" keeps to foods they added.",
       inputSchema: foodInput.search,
       annotations: READ,
     },
-    async ({ q: words, barcode, limit }) => text(await call("GET", `/foods${q({ q: words, barcode, limit })}`)),
+    async ({ q: words, barcode, mine, limit }) => text(await call("GET", `/foods${q({ q: words, barcode, mine, limit })}`)),
   );
 
   tool(

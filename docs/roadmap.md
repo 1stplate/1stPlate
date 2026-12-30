@@ -58,7 +58,8 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   upcoming, due, past due, done or missed, and the Dashboard tab shows how many
   are due. Finishing a workout started from a routine ticks off its template.
   Push reminders can be turned on per device on the profile page.
-- Nutrition has a food diary: search 10,000 built-in foods, scan barcodes, add
+- Nutrition has a food diary, recipes and a Foods page to look up any food and
+  manage your own: search 10,000 built-in foods, scan barcodes, add
   custom foods or recipes (built from other foods, logged by the serving, cooked from a checklist) or
   quick-add calories, logged under meals you can rename,
   reorder or remove. It counts against calorie and macro targets, set in grams

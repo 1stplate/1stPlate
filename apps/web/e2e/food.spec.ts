@@ -58,3 +58,38 @@ test("find a recipe, cook it from a checklist and log it", async ({ page }) => {
   // One of the recipe's two servings: 50 g of oats.
   await expect(page.getByRole("region", { name: "Food" })).toContainText(/Today\s*190\s*kcal/);
 });
+
+test("look up a food, add your own, change it and log it", async ({ page }) => {
+  await page.goto("/nutrition");
+  await page.getByRole("navigation", { name: "Nutrition" }).getByRole("link", { name: "Foods" }).click();
+  await page.getByRole("searchbox", { name: "Search foods" }).fill("banana");
+  await page.getByRole("link", { name: /^Banana, raw/ }).click();
+  const facts = page.getByRole("region", { name: "Nutrition facts" });
+  await expect(facts).toContainText("1 cup, mashed (225 g)");
+  await expect(facts).toContainText("218");
+  // Built in, so it can't be changed.
+  await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+
+  await page.goto("/nutrition/foods");
+  await page.getByRole("button", { name: "New food" }).click();
+  await page.getByLabel("Name").fill("Protein bar");
+  await page.getByLabel("Serving size (g or ml)").fill("50");
+  await page.getByLabel("Calories").fill("200");
+  await page.getByRole("button", { name: "Save food" }).click();
+  await expect(page.getByRole("heading", { name: "Protein bar" })).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Calories").fill("210");
+  await page.getByRole("button", { name: "Save food" }).click();
+  await expect(page.getByRole("row", { name: /Calories/ })).toContainText("210");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText("Added to today.")).toBeVisible();
+
+  await page.getByRole("link", { name: "← Foods" }).click();
+  await page.getByRole("button", { name: "My foods" }).click();
+  await page.getByRole("region", { name: "My foods" }).getByRole("link", { name: /Protein bar/ }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Delete food" }).click();
+  await page.getByRole("button", { name: "Delete for good?" }).click();
+  await expect(page.getByText("Foods you add show up here.")).toBeVisible();
+});

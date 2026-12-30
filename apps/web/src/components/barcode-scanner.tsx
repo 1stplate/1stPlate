@@ -1,5 +1,6 @@
 "use client";
 
+import { findBarcode } from "@/lib/food";
 import { useEffect, useRef, useState } from "react";
 import { Button, ErrorText, Input } from "@/components/ui";
 
@@ -103,4 +104,10 @@ export function BarcodeScanner({ onScan, onClose }: { onScan: (code: string) => 
       </form>
     </div>
   );
+}
+
+/** Foods with a scanned barcode. A short UPC-E code is tried written out in full too. */
+export async function findScanned(code: string) {
+  const found = await findBarcode(code);
+  return found.length === 0 && code.length === 8 ? findBarcode(expandUpcE(code)) : found;
 }

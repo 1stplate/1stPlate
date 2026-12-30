@@ -118,11 +118,16 @@ test("food with no known weight: one serving, logged by servings only", async ()
 test("recipes: steps are kept until they are replaced, and it logs by its serving", async () => {
   const me = await signUp();
   const oats = (await me.call("POST", "/foods", { name: "My oats", energyKcal: 380, proteinKg: 0.013, carbsKg: 0.06, fatKg: 0.007 })).body;
+  await me.call("POST", "/foods", { name: "An apple bar", energyKcal: 400, proteinKg: 0, carbsKg: 0.1, fatKg: 0 });
   const body = { name: "Porridge", servings: 2, ingredients: [{ foodId: oats.id, massKg: 0.1 }] };
   const made = await me.call("POST", "/recipes", { ...body, steps: ["Boil the milk", " Stir in the oats "] });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   assert.deepEqual(made.body.steps, ["Boil the milk", "Stir in the oats"]);
   const path = `/recipes/${made.body.id}`;
+  // Your own foods, without recipes or built-in ones.
+  const mine = async (q = "") => (await me.call("GET", `/foods?mine=true${q}`)).body.map((f: { name: string }) => f.name);
+  assert.deepEqual(await mine(), ["An apple bar", "My oats"]);
+  assert.deepEqual(await mine("&q=oats"), ["My oats"]);
   // An app that doesn't know about steps leaves them alone.
   assert.deepEqual((await me.call("PUT", path, { ...body, name: "Oats" })).body.steps, ["Boil the milk", "Stir in the oats"]);
   assert.deepEqual((await me.call("PUT", path, { ...body, steps: [] })).body.steps, []);

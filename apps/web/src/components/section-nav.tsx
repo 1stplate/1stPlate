@@ -22,6 +22,7 @@ const coach: Section[] = [
 const nutrition: Section[] = [
   { href: "/nutrition", label: "Diary", exact: true },
   { href: "/nutrition/recipes", label: "Recipes" },
+  { href: "/nutrition/foods", label: "Foods" },
 ];
 
 /** An area's sections, as a segmented control. */
