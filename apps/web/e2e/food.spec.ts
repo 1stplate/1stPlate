@@ -67,8 +67,16 @@ test("look up a food, add your own, change it and log it", async ({ page }) => {
   const facts = page.getByRole("region", { name: "Nutrition facts" });
   await expect(facts).toContainText("1 cup, mashed (225 g)");
   await expect(facts).toContainText("218");
-  // Built in, so it can't be changed.
+  // Built in, so it can't be changed, only copied.
   await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Make my own copy" }).click();
+  await page.getByLabel("Name").fill("My banana");
+  await page.getByLabel("Calories").fill("205");
+  await page.getByRole("button", { name: "Save food" }).click();
+  await expect(page.getByRole("heading", { name: "My banana" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Calories/ })).toContainText("205");
+  await expect(page.getByText(/Other servings: .*1 banana/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
 
   await page.goto("/nutrition/foods");
   await page.getByRole("button", { name: "New food" }).click();
@@ -91,5 +99,7 @@ test("look up a food, add your own, change it and log it", async ({ page }) => {
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Delete food" }).click();
   await page.getByRole("button", { name: "Delete for good?" }).click();
-  await expect(page.getByText("Foods you add show up here.")).toBeVisible();
+  const mine = page.getByRole("region", { name: "My foods" });
+  await expect(mine.getByRole("link", { name: /My banana/ })).toBeVisible();
+  await expect(mine.getByRole("link", { name: /Protein bar/ })).toHaveCount(0);
 });

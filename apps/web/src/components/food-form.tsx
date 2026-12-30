@@ -81,11 +81,16 @@ function fromFood(food: Food): typeof blankFood {
   };
 }
 
-/** A new food, or a change to one of the person's own (`food`). */
+/** Longest serving name and heaviest serving a custom food can have; a few built-in ones go past. */
+const MAX_NAME = 60;
+const MAX_KG = 5;
+
+/** A new food, or a change to one of the person's own (`food`). With `copy`, `food` only fills in a new one. */
 export function FoodForm({
   barcode,
   draft,
-  food,
+  food: source,
+  copy = false,
   onSaved,
   onDeleted,
   onBack,
@@ -93,21 +98,23 @@ export function FoodForm({
   barcode?: string;
   draft?: LabelDraft;
   food?: Food;
+  copy?: boolean;
   onSaved: (food: Food) => void;
   onDeleted?: () => void;
   onBack: () => void;
 }) {
+  const food = copy ? undefined : source;
   const save = useSaveFood();
   const remove = useDeleteFood();
   const [confirming, setConfirming] = useState(false);
   const [f, setF] = useState(() => {
-    if (food) return fromFood(food);
+    if (source) return fromFood(source);
     const start = { ...blankFood, barcode: barcode ?? "" };
     return draft ? fromDraft(draft, start) : start;
   });
   // Servings and barcodes past the first aren't in the form; an edit keeps them.
-  const otherServings = food?.servings.slice(1).map(({ name, massKg }) => ({ name, massKg })) ?? [];
-  const otherBarcodes = food?.barcodes.slice(1) ?? [];
+  const otherServings = source?.servings.slice(1).filter((s) => s.massKg > 0 && s.massKg <= MAX_KG).map(({ name, massKg }) => ({ name: name.slice(0, MAX_NAME).trim(), massKg })) ?? [];
+  const otherBarcodes = source?.barcodes.slice(1) ?? [];
   const [problem, setProblem] = useState<string>();
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -142,7 +149,7 @@ export function FoodForm({
           sugarKg: per100(f.sugar),
           saturatedFatKg: per100(f.saturatedFat),
           sodiumKg: per100(f.sodium, 0.001),
-          servings: [{ name: f.serving.trim() || "1 serving", massKg: grams / 1000 }, ...otherServings],
+          servings: [{ name: f.serving.trim().slice(0, MAX_NAME).trim() || "1 serving", massKg: grams / 1000 }, ...otherServings],
           massUnknown,
         },
         id: food?.id,
@@ -156,7 +163,7 @@ export function FoodForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <p className="font-medium">{food ? "Edit food" : "New food"}</p>
+      <p className="font-medium">{food ? "Edit food" : copy ? "Your own copy" : "New food"}</p>
       {draft ? <p className="text-sm text-muted">Read from the label. Check the values before saving.</p> : <LabelScan onRead={fill} />}
       {food && <p className="text-sm text-muted">Entries already logged keep their values.</p>}
       <div className="grid grid-cols-2 gap-3">
