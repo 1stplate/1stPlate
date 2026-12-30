@@ -33,11 +33,43 @@ test("find a recipe, cook it from a checklist and log it", async ({ page }) => {
   await page.getByRole("link", { name: /Overnight oats/ }).click();
   // Opens to read, not to edit.
   await expect(page.getByRole("region", { name: "Ingredients" })).toContainText("100 g");
-  await expect(page.getByLabel(/^Steps/)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: /^Step/ })).toHaveCount(0);
   await page.getByRole("link", { name: "Edit" }).click();
-  await page.getByLabel(/^Steps \(/).fill("1. Soak the oats\n2. Top with berries");
+  // A pasted list becomes one step per line, and Enter starts the next.
+  const step = (n: number) => page.getByRole("textbox", { name: `Step ${n}`, exact: true });
+  await step(1).fill("1. Top with berries\n2. Soak the oats\n\n3. Stir");
+  await expect(step(1)).toHaveValue("Top with berries");
+  await expect(step(3)).toBeFocused();
+  await step(3).press("Enter");
+  await expect(step(4)).toBeFocused();
+  await page.keyboard.type("Serve cold");
+  // Backspace at the start joins a step to the one above.
+  await step(4).press("Home");
+  await step(4).press("Backspace");
+  await expect(step(3)).toHaveValue("Stir Serve cold");
+  await page.getByRole("button", { name: "Remove step 3" }).click();
+  await expect(step(3)).toHaveCount(0);
+  // Drag the first below the second.
+  const grip = page.getByRole("button", { name: /^Move step 1/ });
+  await grip.scrollIntoViewIfNeeded();
+  const box = (await grip.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 10);
+  await page.mouse.move(x, y + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(step(1)).toHaveValue("Soak the oats");
+  // And with the keyboard, there and back.
+  await grip.press("ArrowDown");
+  await expect(step(2)).toHaveValue("Soak the oats");
+  await page.getByRole("button", { name: /^Move step 2/ }).press("ArrowUp");
+  await expect(step(1)).toHaveValue("Soak the oats");
+  // A blank step isn't saved.
+  await page.getByRole("button", { name: "Add step" }).click();
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("region", { name: "Steps" })).toContainText("Top with berries");
+  await expect(page.getByRole("region", { name: "Steps" }).getByRole("listitem")).toHaveCount(2);
   await page.getByRole("link", { name: "Start cooking" }).click();
 
   // Twice the servings, twice the oats.
