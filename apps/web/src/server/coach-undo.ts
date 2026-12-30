@@ -113,6 +113,12 @@ export const UNDO: Record<string, UndoPlan> = {
   update_routine: replaced("/routines", routineInput.content),
   update_program: replaced("/programs", programInput.content),
   update_recipe: replaced("/recipes", recipeInput.content),
+  order_recipes: {
+    before: async (_args, call) => {
+      const recipes = (await call("GET", "/recipes")) as { id: string }[];
+      return [{ method: "PUT", path: "/recipes/order", body: { ids: recipes.map((r) => r.id) } }];
+    },
+  },
   update_workout: replaced("/workouts", workoutInput.content),
   update_supplement: {
     // No single-supplement read: find it in the list.

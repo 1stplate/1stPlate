@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { type Client, signUp } from "./client.ts";
+import { type Client, mcpClient, signUp } from "./client.ts";
 
 let me: Client;
 before(async () => {
@@ -133,9 +133,61 @@ test("recipes: steps are kept until they are replaced, and it logs by its servin
   assert.deepEqual((await me.call("PUT", path, { ...body, steps: [] })).body.steps, []);
   assert.equal((await me.call("PUT", path, { ...body, steps: [" "] })).status, 400);
 
+  // So does one that doesn't know about its source; null clears it.
+  assert.equal((await me.call("PUT", path, { ...body, source: " Grandma " })).body.source, "Grandma");
+  assert.equal((await me.call("PUT", path, body)).body.source, "Grandma");
+  assert.equal((await me.call("PUT", path, { ...body, source: null })).body.source, null);
+  // The same goes for how well it freezes, 1 to 5.
+  assert.equal((await me.call("PUT", path, { ...body, freezerRating: 4 })).body.freezerRating, 4);
+  assert.equal((await me.call("PUT", path, body)).body.freezerRating, 4);
+  assert.equal((await me.call("GET", "/recipes")).body[0].freezerRating, 4);
+  for (const freezerRating of [0, 6, 2.5]) assert.equal((await me.call("PUT", path, { ...body, freezerRating })).status, 400);
+  assert.equal((await me.call("PUT", path, { ...body, freezerRating: null })).body.freezerRating, null);
+
   const { servingId } = (await me.call("GET", path)).body;
   const mealId = (await me.call("GET", "/meals")).body[0].id;
   const logged = await me.call("POST", "/food-log", { mealId, day: "2026-12-01", foodId: made.body.id, servingId, quantity: 2 });
   assert.equal(logged.status, 201, JSON.stringify(logged.body));
   assert.equal(Math.round(logged.body.energyKcal), 380);
+});
+
+test("recipes: listed by name until put in an order, with new ones last", async () => {
+  const [me, other] = [await signUp(), await signUp()];
+  const add = async (name: string) => {
+    const foodId = (await me.call("POST", "/foods", { name: "Oats", energyKcal: 380, proteinKg: 0, carbsKg: 0, fatKg: 0 })).body.id;
+    return (await me.call("POST", "/recipes", { name, servings: 1, ingredients: [{ foodId, massKg: 0.1 }] })).body.id as string;
+  };
+  const names = async () => (await me.call("GET", "/recipes")).body.map((r: { name: string }) => r.name);
+  const [c, a, b] = [await add("C"), await add("A"), await add("B")];
+  assert.deepEqual(await names(), ["A", "B", "C"]);
+  assert.equal((await me.call("PUT", "/recipes/order", { ids: [c, a, b] })).status, 204);
+  await add("AA");
+  assert.deepEqual(await names(), ["C", "A", "B", "AA"]);
+  // Changing a recipe keeps its place, and nobody else can move it.
+  const { ingredients } = (await me.call("GET", `/recipes/${c}`)).body;
+  await me.call("PUT", `/recipes/${c}`, { name: "Z", servings: 1, ingredients: [{ foodId: ingredients[0].food.id, massKg: 0.1 }] });
+  await other.call("PUT", "/recipes/order", { ids: [b, a, c] });
+  assert.deepEqual(await names(), ["Z", "A", "B", "AA"]);
+});
+
+test("MCP: an AI app sets a recipe's steps, source and freezer rating, and the order", async () => {
+  const me = await signUp();
+  const rpc = await mcpClient(me);
+  const tool = async (name: string, args: object = {}) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    assert.ok(!result.isError, result.content[0].text);
+    return result.content[0].text as string;
+  };
+  const foodId = (await me.call("POST", "/foods", { name: "Beans", energyKcal: 100, proteinKg: 0, carbsKg: 0, fatKg: 0 })).body.id;
+  const body = { servings: 4, ingredients: [{ foodId, massKg: 0.4 }] };
+  const bread = JSON.parse(await tool("create_recipe", { name: "Bread", ...body }));
+  const chili = JSON.parse(await tool("create_recipe", { name: "Chili", ...body, steps: ["Simmer"], source: "Grandma", freezerRating: 5 }));
+  assert.deepEqual([chili.steps, chili.source, chili.freezerRating], [["Simmer"], "Grandma", 5]);
+
+  await tool("update_recipe", { id: chili.id, recipe: { name: "Chili", ...body, steps: ["Chop", "Simmer"], source: "https://example.com/chili", freezerRating: 4 } });
+  const saved = (await me.call("GET", `/recipes/${chili.id}`)).body;
+  assert.deepEqual([saved.steps, saved.source, saved.freezerRating], [["Chop", "Simmer"], "https://example.com/chili", 4]);
+
+  await tool("order_recipes", { ids: [chili.id, bread.id] });
+  assert.deepEqual(JSON.parse(await tool("list_recipes")).map((r: { name: string }) => r.name), ["Chili", "Bread"]);
 });

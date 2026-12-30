@@ -227,10 +227,15 @@ test("coach: undoing a replace puts the old version back", async (t) => {
   const template = await me.call("POST", "/templates", { name: "Push", exercises: [{ exerciseId, sets: [{ targetRepsMin: 8, targetRepsMax: 12 }] }] });
   const routine = await me.call("POST", "/routines", { name: "Morning", items: [{ kind: "task", name: "Stretch" }], schedule: { days: [0, 2], time: "07:00" } });
   const supplement = await me.call("POST", "/supplements", { name: "Creatine", dose: 5, unit: "g" });
+  const foodId = (await me.call("POST", "/foods", { name: "Beans", energyKcal: 100, proteinKg: 0, carbsKg: 0, fatKg: 0 })).body.id;
+  const recipe = async (name: string) => (await me.call("POST", "/recipes", { name, servings: 1, ingredients: [{ foodId, massKg: 0.1 }] })).body.id;
+  const [bread, chili] = [await recipe("Bread"), await recipe("Chili")];
+  const recipes = async () => (await me.call("GET", "/recipes")).body.map((r: { id: string }) => r.id);
   const chat = await newChat();
   replies = [
     {
       tools: [
+        { name: "order_recipes", input: { ids: [chili, bread] } },
         { name: "update_template", input: { id: template.body.id, template: { name: "Push B", exercises: [] } } },
         { name: "update_routine", input: { id: routine.body.id, routine: { name: "Evening", items: [] } } },
         { name: "update_supplement", input: { id: supplement.body.id, supplement: { name: "Creatine HCl", dose: 3, unit: "g" } } },
@@ -240,11 +245,13 @@ test("coach: undoing a replace puts the old version back", async (t) => {
   ];
   const sent = await send(chat, "Change them");
   const changes = sent.events.filter((e) => e.event === "change").map((e) => e.data.change);
-  assert.equal(changes.length, 3);
+  assert.equal(changes.length, 4);
+  assert.deepEqual(await recipes(), [chili, bread]);
   for (const c of changes) assert.equal(c.canUndo, true, c.summary);
   assert.equal((await me.call("GET", `/templates/${template.body.id}`)).body.name, "Push B");
 
   for (const c of changes) assert.equal((await me.call("POST", `/coach/changes/${c.id}/undo`)).status, 200, c.summary);
+  assert.deepEqual(await recipes(), [bread, chili]);
   const t2 = await me.call("GET", `/templates/${template.body.id}`);
   assert.equal(t2.body.name, "Push");
   assert.equal(t2.body.exercises.length, 1);

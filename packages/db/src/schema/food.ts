@@ -44,6 +44,12 @@ export const food = pgTable(
     recipeMassKg: numeric({ mode: "number" }),
     /** How to make a recipe, one step each, in order. */
     recipeSteps: text().array().notNull().default([]),
+    /** Where a recipe came from: a link, a cookbook, a person. */
+    recipeSource: text(),
+    /** How well a recipe freezes, 1 (badly) to 5 (very well). Null: not rated. */
+    recipeFreezerRating: integer(),
+    /** Where the user put a recipe in their list. Null: not placed, so after the rest, by name. */
+    recipePosition: integer(),
     /**
      * The serving's weight isn't known (a label with no grams or ml). The one
      * serving stands in as 100 g, so the per-100 g values are per serving, and

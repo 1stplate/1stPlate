@@ -1,6 +1,6 @@
 "use client";
 
-import { type ChangeEvent, type KeyboardEvent, useLayoutEffect, useRef } from "react";
+import { type ChangeEvent, type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { Textarea } from "@/components/ui";
 import { useDragSort } from "@/lib/drag-sort";
@@ -12,6 +12,8 @@ export const newStep = (text = ""): Step => ({ key: crypto.randomUUID(), text })
 
 /** A recipe's steps, one row each. Enter starts the next step; a pasted list becomes one row per line. */
 export function RecipeSteps({ steps, onChange }: { steps: Step[]; onChange: (steps: Step[]) => void }) {
+  const [open, setOpen] = useState(true);
+  const written = steps.filter((s) => s.text.trim()).length;
   const fields = useRef(new Map<string, HTMLTextAreaElement>());
   /** Where the cursor goes once the rows have changed. */
   const cursor = useRef<{ key: string; at: number } | null>(null);
@@ -62,8 +64,12 @@ export function RecipeSteps({ steps, onChange }: { steps: Step[]; onChange: (ste
 
   return (
     <section aria-label="Steps" className="flex flex-col gap-3">
-      <h2 className="label">Steps (optional)</h2>
-      {steps.length > 0 && (
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="-my-2 flex min-h-9 items-center gap-1.5 text-left">
+        <Icon name="chevron" size={14} className={`shrink-0 text-muted transition-transform ${open ? "rotate-90" : ""}`} />
+        <h2 className="label">Steps (optional)</h2>
+        {!open && written > 0 && <span className="text-sm text-muted">· {written}</span>}
+      </button>
+      {open && steps.length > 0 && (
         <div className="rounded-xl border border-line bg-surface">
           <ol {...sort.list}>
             {steps.map((step, i) => (
@@ -115,7 +121,7 @@ export function RecipeSteps({ steps, onChange }: { steps: Step[]; onChange: (ste
           </ol>
         </div>
       )}
-      {steps.length < MAX_STEPS && (
+      {open && steps.length < MAX_STEPS && (
         <button type="button" onClick={add} className="flex items-center gap-1 self-start text-sm font-medium text-accent">
           <Icon name="plus" size={15} strokeWidth={2} />
           Add step
