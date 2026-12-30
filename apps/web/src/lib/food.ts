@@ -13,6 +13,8 @@ type EntryPatch = InferRequestType<(typeof api)["food-log"][":id"]["$patch"]>["j
 export const foodLogKey = ["food-log"] as const;
 export const mealsKey = ["meals"] as const;
 const foodsKey = ["foods"] as const;
+/** Where food pages live. */
+export const FOODS_PATH = "/nutrition/foods";
 
 /** Whole kcal. */
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString();
@@ -69,13 +71,26 @@ function useDebounced<T>(value: T, ms: number) {
   return current;
 }
 
-/** Foods matching the words typed, or recently logged foods while there are none. */
-export function useFoodSearch(text: string) {
+/** Foods matching the words typed, or recently logged foods while there are none. `mine`: only the person's own foods, all of them while there are no words. */
+export function useFoodSearch(text: string, mine = false) {
   const q = useDebounced(text.trim(), 250);
   return useQuery({
-    queryKey: [...foodsKey, "search", q],
-    queryFn: async () => (await ok(api.foods.$get({ query: q ? { q } : {} }))).json(),
+    queryKey: [...foodsKey, "search", q, mine],
+    queryFn: async () => (await ok(api.foods.$get({ query: { ...(q && { q }), ...(mine && { mine: "true" as const }) } }))).json(),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** One food, or null when the id is unknown, malformed or deleted. */
+export function useFood(id: string) {
+  return useQuery({
+    queryKey: [...foodsKey, id],
+    queryFn: async () => {
+      const res = await api.foods[":id"].$get({ param: { id } });
+      if (res.ok) return res.json();
+      if ([400, 404].includes(res.status)) return null;
+      throw new Error(`Request failed (${res.status})`);
+    },
   });
 }
 

@@ -49,6 +49,8 @@ const searchQuery = z.object({
   /** Words to search for. Leave out q and barcode for recently logged foods. */
   q: z.string().trim().max(100).optional(),
   barcode: barcode.optional(),
+  /** "true": only the user's own foods, without recipes. All of them, by name, when there are no words. */
+  mine: z.literal("true").optional(),
   limit: z.coerce.number().int().min(1).max(50).default(25),
 });
 
@@ -73,6 +75,8 @@ type Row = Pick<typeof food.$inferSelect, keyof typeof foodColumns>;
 
 /** Built-in foods plus the user's own, excluding deleted ones. */
 export const visibleTo = (userId: string) => and(isNull(food.deletedAt), or(isNull(food.ownerId), eq(food.ownerId, userId)));
+/** The user's own foods, without recipes. */
+const customOf = (userId: string) => and(eq(food.ownerId, userId), isNull(food.recipeServings), isNull(food.deletedAt));
 const ownedBy = (userId: string, id: string) => and(eq(food.id, id), eq(food.ownerId, userId), isNull(food.deletedAt));
 
 /** Foods with their servings: the food's own, then the user's. */
@@ -103,14 +107,14 @@ export async function withServings(tx: Tx | typeof db, userId: string, rows: Row
 }
 
 /** Foods matching words. Word similarity forgives typos and word order; popular and custom foods rank higher. */
-function searchRows(userId: string, q: string, limit: number) {
+function searchRows(userId: string, q: string, limit: number, mine = false) {
   const query = q.toLowerCase();
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true)`);
     return tx
       .select(foodColumns)
       .from(food)
-      .where(and(visibleTo(userId), sql`${query} <% ${food.search}`))
+      .where(and(mine ? customOf(userId) : visibleTo(userId), sql`${query} <% ${food.search}`))
       .orderBy(desc(sql`word_similarity(${query}, ${food.search}) - coalesce(${food.rank}, 0) / 10000.0 * 0.3`))
       .limit(limit);
   });
@@ -155,7 +159,7 @@ export const foodRoutes = new Hono<AuthEnv>()
   // Search by words or barcode. With neither, the foods the user logged most recently.
   .get("/", zValidator("query", searchQuery), async (c) => {
     const userId = c.get("user").id;
-    const { q, barcode, limit } = c.req.valid("query");
+    const { q, barcode, mine, limit } = c.req.valid("query");
     let rows: Row[];
     if (barcode) {
       rows = await db
@@ -165,7 +169,9 @@ export const foodRoutes = new Hono<AuthEnv>()
         .orderBy(sql`${food.ownerId} is null`, asc(food.rank))
         .limit(limit);
     } else if (q) {
-      rows = await searchRows(userId, q, limit);
+      rows = await searchRows(userId, q, limit, mine === "true");
+    } else if (mine) {
+      rows = await db.select(foodColumns).from(food).where(customOf(userId)).orderBy(asc(food.name));
     } else {
       const recent = db
         .select({ foodId: foodLogEntry.foodId, last: max(foodLogEntry.loggedAt).as("last") })

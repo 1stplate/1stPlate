@@ -3,13 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
-import { entryAmount, formatGrams, mealNow, useLogFood, useMeals } from "@/lib/food";
+import { mealNow, useLogFood, useMeals } from "@/lib/food";
 import { useProfile } from "@/lib/profile";
-import { type Recipe, RECIPES_PATH } from "@/lib/recipes";
+import { amountOf, type Recipe, RECIPES_PATH } from "@/lib/recipes";
 import { dayKey } from "@/lib/schedule";
 import { useWakeLock } from "@/lib/wake-lock";
-
-const OZ_KG = 0.028349523125;
 
 /** What's ticked and how many servings are being made, kept on this device until cooking is finished. */
 type Progress = { servings: number; done: string[] };
@@ -39,15 +37,6 @@ function useProgress(recipe: Recipe) {
   return [progress, save] as const;
 }
 
-/** An ingredient's amount, scaled: "2 × cup · 240 g". */
-function amountOf(i: Recipe["ingredients"][number], factor: number, imperial: boolean) {
-  const massKg = i.massKg * factor;
-  const mass = imperial ? `${Number((massKg / OZ_KG).toFixed(1))} oz` : `${formatGrams(massKg)} g`;
-  if (!i.servingName || i.quantity === null) return mass;
-  const count = entryAmount({ servingName: i.servingName, quantity: i.quantity * factor, massKg });
-  return i.food.massUnknown ? count : `${count} · ${mass}`;
-}
-
 /** Cooking a recipe: its ingredients and steps as a checklist, then logging what was eaten. */
 export function CookRecipe({ recipe }: { recipe: Recipe }) {
   const router = useRouter();
@@ -64,7 +53,7 @@ export function CookRecipe({ recipe }: { recipe: Recipe }) {
   };
 
   // Keyed by place and content, so editing the recipe only unticks what changed.
-  const ingredients = recipe.ingredients.map((i, n) => ({ key: `i${n}:${i.food.id}`, text: i.food.name, note: amountOf(i, factor, imperial) }));
+  const ingredients = recipe.ingredients.map((i, n) => ({ key: `i${n}:${i.food.id}`, text: i.food.name, note: amountOf(i, imperial, factor) }));
   const steps = recipe.steps.map((text, n) => ({ key: `s${n}:${text}`, text, number: n + 1 }));
 
   return (
