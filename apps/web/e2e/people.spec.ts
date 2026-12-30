@@ -5,7 +5,8 @@ test.beforeEach(({ context, baseURL }) => signUp(context, baseURL!));
 
 test("a new person signs up from a coach's invite, and gets a program", async ({ page, browser, baseURL }) => {
   await page.request.post("/api/v1/programs", { data: { name: "Coach block", weeks: 1, sessions: [{ week: 0, weekday: 0, name: "Easy day" }] } });
-  await page.goto("/profile/people");
+  await page.goto("/coach");
+  await page.getByRole("navigation", { name: "Coach" }).getByRole("link", { name: "People" }).click();
   await page.getByRole("button", { name: "Invite" }).click();
   await page.getByLabel("Someone I coach").check();
   await page.getByRole("button", { name: "Make link" }).click();
@@ -28,7 +29,7 @@ test("a new person signs up from a coach's invite, and gets a program", async ({
   await them.getByRole("button", { name: "Accept" }).click();
   await expect(them.getByText("Your coach", { exact: true })).toBeVisible();
 
-  await page.goto("/profile/people");
+  await page.goto("/coach/people");
   await page.getByRole("link", { name: /Robin Client/ }).click();
   await expect(page.getByRole("region", { name: "Sleep" })).toBeVisible();
   await expect(page.getByText(/Not shared with you: weight and body, food/)).toBeVisible();
@@ -44,13 +45,15 @@ test("a new person signs up from a coach's invite, and gets a program", async ({
   await them.getByRole("link", { name: /Robin's block/ }).click();
   await expect(them.getByText("Easy day")).toBeVisible();
 
+  // The old address still works.
   await them.goto("/profile/people");
+  await expect(them).toHaveURL(/\/coach\/people$/);
   await them.getByRole("region", { name: "Coaches" }).getByRole("link").click();
   await them.getByRole("button", { name: "Remove coach" }).click();
   await them.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(them.getByText(/Nobody sees anything until you connect/)).toBeVisible();
   await page.reload();
-  await page.goto("/profile/people");
+  await page.goto("/coach/people");
   await expect(page.getByRole("link", { name: /Robin Client/ })).toHaveCount(0);
   await theirs.close();
 });

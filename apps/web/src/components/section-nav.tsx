@@ -3,22 +3,29 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const sections = [
+type Section = { href: string; label: string; also?: string; exact?: boolean };
+
+const fitness: Section[] = [
   // Templates live on the Workout screen, so their pages count as Workout.
   { href: "/fitness/workout", label: "Workout", also: "/fitness/templates" },
   { href: "/fitness/programs", label: "Programs" },
   { href: "/fitness/strength", label: "Strength" },
   { href: "/fitness/exercises", label: "Exercises" },
   { href: "/fitness/history", label: "History" },
-] as { href: string; label: string; also?: string }[];
+];
 
-/** The Fitness area's sections, as a segmented control. */
-export function FitnessNav() {
+const coach: Section[] = [
+  { href: "/coach", label: "AI", exact: true },
+  { href: "/coach/people", label: "People" },
+];
+
+/** An area's sections, as a segmented control. */
+function SectionNav({ label, sections }: { label: string; sections: Section[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Fitness" className="grid grid-cols-5 gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
+    <nav aria-label={label} className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-xl border border-line bg-surface p-[3px]">
       {sections.map((s) => {
-        const active = pathname.startsWith(s.href) || (s.also !== undefined && pathname.startsWith(s.also));
+        const active = s.exact ? pathname === s.href : pathname.startsWith(s.href) || (s.also !== undefined && pathname.startsWith(s.also));
         return (
           <Link
             key={s.href}
@@ -35,3 +42,6 @@ export function FitnessNav() {
     </nav>
   );
 }
+
+export const FitnessNav = () => <SectionNav label="Fitness" sections={fitness} />;
+export const CoachNav = () => <SectionNav label="Coach" sections={coach} />;

@@ -182,7 +182,7 @@ export const peopleRoutes = new Hono<AuthEnv>()
       if (!link) throw new ApiError(409, "already_connected");
       return { id: link.id, from: from.id };
     });
-    sendPush(made.from, { title: "Invite accepted", body: `${me.name} is now connected to you.`, url: "/profile/people" }).catch((e) => console.error("push failed", e));
+    sendPush(made.from, { title: "Invite accepted", body: `${me.name} is now connected to you.`, url: "/coach/people" }).catch((e) => console.error("push failed", e));
     return c.json({ id: made.id }, 201);
   })
   .get("/:id", zValidator("param", idParam), async (c) => {

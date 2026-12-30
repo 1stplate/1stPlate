@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { SharePicker } from "@/components/share-picker";
-import { Button, ErrorText, Input, selectAll } from "@/components/ui";
+import { Button, ErrorText, Input, PageHeader, selectAll } from "@/components/ui";
 import { formatDay } from "@/lib/goals";
 import { DEFAULT_SHARES, INVITE_DAYS, type Shares } from "@/lib/people";
 import { type InviteKind, PEOPLE_PATH, type People as PeopleData, usePeople, usePeopleMutations } from "@/lib/people-data";
@@ -18,7 +18,7 @@ const KINDS: { kind: InviteKind; label: string; note: string }[] = [
 ];
 const inviteName = { buddy: "Buddy invite", coach: "Coach invite", client: "Client invite" } as const;
 
-/** People page: buddies, coaches and clients, and inviting them. */
+/** The Coach area's People section: buddies, coaches and clients, and inviting them. */
 export function People() {
   const people = usePeople();
   const timeZone = useProfile().data?.timezone;
@@ -30,14 +30,13 @@ export function People() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">People</h1>
+      <PageHeader title="People">
         {!inviting && (
           <Button type="button" onClick={() => setInviting(true)}>
             Invite
           </Button>
         )}
-      </div>
+      </PageHeader>
       {inviting && <Invite onDone={() => setInviting(false)} />}
       {people.data.people.length === 0 && !inviting && (
         <p className="text-sm text-muted">Invite a workout buddy or a coach. Nobody sees anything until you connect.</p>

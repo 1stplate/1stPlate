@@ -28,15 +28,15 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "
 /** Messages left today on this instance's key, or null when there's no limit (or the person uses their own key). */
 const leftToday = (s: CoachStatus) => (s.ownKey || s.today.limit === null ? null : Math.max(0, s.today.limit - s.today.used));
 
-/** The Coach area's home: choosing an AI, then chats. */
+/** The Coach area's AI section: choosing an AI, then chats. */
 export function CoachHome() {
   const status = useCoachStatus();
   const s = status.data;
   // Pro or Athlete on this instance's key, or the person's own key.
   const usable = !!s?.available && (s.ownKey || s.today.limit !== 0);
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-      <PageHeader title="Coach" />
+    <div className="flex flex-col gap-6">
+      <PageHeader title="AI coach" />
       {status.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{status.isError && "Could not load the coach. Reload to try again."}</ErrorText>
       {s && (usable && s.enabled ? <Chats status={s} /> : <AiSetup status={s} />)}
