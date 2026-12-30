@@ -440,7 +440,13 @@ function TemplateCard({
   const queryClient = useQueryClient();
   // The profile's time zone decides the day; the device's until it loads.
   const timeZone = useProfile().data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenuOpen] = useState(false);
+  /** The menu shows the folders to move to instead of the actions. */
+  const [moving, setMoving] = useState(false);
+  const setMenu = (open: boolean) => {
+    setMenuOpen(open);
+    setMoving(false);
+  };
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -468,52 +474,80 @@ function TemplateCard({
           setDragging(true);
         }}
         onDragEnd={() => setDragging(false)}
-        className={`flex h-full cursor-grab flex-col gap-2 rounded-xl border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-50" : ""}`}
+        // Keyboard and screen reader users have Preview in the menu.
+        onClick={(e) => {
+          if (!confirmingDelete && !(e.target as Element).closest("a, button, [role=menu]")) setPreviewing(true);
+        }}
+        className={`flex h-full cursor-pointer flex-col gap-2 rounded-xl border border-line bg-surface p-4 active:cursor-grabbing ${dragging ? "opacity-50" : ""}`}
       >
         <div className="relative flex items-start gap-2">
-          <Link href={`${TEMPLATES_PATH}/${t.id}`} draggable={false} className="min-w-0 flex-1 font-semibold hover:underline">
-            {t.name}
-          </Link>
-          <Menu open={menu} onOpenChange={setMenu} label={`${t.name} options`}>
-            <button type="button" className={menuItem} onClick={() => (setMenu(false), setPreviewing(true))}>
-              Preview
-            </button>
-            <Link href={`${TEMPLATES_PATH}/${t.id}`} className={menuItem}>
-              Edit
+          {/* Only the name itself is the link; the space beside it opens the preview. */}
+          <span className="min-w-0 flex-1 font-semibold">
+            <Link href={`${TEMPLATES_PATH}/${t.id}`} draggable={false} className="hover:underline">
+              {t.name}
             </Link>
-            <button type="button" className={menuItem} disabled={copy.isPending} onClick={() => (setMenu(false), copy.mutate())}>
-              Duplicate
-            </button>
-            {onShift && (
+          </span>
+          <Menu open={menu} onOpenChange={setMenu} label={`${t.name} options`}>
+            {moving ? (
               <>
-                <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
-                  Move up
+                <button
+                  type="button"
+                  autoFocus
+                  aria-label="Back"
+                  className={`${menuItem} flex items-center gap-2 border-b border-line font-semibold`}
+                  onClick={(e) => (e.stopPropagation(), setMoving(false))}
+                >
+                  <Icon name="chevron" size={14} className="rotate-180 text-muted" />
+                  Move to
                 </button>
-                <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
-                  Move down
-                </button>
+                <div className="max-h-72 overflow-y-auto">
+                  {[{ id: null, name: DEFAULT_SECTION }, ...folders]
+                    .filter((f) => f.id !== (t.folderId ?? null))
+                    .map((f) => (
+                      <button key={f.id ?? "none"} type="button" className={menuItem} onClick={() => (setMenu(false), onMove(f.id))}>
+                        {f.name}
+                      </button>
+                    ))}
+                </div>
               </>
-            )}
-            {folders.length > 0 && (
+            ) : (
               <>
-                <span className="label block px-3 pt-2 pb-1">Move to</span>
-                {[{ id: null, name: DEFAULT_SECTION }, ...folders]
-                  .filter((f) => f.id !== (t.folderId ?? null))
-                  .map((f) => (
-                    <button
-                      key={f.id ?? "none"}
-                      type="button"
-                      className={menuItem}
-                      onClick={() => (setMenu(false), onMove(f.id))}
-                    >
-                      {f.name}
+                <button type="button" className={menuItem} onClick={() => (setMenu(false), setPreviewing(true))}>
+                  Preview
+                </button>
+                <Link href={`${TEMPLATES_PATH}/${t.id}`} className={menuItem}>
+                  Edit
+                </Link>
+                <button type="button" className={menuItem} disabled={copy.isPending} onClick={() => (setMenu(false), copy.mutate())}>
+                  Duplicate
+                </button>
+                {onShift && (
+                  <>
+                    <button type="button" className={menuItem} disabled={first} onClick={() => (setMenu(false), onShift(-1))}>
+                      Move up
                     </button>
-                  ))}
+                    <button type="button" className={menuItem} disabled={last} onClick={() => (setMenu(false), onShift(1))}>
+                      Move down
+                    </button>
+                  </>
+                )}
+                {folders.length > 0 && (
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    className={`${menuItem} flex items-center justify-between gap-2`}
+                    // Any other choice closes the menu.
+                    onClick={(e) => (e.stopPropagation(), setMoving(true))}
+                  >
+                    Move to
+                    <Icon name="chevron" size={14} className="text-muted" />
+                  </button>
+                )}
+                <button type="button" className={`${menuItem} text-danger`} onClick={() => (setMenu(false), setConfirmingDelete(true))}>
+                  Delete
+                </button>
               </>
             )}
-            <button type="button" className={`${menuItem} text-danger`} onClick={() => (setMenu(false), setConfirmingDelete(true))}>
-              Delete
-            </button>
           </Menu>
         </div>
         <p className="line-clamp-3 flex-1 text-sm text-muted">

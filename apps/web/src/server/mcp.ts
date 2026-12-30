@@ -5,6 +5,8 @@ import { searchExercises } from "@/lib/exercise-search";
 import { METRIC_NAMES } from "@/lib/metrics";
 import { STARTER_IDS } from "@/lib/programs";
 import { api } from "./api";
+import { MAX_UPLOAD_BYTES } from "./photos";
+import { downloadImage } from "./remote-image";
 import { asUser } from "./routes/_auth";
 import { bloodInput } from "./routes/blood";
 import { exerciseInput } from "./routes/exercises";
@@ -47,12 +49,18 @@ const INSTRUCTIONS = `1stPlate is a fitness tracker. These tools read and change
 - Update tools replace the whole list they are given (exercises, sets, items): read the current version first and send it back with your changes.
 - Tell the person what you changed. Ask before deleting anything.`;
 
+/** For MCP clients only: the in-app coach can't be sent photos. */
+const PHOTO_INSTRUCTIONS = `
+- Photos: if you can see a photo of food yourself, name the foods, estimate their weights and use search_foods. Use scan_meal_photo or scan_label_photo when you only have a link or the file's data. Check the foods and weights with the person, then log_food.`;
+
 const idArg = z.object({ id: z.uuid() });
 const text = (data: unknown) => ({
   content: [{ type: "text" as const, text: data === null || data === undefined ? "Done." : JSON.stringify(data, null, 2) }],
 });
 const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+/** Changes nothing, but sends a photo to the AI provider. */
+const SCAN = { readOnlyHint: true, openWorldHint: true } as const;
 const DELETE = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false } as const;
 
 /** A call to the API: `/api/v1<path>`, resolving to the parsed JSON (or null). */
@@ -64,8 +72,9 @@ export function apiAs(user: User, origin: string): Call {
     const request = asUser(
       new Request(new URL(`/api/v1${path}`, origin), {
         method,
-        headers: body === undefined ? undefined : { "content-type": "application/json" },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        // A form sets its own content type, with the boundary.
+        headers: body === undefined || body instanceof FormData ? undefined : { "content-type": "application/json" },
+        body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       }),
       user,
     );
@@ -78,7 +87,7 @@ export function apiAs(user: User, origin: string): Call {
   };
 }
 
-type Annotations = typeof READ | typeof WRITE | typeof DELETE;
+type Annotations = typeof READ | typeof SCAN | typeof WRITE | typeof DELETE;
 type ToolResult = ReturnType<typeof text>;
 
 /** One coach tool: what MCP clients see and the in-app coach uses. */
@@ -973,10 +982,64 @@ export function coachTools(call: Call): CoachTool[] {
   return tools;
 }
 
+/** The longest base64 a photo of the largest size makes. */
+const MAX_BASE64 = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4;
+/** Largest MCP message: one photo as base64, with room for the message around it. */
+export const MAX_MCP_BYTES = MAX_BASE64 + 64 * 1024;
+
+const photoInput = z
+  .object({
+    url: z.string().max(4000).optional().describe("Direct https link to the image"),
+    base64: z
+      .string()
+      .max(MAX_BASE64 + 100)
+      .optional()
+      .describe("The image file as base64"),
+  })
+  .refine((p) => Boolean(p.url) !== Boolean(p.base64), { message: "send url or base64, not both" });
+
+/** Reading food photos, for MCP clients. The photo goes through the same scan endpoints as the app's. */
+function photoTools(call: Call): CoachTool[] {
+  const scan = (kind: "meal" | "label") => async (args: Record<string, unknown>) => {
+    const { url, base64 } = args as z.output<typeof photoInput>;
+    // Before downloading anything: only the person can turn scans on, in the app.
+    const status = (await call("GET", "/scan")) as { available: boolean; enabled: boolean };
+    if (!status.available) throw new Error("Photo scans aren't set up on this server.");
+    if (!status.enabled) throw new Error("Photo scans are off. Ask the person to turn them on in 1stPlate, under Profile.");
+    const bytes = url ? await downloadImage(url) : new Uint8Array(Buffer.from(base64!.replace(/^data:[^,]*,/, ""), "base64"));
+    const form = new FormData();
+    form.set("file", new Blob([bytes]), "photo");
+    return text(await call("POST", `/scan/${kind}`, form));
+  };
+  return [
+    {
+      name: "scan_meal_photo",
+      config: {
+        title: "Scan meal photo",
+        description: "List the foods in a meal photo, each with a guessed mass in kg and up to 3 matching foods. Logs nothing: check with the person, then log_food.",
+        inputSchema: photoInput,
+        annotations: SCAN,
+      },
+      run: scan("meal"),
+    },
+    {
+      name: "scan_label_photo",
+      config: {
+        title: "Scan label photo",
+        description: "Read a nutrition label photo into a draft food, per serving. Saves nothing: check with the person, then create_food (per 100 g).",
+        inputSchema: photoInput,
+        annotations: SCAN,
+      },
+      run: scan("label"),
+    },
+  ];
+}
+
 /** An MCP server for one user. */
 export function coachServer(user: User, origin: string) {
-  const server = new McpServer({ name: "1stplate", version: "1.0.0" }, { instructions: INSTRUCTIONS });
-  for (const t of coachTools(apiAs(user, origin))) {
+  const server = new McpServer({ name: "1stplate", version: "1.0.0" }, { instructions: INSTRUCTIONS + PHOTO_INSTRUCTIONS });
+  const call = apiAs(user, origin);
+  for (const t of [...coachTools(call), ...photoTools(call)]) {
     // Tools without an input schema are called with no arguments.
     server.registerTool(t.name, t.config, ((args: Record<string, unknown>) => t.run(t.config.inputSchema ? args : {})) as never);
   }

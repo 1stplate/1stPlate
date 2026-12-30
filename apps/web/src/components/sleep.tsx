@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import { LinkRow } from "@/components/link-row";
 import { ScoreParts, ScoreRing } from "@/components/score";
+import { TrendBars, trendChange } from "@/components/trend-bars";
 import { Button, ErrorText, Field, Input, Select, Textarea } from "@/components/ui";
 import { useToday } from "@/lib/mood";
 import { useProfile } from "@/lib/profile";
 import { addDays, dayLabel, zonedInstant } from "@/lib/schedule";
 import { formatHours, SLEEP_PARTS, SLEEP_QUALITY, sleepLabel, type SleepPart } from "@/lib/sleep";
-import { type Night, useNights, useSleepMutations } from "@/lib/sleep-data";
+import { type Night, useNightOn, useNights, useNightsIn, useSleepMutations } from "@/lib/sleep-data";
+import { spanDays, type TrendSettings, trendSpan } from "@/lib/trend";
 import { parseDuration } from "@/lib/units";
 
 const DAYS = 14;
@@ -272,15 +273,80 @@ export function SleepTile() {
   );
 }
 
-/** Readiness page link to sleep, with the latest night. */
-export function SleepLink() {
-  const night = useNights(DAYS).data?.at(-1);
-  const today = useToday();
+/** Readiness page: one night, as its trend once logged, else the form. */
+export function SleepCheckIn({ day, today, trend, onPick }: { day: string; today: string; trend: TrendSettings; onPick: (day: string) => void }) {
+  const timeZone = useProfile().data?.timezone;
+  const saved = useNightOn(day);
+  // Null until the person switches: then the trend shows once the night is logged.
+  const [view, setView] = useState<"log" | "trend" | null>(null);
+  if (saved.isPending || !timeZone) return <div className="h-44 rounded-xl border border-line bg-surface" />;
+  const night = saved.data ?? null;
+  const shown = view ?? (night ? "trend" : "log");
   return (
-    <LinkRow
-      href="/readiness/sleep"
-      title="Sleep"
-      detail={night && today ? `${dayLabel(night.day, today)} · ${night.score} ${sleepLabel(night.score)} · ${formatHours(night.asleepS)}` : "Log a night to get a score."}
-    />
+    <section aria-label="Sleep" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+      <div className="flex items-center gap-2">
+        <h3 className={`flex-1 ${shown === "log" ? "label" : "text-sm font-semibold"}`}>
+          Sleep
+          {shown === "trend" && night && (
+            <span className="font-normal text-muted">
+              {" "}
+              · {dayLabel(day, today)}: {night.score} {sleepLabel(night.score)}, {formatHours(night.asleepS)}
+            </span>
+          )}
+        </h3>
+        <button
+          type="button"
+          onClick={() => setView(shown === "log" ? "trend" : "log")}
+          className="-my-1 flex min-h-8 items-center rounded-md px-2 text-xs font-semibold text-accent hover:bg-raised"
+        >
+          {shown === "log" ? "Trend" : night ? "Change" : "Log"}
+        </button>
+      </div>
+      {shown === "trend" ? (
+        <SleepTrend today={today} selected={day} trend={trend} onPick={onPick} />
+      ) : (
+        <NightForm day={day} today={today} timeZone={timeZone} night={night ?? undefined} onDone={() => setView(null)} />
+      )}
+      <ErrorText>{saved.isError && "Could not load this night."}</ErrorText>
+    </section>
+  );
+}
+
+/** Sleep scores over the chosen dates. */
+function SleepTrend({ today, selected, trend, onPick }: { today: string; selected: string; trend: TrendSettings; onPick: (day: string) => void }) {
+  const span = trendSpan(trend, today);
+  const nights = useNightsIn(span);
+  const shown = (nights.data ?? []).filter((n) => n.day >= span.from && n.day <= span.to);
+  const values = shown.map((n) => ({ day: n.day, value: n.score, note: n.note }));
+  const mean = (f: (n: Night) => number) => shown.reduce((a, n) => a + f(n), 0) / shown.length;
+  const signed = (v: number) => `${Math.round(v) < 0 ? "−" : Math.round(v) > 0 ? "+" : ""}${Math.abs(Math.round(v))}`;
+  return (
+    <>
+      <TrendBars
+        title="Sleep"
+        values={values}
+        span={span}
+        min={0}
+        max={100}
+        baseline={0}
+        line={trend.line}
+        selected={selected === today ? null : selected}
+        describe={(v) => `${Math.round(v)} ${sleepLabel(Math.round(v))}`}
+        onPick={onPick}
+      />
+      <div className="flex items-end justify-between gap-3">
+        <p className="font-mono text-xs text-muted">
+          {nights.isPending
+            ? "Loading…"
+            : shown.length === 0
+              ? "No nights in these dates"
+              : `${spanDays(span)}-day average ${Math.round(mean((n) => n.score))}, ${formatHours(mean((n) => n.asleepS))} a night${trend.line ? trendChange(values, span, signed) : ""}`}
+        </p>
+        <Link href="/readiness/sleep" className="shrink-0 text-xs font-semibold text-accent">
+          Details
+        </Link>
+      </div>
+      <ErrorText>{nights.isError && "Could not load your sleep."}</ErrorText>
+    </>
   );
 }
