@@ -44,7 +44,7 @@ test("find a recipe, cook it from a checklist and log it", async ({ page }) => {
   await expect(step(4)).toBeFocused();
   await page.keyboard.type("Serve cold");
   // Backspace at the start joins a step to the one above.
-  await step(4).press("Home");
+  await step(4).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
   await step(4).press("Backspace");
   await expect(step(3)).toHaveValue("Stir Serve cold");
   await page.getByRole("button", { name: "Remove step 3" }).click();
@@ -65,11 +65,27 @@ test("find a recipe, cook it from a checklist and log it", async ({ page }) => {
   await expect(step(2)).toHaveValue("Soak the oats");
   await page.getByRole("button", { name: /^Move step 2/ }).press("ArrowUp");
   await expect(step(1)).toHaveValue("Soak the oats");
+  await page.getByLabel(/^Source/).fill("https://www.example.com/oats");
+  await page.getByLabel(/^Freezer rating/).selectOption("4");
+  // Collapsing the steps keeps them.
+  const stepsHeader = page.getByRole("button", { name: /^Steps/ });
+  await stepsHeader.click();
+  await expect(step(1)).toHaveCount(0);
+  await stepsHeader.click();
+  await expect(step(1)).toHaveValue("Soak the oats");
   // A blank step isn't saved.
   await page.getByRole("button", { name: "Add step" }).click();
   await page.getByRole("button", { name: "Save recipe" }).click();
   await expect(page.getByRole("region", { name: "Steps" })).toContainText("Top with berries");
   await expect(page.getByRole("region", { name: "Steps" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Freezes well (4/5)")).toBeVisible();
+  // They stay collapsed after a reload.
+  await stepsHeader.click();
+  await page.reload();
+  await expect(stepsHeader).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("Top with berries")).toHaveCount(0);
+  await stepsHeader.click();
+  await expect(page.getByRole("link", { name: "example.com" })).toHaveAttribute("href", "https://www.example.com/oats");
   await page.getByRole("link", { name: "Start cooking" }).click();
 
   // Twice the servings, twice the oats.
@@ -134,4 +150,48 @@ test("look up a food, add your own, change it and log it", async ({ page }) => {
   const mine = page.getByRole("region", { name: "My foods" });
   await expect(mine.getByRole("link", { name: /My banana/ })).toBeVisible();
   await expect(mine.getByRole("link", { name: /Protein bar/ })).toHaveCount(0);
+});
+
+test("put recipes in your own order", async ({ page }) => {
+  const post = async (path: string, data: object) => (await page.request.post(`/api/v1${path}`, { data })).json();
+  const oats = await post("/foods", { name: "My oats", energyKcal: 380, proteinKg: 0, carbsKg: 0, fatKg: 0 });
+  for (const name of ["Apple pie", "Bread", "Curry"]) await post("/recipes", { name, servings: 1, ingredients: [{ foodId: oats.id, massKg: 0.1 }] });
+
+  await page.goto("/nutrition/recipes");
+  const rows = page.getByRole("list", { name: "Recipes" }).getByRole("listitem");
+  await expect(rows).toContainText(["Apple pie", "Bread", "Curry"]);
+  const grip = page.getByRole("button", { name: /^Move Apple pie/ });
+  const box = (await grip.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 10);
+  const save = () => page.waitForResponse((r) => r.url().endsWith("/recipes/order") && r.ok());
+  const dropped = save();
+  await page.mouse.move(x, y + 2.4 * box.height, { steps: 5 });
+  await page.mouse.up();
+  await expect(rows).toContainText(["Bread", "Curry", "Apple pie"]);
+  await dropped;
+  const saved = save();
+  await page.getByRole("button", { name: /^Move Curry/ }).press("ArrowUp");
+  await saved;
+  await expect(page.getByRole("button", { name: /^Move Curry/ })).toBeFocused();
+  await expect(rows).toContainText(["Curry", "Bread", "Apple pie"]);
+  await page.reload();
+  await expect(rows).toContainText(["Curry", "Bread", "Apple pie"]);
+
+  // Sorted another way it can't be dragged, and the choice is remembered.
+  const sort = page.getByRole("combobox", { name: "Sort by" });
+  await sort.selectOption("Name");
+  await expect(rows).toContainText(["Apple pie", "Bread", "Curry"]);
+  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await page.reload();
+  await expect(sort).toHaveValue("name");
+  await sort.selectOption("Manual");
+  await expect(rows).toContainText(["Curry", "Bread", "Apple pie"]);
+
+  // Search results can't be moved.
+  await page.getByRole("searchbox", { name: "Search recipes" }).fill("bread");
+  await expect(rows).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
 });

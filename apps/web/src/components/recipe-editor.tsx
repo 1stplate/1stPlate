@@ -9,7 +9,8 @@ import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components
 import { type Food, foodNote, formatGrams, formatKcal, servingLabel, useFoodSearch } from "@/lib/food";
 import { MACROS, macroLabels } from "@/lib/nutrition";
 import { useProfile } from "@/lib/profile";
-import { type Recipe, RECIPES_PATH, useDeleteRecipe, useSaveRecipe } from "@/lib/recipes";
+import { FREEZER_RATINGS, type Recipe, RECIPES_PATH, useDeleteRecipe, useSaveRecipe } from "@/lib/recipes";
+import { MAX_SOURCE_LENGTH } from "@/lib/recipe-source";
 import { MAX_STEP_LENGTH, MAX_STEPS, parseSteps } from "@/lib/steps";
 
 const OZ_KG = 0.028349523125;
@@ -58,6 +59,8 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
     const saved = recipe?.steps.flatMap((text) => parseSteps(text)) ?? [];
     return (saved.length > 0 ? saved : [""]).map((text) => newStep(text));
   });
+  const [source, setSource] = useState(recipe?.source ?? "");
+  const [freezer, setFreezer] = useState(String(recipe?.freezerRating ?? ""));
   const [adding, setAdding] = useState(!recipe);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -87,6 +90,8 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
       servings: count,
       cookedMassKg: cookedMass,
       steps: stepList,
+      source: source.trim() || null,
+      freezerRating: freezer ? Number(freezer) : null,
       ingredients: items.map((item, i) => {
         const serving = item.food.servings.find((s) => s.id === item.how);
         return { foodId: item.food.id, servingName: serving?.name ?? null, quantity: serving ? num(item.amount) : null, massKg: masses[i] };
@@ -110,6 +115,22 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
         </Field>
         <Field label="Makes (servings)">
           <Input inputMode="numeric" value={servings} onFocus={selectAll} onChange={(e) => setServings(e.target.value)} className="sm:w-32!" />
+        </Field>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Source (optional)">
+          <Input maxLength={MAX_SOURCE_LENGTH} placeholder="A link, cookbook or person" value={source} onChange={(e) => setSource(e.target.value)} />
+        </Field>
+        <Field label="Freezer rating (optional)">
+          <Select value={freezer} onChange={(e) => setFreezer(e.target.value)}>
+            <option value="">Not rated</option>
+            {FREEZER_RATINGS.map((label, i) => (
+              <option key={label} value={i + 1}>
+                {i + 1}: {label}
+              </option>
+            ))}
+          </Select>
         </Field>
       </div>
 

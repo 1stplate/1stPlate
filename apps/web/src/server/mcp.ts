@@ -550,7 +550,7 @@ export function coachTools(call: Call): CoachTool[] {
 
   tool(
     "list_recipes",
-    { title: "Recipes", description: "The person's recipes, with nutrients per 100 g and the weight of one serving.", inputSchema: z.object({}), annotations: READ },
+    { title: "Recipes", description: "The person's recipes, with nutrients per 100 g, the weight of one serving and how well it freezes (1 to 5).", inputSchema: z.object({}), annotations: READ },
     async () => text(await call("GET", "/recipes")),
   );
 
@@ -565,7 +565,7 @@ export function coachTools(call: Call): CoachTool[] {
     {
       title: "Create recipe",
       description:
-        "Build a recipe from foods (ids from search_foods), each with an amount in kg and, if entered that way, a serving name and count. Nutrients are worked out from the ingredients. Add the steps to make it, and the person can work through them as a checklist. Log it with log_food by its serving.",
+        "Build a recipe from foods (ids from search_foods), each with an amount in kg and, if entered that way, a serving name and count. Nutrients are worked out from the ingredients. Add the steps to make it, and the person can work through them as a checklist. Add the source (a link, cookbook or person) if known. Log it with log_food by its serving.",
       inputSchema: recipeInput.create,
       annotations: WRITE,
     },
@@ -576,7 +576,7 @@ export function coachTools(call: Call): CoachTool[] {
     "update_recipe",
     {
       title: "Update recipe",
-      description: "Replace a recipe's name, servings, cooked weight, full ingredient list and steps. Steps left out stay as they are. Read it first and keep what shouldn't change.",
+      description: "Replace a recipe's name, servings, cooked weight, full ingredient list, steps, source and freezer rating. Any of the last three left out stay as they are. Read it first and keep what shouldn't change.",
       inputSchema: z.object({ id: z.uuid(), recipe: recipeInput.content }),
       annotations: WRITE,
     },

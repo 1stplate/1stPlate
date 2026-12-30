@@ -1,0 +1,1 @@
+ALTER TABLE "food" ADD COLUMN "recipe_freezer_rating" integer;

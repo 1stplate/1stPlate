@@ -4,6 +4,7 @@ import { validate as zValidator } from "./_validate";
 import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { MAX_SOURCE_LENGTH } from "@/lib/recipe-source";
 import { MAX_STEP_LENGTH, MAX_STEPS } from "@/lib/steps";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
@@ -32,8 +33,13 @@ const recipeBody = z.object({
   ingredients: z.array(ingredientBody).min(1).max(100),
   /** Left out: a new recipe has none, and an existing one keeps its own. */
   steps: z.array(text(MAX_STEP_LENGTH)).max(MAX_STEPS).optional().describe("How to make it, one step each, in order"),
+  /** Left out: an existing recipe keeps its own. */
+  source: text(MAX_SOURCE_LENGTH).nullable().optional().describe("Where it came from: a link, a cookbook, a person"),
+  /** Left out: an existing recipe keeps its own. */
+  freezerRating: z.int().min(1).max(5).nullable().optional().describe("How well it freezes for meal prep, 1 (badly) to 5 (very well)"),
 });
 const createBody = recipeBody.extend({ id: z.uuid().optional() });
+const orderBody = z.object({ ids: z.array(z.uuid()).max(2000) });
 const idParam = z.object({ id: z.uuid() });
 
 /** The name of a recipe's own serving. */
@@ -106,6 +112,8 @@ async function write(tx: Tx, userId: string, id: string, body: z.infer<typeof re
       recipeServings: body.servings,
       recipeMassKg: body.cookedMassKg,
       ...(body.steps && { recipeSteps: body.steps }),
+      ...(body.source !== undefined && { recipeSource: body.source }),
+      ...(body.freezerRating !== undefined && { recipeFreezerRating: body.freezerRating }),
     })
     .where(eq(food.id, id));
   await tx.delete(foodServing).where(eq(foodServing.foodId, id));
@@ -123,6 +131,8 @@ async function readRecipe(tx: Tx | typeof db, userId: string, id: string) {
       servings: food.recipeServings,
       cookedMassKg: food.recipeMassKg,
       steps: food.recipeSteps,
+      source: food.recipeSource,
+      freezerRating: food.recipeFreezerRating,
       /** Its own serving, to log it by. */
       servingId: foodServing.id,
       ...nutrients,
@@ -164,7 +174,7 @@ export const recipeRoutes = new Hono<AuthEnv>()
     if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
     throw err;
   })
-  // The user's recipes, by name, with what a serving holds.
+  // The user's recipes, in their order and then by name, with what a serving holds.
   .get("/", async (c) => {
     const userId = c.get("user").id;
     const rows = await db
@@ -177,11 +187,12 @@ export const recipeRoutes = new Hono<AuthEnv>()
         carbsKg: food.carbsKg,
         fatKg: food.fatKg,
         servingMassKg: foodServing.massKg,
+        freezerRating: food.recipeFreezerRating,
       })
       .from(food)
       .leftJoin(foodServing, and(eq(foodServing.foodId, food.id), eq(foodServing.name, RECIPE_SERVING), isNull(foodServing.deletedAt)))
       .where(and(eq(food.ownerId, userId), isNotNull(food.recipeServings), isNull(food.deletedAt)))
-      .orderBy(asc(food.name));
+      .orderBy(asc(food.recipePosition), asc(food.name));
     return c.json(
       rows.map((r) => ({ ...r, servings: r.servings!, servingMassKg: r.servingMassKg ?? 0 })),
       200,
@@ -217,7 +228,18 @@ export const recipeRoutes = new Hono<AuthEnv>()
     });
     return c.json(row!, 201);
   })
-  // Replace a recipe: name, servings, cooked weight, ingredients and steps.
+  // Set the order of the user's recipes. Ids not listed keep their place.
+  .put("/order", zValidator("json", orderBody), async (c) => {
+    const userId = c.get("user").id;
+    const { ids } = c.req.valid("json");
+    await db.transaction(async (tx) => {
+      for (const [recipePosition, id] of ids.entries()) {
+        await tx.update(food).set({ recipePosition }).where(ownedRecipe(userId, id));
+      }
+    });
+    return c.body(null, 204);
+  })
+  // Replace a recipe: name, servings, cooked weight, ingredients, steps, source and freezer rating.
   .put("/:id", zValidator("param", idParam), zValidator("json", recipeBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");

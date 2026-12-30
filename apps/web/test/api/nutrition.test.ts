@@ -133,9 +133,39 @@ test("recipes: steps are kept until they are replaced, and it logs by its servin
   assert.deepEqual((await me.call("PUT", path, { ...body, steps: [] })).body.steps, []);
   assert.equal((await me.call("PUT", path, { ...body, steps: [" "] })).status, 400);
 
+  // So does one that doesn't know about its source; null clears it.
+  assert.equal((await me.call("PUT", path, { ...body, source: " Grandma " })).body.source, "Grandma");
+  assert.equal((await me.call("PUT", path, body)).body.source, "Grandma");
+  assert.equal((await me.call("PUT", path, { ...body, source: null })).body.source, null);
+  // The same goes for how well it freezes, 1 to 5.
+  assert.equal((await me.call("PUT", path, { ...body, freezerRating: 4 })).body.freezerRating, 4);
+  assert.equal((await me.call("PUT", path, body)).body.freezerRating, 4);
+  assert.equal((await me.call("GET", "/recipes")).body[0].freezerRating, 4);
+  for (const freezerRating of [0, 6, 2.5]) assert.equal((await me.call("PUT", path, { ...body, freezerRating })).status, 400);
+  assert.equal((await me.call("PUT", path, { ...body, freezerRating: null })).body.freezerRating, null);
+
   const { servingId } = (await me.call("GET", path)).body;
   const mealId = (await me.call("GET", "/meals")).body[0].id;
   const logged = await me.call("POST", "/food-log", { mealId, day: "2026-12-01", foodId: made.body.id, servingId, quantity: 2 });
   assert.equal(logged.status, 201, JSON.stringify(logged.body));
   assert.equal(Math.round(logged.body.energyKcal), 380);
+});
+
+test("recipes: listed by name until put in an order, with new ones last", async () => {
+  const [me, other] = [await signUp(), await signUp()];
+  const add = async (name: string) => {
+    const foodId = (await me.call("POST", "/foods", { name: "Oats", energyKcal: 380, proteinKg: 0, carbsKg: 0, fatKg: 0 })).body.id;
+    return (await me.call("POST", "/recipes", { name, servings: 1, ingredients: [{ foodId, massKg: 0.1 }] })).body.id as string;
+  };
+  const names = async () => (await me.call("GET", "/recipes")).body.map((r: { name: string }) => r.name);
+  const [c, a, b] = [await add("C"), await add("A"), await add("B")];
+  assert.deepEqual(await names(), ["A", "B", "C"]);
+  assert.equal((await me.call("PUT", "/recipes/order", { ids: [c, a, b] })).status, 204);
+  await add("AA");
+  assert.deepEqual(await names(), ["C", "A", "B", "AA"]);
+  // Changing a recipe keeps its place, and nobody else can move it.
+  const { ingredients } = (await me.call("GET", `/recipes/${c}`)).body;
+  await me.call("PUT", `/recipes/${c}`, { name: "Z", servings: 1, ingredients: [{ foodId: ingredients[0].food.id, massKg: 0.1 }] });
+  await other.call("PUT", "/recipes/order", { ids: [b, a, c] });
+  assert.deepEqual(await names(), ["Z", "A", "B", "AA"]);
 });
