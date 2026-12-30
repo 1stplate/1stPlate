@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type RecipeSort, sortRecipes } from "../src/lib/recipe-sort.ts";
 
-test("recipes sort by name, or by most per serving, or by how well they freeze", () => {
+test("recipes sort by name, by macros per serving, or by how well they freeze", () => {
   const recipe = (name: string, servingMassKg: number, proteinKg: number, carbsKg: number, fatKg: number, freezerRating: number | null) => ({
     name, servingMassKg, energyKcal: 100, proteinKg, carbsKg, fatKg, freezerRating,
   });
@@ -12,7 +12,7 @@ test("recipes sort by name, or by most per serving, or by how well they freeze",
   assert.deepEqual(order("name"), ["Apple pie", "bread", "Curry"]);
   // Per serving, not per 100 g: a big serving of curry has the most protein.
   assert.deepEqual(order("protein"), ["Curry", "bread", "Apple pie"]);
-  assert.deepEqual(order("carbs"), ["Apple pie", "Curry", "bread"]);
-  assert.deepEqual(order("fat"), ["Apple pie", "Curry", "bread"]);
+  assert.deepEqual(order("carbs"), ["bread", "Curry", "Apple pie"]);
+  assert.deepEqual(order("fat"), ["bread", "Curry", "Apple pie"]);
   assert.deepEqual(order("freezer"), ["bread", "Apple pie", "Curry"]);
 });

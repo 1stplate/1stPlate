@@ -264,4 +264,4 @@ export const recipeRoutes = new Hono<AuthEnv>()
   });
 
 /** Request shapes, reused as MCP tool inputs (`server/mcp.ts`). */
-export const recipeInput = { create: createBody, content: recipeBody };
+export const recipeInput = { create: createBody, content: recipeBody, order: orderBody };

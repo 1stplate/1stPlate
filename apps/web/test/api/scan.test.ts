@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, test } from "node:test";
-import { type Client, origin, signUp } from "./client.ts";
+import { type Client, mcpClient, signUp } from "./client.ts";
 
 /**
  * Label scans against a stand-in for the Anthropic API. The server under test
@@ -185,18 +185,7 @@ test("scans: on your own key, with no daily limit", async (t) => {
 test("MCP: photo tools read a photo sent as data, and refuse private links", async (t) => {
   if (!available) return t.skip("no vision model set up on the server");
   const coach = await signUp();
-  const { token } = (await coach.call("POST", "/connections/tokens", { name: "mcp", expiresInDays: null })).body;
-  const rpc = async (method: string, params: object) => {
-    const res = await fetch(`${origin}/api/mcp`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream", "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    });
-    const raw = await res.text();
-    assert.equal(res.status, 200, raw.slice(0, 500));
-    // The reply is JSON, or one server-sent event holding it.
-    return JSON.parse(raw.startsWith("{") ? raw : raw.split("\n").find((l) => l.startsWith("data:"))!.slice(5)).result;
-  };
+  const rpc = await mcpClient(coach);
   const scan = async (name: string, args: object) => {
     const result = await rpc("tools/call", { name, arguments: args });
     return { failed: Boolean(result.isError), text: result.content[0].text as string };

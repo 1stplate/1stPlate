@@ -58,3 +58,19 @@ export async function signUp(): Promise<Client> {
 
 /** Calls without signing in. */
 export const anonymous = (method: string, path: string, body?: unknown) => request("", method, `/api/v1${path}`, body);
+
+/** Calls the MCP server as an AI app the person connected. */
+export async function mcpClient(person: Client) {
+  const { token } = (await person.call("POST", "/connections/tokens", { name: "mcp", expiresInDays: null })).body;
+  return async (method: string, params: object) => {
+    const res = await fetch(`${origin}/api/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream", "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const raw = await res.text();
+    if (res.status !== 200) throw new Error(`MCP call failed: ${res.status} ${raw.slice(0, 500)}`);
+    // The reply is JSON, or one server-sent event holding it.
+    return JSON.parse(raw.startsWith("{") ? raw : raw.split("\n").find((l) => l.startsWith("data:"))!.slice(5)).result;
+  };
+}

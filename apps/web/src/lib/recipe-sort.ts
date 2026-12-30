@@ -14,9 +14,14 @@ export type RecipeSort = (typeof RECIPE_SORTS)[number]["value"];
 /** What one serving holds of a nutrient listed per 100 g. */
 export const perServing = (r: Sortable, key: "energyKcal" | "proteinKg" | "carbsKg" | "fatKg") => (r[key] * r.servingMassKg) / 0.1;
 
-/** Macros per serving and freezer ratings go highest first, unrated last. Ties go by name. */
+/** Most protein, fewest carbs or least fat per serving first; best freezer rating first, unrated last. Ties go by name. */
 export function sortRecipes<T extends Sortable>(recipes: T[], by: RecipeSort): T[] {
   if (by === "manual") return recipes;
-  const score = (r: T) => (by === "name" ? 0 : by === "freezer" ? (r.freezerRating ?? 0) : perServing(r, `${by}Kg`));
+  const score = (r: T) => {
+    if (by === "name") return 0;
+    if (by === "freezer") return r.freezerRating ?? 0;
+    const amount = perServing(r, `${by}Kg`);
+    return by === "protein" ? amount : -amount;
+  };
   return recipes.toSorted((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
 }

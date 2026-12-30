@@ -550,7 +550,7 @@ export function coachTools(call: Call): CoachTool[] {
 
   tool(
     "list_recipes",
-    { title: "Recipes", description: "The person's recipes, with nutrients per 100 g, the weight of one serving and how well it freezes (1 to 5).", inputSchema: z.object({}), annotations: READ },
+    { title: "Recipes", description: "The person's recipes in their order, with nutrients per 100 g, the weight of one serving and how well it freezes (1 to 5).", inputSchema: z.object({}), annotations: READ },
     async () => text(await call("GET", "/recipes")),
   );
 
@@ -581,6 +581,17 @@ export function coachTools(call: Call): CoachTool[] {
       annotations: WRITE,
     },
     async ({ id, recipe }) => text(await call("PUT", `/recipes/${id}`, recipe)),
+  );
+
+  tool(
+    "order_recipes",
+    {
+      title: "Order recipes",
+      description: "Set the person's own order for their recipe list. Send every recipe id from list_recipes, in the new order.",
+      inputSchema: recipeInput.order,
+      annotations: WRITE,
+    },
+    async (args) => text(await call("PUT", "/recipes/order", args)),
   );
 
   tool(

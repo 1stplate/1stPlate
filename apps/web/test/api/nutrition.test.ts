@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
-import { type Client, signUp } from "./client.ts";
+import { type Client, mcpClient, signUp } from "./client.ts";
 
 let me: Client;
 before(async () => {
@@ -168,4 +168,26 @@ test("recipes: listed by name until put in an order, with new ones last", async 
   await me.call("PUT", `/recipes/${c}`, { name: "Z", servings: 1, ingredients: [{ foodId: ingredients[0].food.id, massKg: 0.1 }] });
   await other.call("PUT", "/recipes/order", { ids: [b, a, c] });
   assert.deepEqual(await names(), ["Z", "A", "B", "AA"]);
+});
+
+test("MCP: an AI app sets a recipe's steps, source and freezer rating, and the order", async () => {
+  const me = await signUp();
+  const rpc = await mcpClient(me);
+  const tool = async (name: string, args: object = {}) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    assert.ok(!result.isError, result.content[0].text);
+    return result.content[0].text as string;
+  };
+  const foodId = (await me.call("POST", "/foods", { name: "Beans", energyKcal: 100, proteinKg: 0, carbsKg: 0, fatKg: 0 })).body.id;
+  const body = { servings: 4, ingredients: [{ foodId, massKg: 0.4 }] };
+  const bread = JSON.parse(await tool("create_recipe", { name: "Bread", ...body }));
+  const chili = JSON.parse(await tool("create_recipe", { name: "Chili", ...body, steps: ["Simmer"], source: "Grandma", freezerRating: 5 }));
+  assert.deepEqual([chili.steps, chili.source, chili.freezerRating], [["Simmer"], "Grandma", 5]);
+
+  await tool("update_recipe", { id: chili.id, recipe: { name: "Chili", ...body, steps: ["Chop", "Simmer"], source: "https://example.com/chili", freezerRating: 4 } });
+  const saved = (await me.call("GET", `/recipes/${chili.id}`)).body;
+  assert.deepEqual([saved.steps, saved.source, saved.freezerRating], [["Chop", "Simmer"], "https://example.com/chili", 4]);
+
+  await tool("order_recipes", { ids: [chili.id, bread.id] });
+  assert.deepEqual(JSON.parse(await tool("list_recipes")).map((r: { name: string }) => r.name), ["Chili", "Bread"]);
 });
