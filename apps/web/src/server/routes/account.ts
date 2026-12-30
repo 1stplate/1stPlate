@@ -7,6 +7,7 @@ import { accountState, audit, GRACE_DAYS, purgeDate } from "../account-deletion"
 import { exportAccount } from "../account-export";
 import { isAdmin } from "../admin";
 import { auth } from "../auth";
+import { deleteChatsAboutUser } from "../client-ai";
 import { db } from "../db";
 import { sendAccountDeletionEmail } from "../email";
 import { type AuthEnv, requireSession, requireUser, sessionOnly } from "./_auth";
@@ -83,6 +84,7 @@ export const accountRoutes = new Hono<AuthEnv>()
         .where(and(eq(user.id, me.id), isNull(user.deletionRequestedAt)))
         .returning({ email: user.email, deletionRequestedAt: user.deletionRequestedAt });
       if (!row?.deletionRequestedAt) return null;
+      await deleteChatsAboutUser(tx, me.id);
       await audit(
         { userId: me.id, userEmail: row.email, action: "deletion_requested", actor: { id: me.id, email: row.email } },
         tx,

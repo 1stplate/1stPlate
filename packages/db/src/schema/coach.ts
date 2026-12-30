@@ -1,6 +1,7 @@
-import { boolean, index, jsonb, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgEnum, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth.ts";
 import { id, syncColumns } from "./_shared.ts";
+import { personLink } from "./people.ts";
 
 /** What started a chat: the person, a goal going off track, or the weekly review. */
 export const coachChatKind = pgEnum("coach_chat_kind", ["chat", "goal_check_in", "weekly_review"]);
@@ -92,4 +93,21 @@ export const coachChange = pgTable(
     ...syncColumns,
   },
   (t) => [index().on(t.chatId)],
+);
+
+/**
+ * A client whose data the AI read in one of their coach's chats. Written
+ * before anything is read, so the chat can be deleted when they stop sharing.
+ */
+export const coachChatClient = pgTable(
+  "coach_chat_client",
+  {
+    chatId: uuid()
+      .notNull()
+      .references(() => coachChat.id, { onDelete: "cascade" }),
+    linkId: uuid()
+      .notNull()
+      .references(() => personLink.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.chatId, t.linkId] }), index().on(t.linkId)],
 );

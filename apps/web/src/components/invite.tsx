@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { SharePicker } from "@/components/share-picker";
 import { Button, ErrorText } from "@/components/ui";
 import { api } from "@/lib/api";
-import { DEFAULT_SHARES, PENDING_INVITE_KEY } from "@/lib/people";
+import { DEFAULT_SHARES, PENDING_INVITE_KEY, type Shares } from "@/lib/people";
 import { PEOPLE_PATH } from "@/lib/people-data";
 
 type Found = { token: string; name: string; kind: "buddy" | "coach" | "client"; signedIn: boolean };
@@ -29,7 +29,7 @@ const problems: Record<string, string> = {
 export function InvitePage() {
   const router = useRouter();
   const [found, setFound] = useState<Found | null>();
-  const [shares, setShares] = useState(DEFAULT_SHARES);
+  const [shares, setShares] = useState<Shares>(DEFAULT_SHARES);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 

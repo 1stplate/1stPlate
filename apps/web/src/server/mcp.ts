@@ -54,10 +54,10 @@ const PHOTO_INSTRUCTIONS = `
 - Photos: if you can see a photo of food yourself, name the foods, estimate their weights and use search_foods. Use scan_meal_photo or scan_label_photo when you only have a link or the file's data. Check the foods and weights with the person, then log_food.`;
 
 const idArg = z.object({ id: z.uuid() });
-const text = (data: unknown) => ({
+export const text = (data: unknown) => ({
   content: [{ type: "text" as const, text: data === null || data === undefined ? "Done." : JSON.stringify(data, null, 2) }],
 });
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
+export const READ = { readOnlyHint: true, openWorldHint: false } as const;
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
 /** Changes nothing, but sends a photo to the AI provider. */
 const SCAN = { readOnlyHint: true, openWorldHint: true } as const;
@@ -67,7 +67,7 @@ const DELETE = { readOnlyHint: false, destructiveHint: true, idempotentHint: tru
 export type Call = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
 /** Calls the API as `user`, in process. */
-export function apiAs(user: User, origin: string): Call {
+export function apiAs(user: User, origin: string, via?: "clients"): Call {
   return async (method, path, body) => {
     const request = asUser(
       new Request(new URL(`/api/v1${path}`, origin), {
@@ -77,6 +77,7 @@ export function apiAs(user: User, origin: string): Call {
         body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
       }),
       user,
+      via,
     );
     const response = await api.fetch(request);
     const data: unknown = await response.json().catch(() => null);

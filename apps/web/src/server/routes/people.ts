@@ -2,11 +2,13 @@ import { schema } from "@1stplate/db";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
+import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { GOAL_METRICS } from "@/lib/metrics";
 import { DEFAULT_SHARES, INVITE_DAYS } from "@/lib/people";
 import { mondayOf } from "@/lib/programs";
 import { addDays, dayKey } from "@/lib/schedule";
+import { AI_PARTS, deleteChatsAbout } from "../client-ai";
 import { db } from "../db";
 import { sendPush } from "../notifications";
 import { forClient, giveTemplate, hashInvite, linksOf, newInviteToken, personFor, type Role } from "../people";
@@ -29,6 +31,7 @@ const sharesBody = z.object({
   food: z.boolean(),
   mood: z.boolean(),
   photos: z.boolean(),
+  ai: z.boolean().default(false),
 });
 const inviteBody = z.object({
   /** What the person who accepts becomes to you. */
@@ -82,9 +85,19 @@ async function lastDays(userId: string, days: number) {
 }
 
 /**
- * Buddies and coaches. This is other people's data, so it takes a signed-in
- * person: tokens, connected AI apps and the AI coach can't use it.
+ * This is other people's data, so it takes a signed-in person: tokens and
+ * connected AI apps can't use it. The in-app AI coach can read a client who
+ * allows it, except photos.
  */
+const personOnly = createMiddleware<AuthEnv>(async (c, next) => {
+  if (c.get("via") !== "clients") return sessionOnly(c, next);
+  const [, linkId, part] = /\/people\/([^/]+)\/(workouts|programs|body|sleep|food|mood)(?:\/[^/]+)?$/.exec(c.req.path) ?? [];
+  const link = c.req.method === "GET" && part && z.uuid().safeParse(linkId).success ? (await linksOf(c.get("user").id, linkId))[0] : undefined;
+  if (link?.role !== "client" || link.shares?.ai !== true) return c.json({ error: "not_found" }, 404);
+  await next();
+});
+
+/** Buddies and coaches. */
 export const peopleRoutes = new Hono<AuthEnv>()
   .onError((err, c) => {
     if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
@@ -100,7 +113,7 @@ export const peopleRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(row, 200);
   })
-  .use(requireUser, sessionOnly)
+  .use(requireUser, personOnly)
   // Everyone you're connected to, and invites nobody has used yet.
   .get("/", async (c) => {
     const userId = c.get("user").id;
@@ -192,19 +205,27 @@ export const peopleRoutes = new Hono<AuthEnv>()
     return c.json({ ...rest, timezone: await timeZoneOf(otherId) }, 200);
   })
   // What your coach sees. Only the client can change it, and it takes effect at once.
-  .patch("/:id", zValidator("param", idParam), zValidator("json", z.object({ shares: sharesBody })), async (c) => {
-    const [row] = await db
-      .update(personLink)
-      .set({ shares: c.req.valid("json").shares })
-      .where(
-        and(
-          eq(personLink.id, c.req.valid("param").id),
-          eq(personLink.bId, c.get("user").id),
-          eq(personLink.kind, "coaching"),
-          isNull(personLink.deletedAt),
-        ),
-      )
-      .returning({ id: personLink.id, shares: personLink.shares });
+  // Turning something off deletes the coach's AI chats that read their data.
+  .patch("/:id", zValidator("param", idParam), zValidator("json", z.object({ shares: sharesBody.extend({ ai: z.boolean().optional() }) })), async (c) => {
+    const row = await db.transaction(async (tx) => {
+      const [link] = await tx
+        .select({ id: personLink.id, shares: personLink.shares })
+        .from(personLink)
+        .where(
+          and(
+            eq(personLink.id, c.req.valid("param").id),
+            eq(personLink.bId, c.get("user").id),
+            eq(personLink.kind, "coaching"),
+            isNull(personLink.deletedAt),
+          ),
+        )
+        .for("update");
+      if (!link) return null;
+      const shares = { ...link.shares, ...c.req.valid("json").shares };
+      await tx.update(personLink).set({ shares }).where(eq(personLink.id, link.id));
+      if ([...AI_PARTS, "ai" as const].some((part) => link.shares?.[part] && !shares[part])) await deleteChatsAbout(tx, eq(personLink.id, link.id));
+      return { id: link.id, shares };
+    });
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json(row, 200);
   })
@@ -214,7 +235,10 @@ export const peopleRoutes = new Hono<AuthEnv>()
     const userId = c.get("user").id;
     const [link] = await linksOf(userId, id);
     if (!link) return c.json({ error: "not_found" }, 404);
-    await db.update(personLink).set({ deletedAt: new Date() }).where(eq(personLink.id, id));
+    await db.transaction(async (tx) => {
+      await tx.update(personLink).set({ deletedAt: new Date() }).where(eq(personLink.id, id));
+      await deleteChatsAbout(tx, eq(personLink.id, id));
+    });
     return c.body(null, 204);
   })
   .get("/:id/workouts", zValidator("param", idParam), zValidator("query", pageQuery), async (c) => {

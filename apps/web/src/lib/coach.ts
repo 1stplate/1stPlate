@@ -11,6 +11,9 @@ const STATUS = ["coach"];
 const CHATS = ["coach", "chats"];
 const chatKey = (id: string) => ["coach", "chats", id];
 
+/** The coach is on and can answer: Pro or Athlete on this instance's key, or the person's own key. */
+export const coachReady = (s: CoachStatus) => s.enabled && s.available && (s.ownKey || s.today.limit !== 0);
+
 export function useCoachStatus() {
   return useQuery({ queryKey: STATUS, queryFn: async () => (await ok(api.coach.$get())).json() });
 }
@@ -43,7 +46,8 @@ export function useChat(id: string) {
 export function useNewChat() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async () => (await ok(api.coach.chats.$post())).json(),
+    /** `clientId`: a client the chat is about. */
+    mutationFn: async (clientId?: string) => (await ok(api.coach.chats.$post({ json: { clientId } }))).json(),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: CHATS }),
   });
 }
@@ -90,7 +94,7 @@ export function useStartCoach() {
       const before = await (await ok(api.coach.$get())).json();
       if (before.enabled) return "/coach";
       queryClient.setQueryData(STATUS, await (await ok(api.coach.$put({ json: { enabled: true } }))).json());
-      const chat = await (await ok(api.coach.chats.$post())).json();
+      const chat = await (await ok(api.coach.chats.$post({ json: {} }))).json();
       return `/coach/${chat.id}`;
     },
     onSuccess: (path) => {
