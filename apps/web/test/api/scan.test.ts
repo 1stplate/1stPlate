@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, test } from "node:test";
-import { type Client, signUp } from "./client.ts";
+import { type Client, origin, signUp } from "./client.ts";
 
 /**
  * Label scans against a stand-in for the Anthropic API. The server under test
@@ -180,4 +180,51 @@ test("scans: on your own key, with no daily limit", async (t) => {
   // Redirects aren't followed: they could lead to a private address.
   const moved = await own.call("PUT", "/ai-key", { provider: "openai", key: "sk-local", baseUrl: `${stubUrl.origin}/v1/redirect`, model: "vision-model" });
   if (moved.status === 200) assert.notEqual((await own.call("POST", "/scan/label", photo())).status, 200);
+});
+
+test("MCP: photo tools read a photo sent as data, and refuse private links", async (t) => {
+  if (!available) return t.skip("no vision model set up on the server");
+  const coach = await signUp();
+  const { token } = (await coach.call("POST", "/connections/tokens", { name: "mcp", expiresInDays: null })).body;
+  const rpc = async (method: string, params: object) => {
+    const res = await fetch(`${origin}/api/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, accept: "application/json, text/event-stream", "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    const raw = await res.text();
+    assert.equal(res.status, 200, raw.slice(0, 500));
+    // The reply is JSON, or one server-sent event holding it.
+    return JSON.parse(raw.startsWith("{") ? raw : raw.split("\n").find((l) => l.startsWith("data:"))!.slice(5)).result;
+  };
+  const scan = async (name: string, args: object) => {
+    const result = await rpc("tools/call", { name, arguments: args });
+    return { failed: Boolean(result.isError), text: result.content[0].text as string };
+  };
+
+  const names = (await rpc("tools/list", {})).tools.map((tool: { name: string }) => tool.name);
+  assert.ok(names.includes("scan_meal_photo") && names.includes("scan_label_photo"));
+
+  const base64 = PNG.toString("base64");
+  // Off until the person turns it on, as in the app.
+  assert.match((await scan("scan_meal_photo", { base64 })).text, /Photo scans are off/);
+  await coach.call("PATCH", "/profile", { aiPhotos: true });
+
+  reply = { isFood: true, items: [{ name: "Banana", search: "banana", grams: 118 }], label: null };
+  const meal = await scan("scan_meal_photo", { base64: `data:image/png;base64,${base64}` });
+  assert.equal(meal.failed, false, meal.text);
+  assert.equal(JSON.parse(meal.text).items[0].massKg, 0.12);
+  assert.match(JSON.parse(meal.text).items[0].matches[0].name, /banana/i);
+
+  reply = label;
+  const read = await scan("scan_label_photo", { base64 });
+  assert.equal(JSON.parse(read.text).perServing.energyKcal, 140);
+  assert.equal((await coach.call("GET", "/scan")).body.today.used, 2);
+
+  // A photo over the MCP library's own 4 MB limit gets through to the image check.
+  assert.match((await scan("scan_meal_photo", { base64: Buffer.alloc(12 * 1024 * 1024).toString("base64") })).text, /not_an_image/);
+  assert.equal((await scan("scan_meal_photo", {})).failed, true);
+  assert.equal((await scan("scan_meal_photo", { url: "https://169.254.169.254/latest" })).failed, true);
+  assert.equal((await scan("scan_meal_photo", { url: "http://localhost:3000/icon.png" })).failed, true);
+  assert.equal((await coach.call("GET", "/scan")).body.today.used, 2, "failed photos don't count");
 });

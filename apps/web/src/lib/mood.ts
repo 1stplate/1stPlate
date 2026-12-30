@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ok } from "@/lib/api";
 import { useProfile } from "@/lib/profile";
-import { addDays, dayKey } from "@/lib/schedule";
+import { dayKey } from "@/lib/schedule";
+import type { Span } from "@/lib/trend";
 
 export const MOODS = [
   { score: -2, label: "Awful" },
@@ -62,14 +63,12 @@ export function useToday() {
   return timeZone ? dayKey(new Date(), timeZone) : undefined;
 }
 
-/** Check-ins from `days - 1` days ago through today, oldest first. */
-export function useScores(kind: CheckInKind, days = 1) {
-  const today = useToday();
-  const from = today && addDays(today, -(days - 1));
+/** Check-ins between two days, oldest first. The last range stays up while a new one loads. */
+export function useScores(kind: CheckInKind, { from, to }: Span) {
   return useQuery({
-    queryKey: [...keyOf(kind), from, today],
-    queryFn: async () => (await ok(client(kind).$get({ query: { from: from!, to: today! } }))).json(),
-    enabled: Boolean(today),
+    queryKey: [...keyOf(kind), from, to],
+    queryFn: async () => (await ok(client(kind).$get({ query: { from, to } }))).json(),
+    placeholderData: keepPreviousData,
   });
 }
 

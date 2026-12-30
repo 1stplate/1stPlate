@@ -7,7 +7,7 @@ import { accountState } from "./account-deletion";
 import { bearerOf, TOKEN_PREFIX, userForToken } from "./api-tokens";
 import { auth } from "./auth";
 import { db } from "./db";
-import { coachServer } from "./mcp";
+import { coachServer, MAX_MCP_BYTES } from "./mcp";
 import { MCP_SCOPES, mcpResource } from "./mcp-config";
 
 const { oauthConsent, user: userTable } = schema;
@@ -20,7 +20,7 @@ const rpcError = (status: number, message: string, headers?: HeadersInit) =>
 async function serve(request: Request, user: User) {
   if (accountState(user) !== "active") return rpcError(403, "This account is closed.");
   const origin = new URL(request.url).origin;
-  return createMcpHandler(() => coachServer(user, origin)).fetch(request);
+  return createMcpHandler(() => coachServer(user, origin), { maxRequestBodySize: MAX_MCP_BYTES }).fetch(request);
 }
 
 const resource = mcpResource();

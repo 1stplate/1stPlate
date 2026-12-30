@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { Icon } from "@/components/icons";
+import { SleepCheckIn } from "@/components/sleep";
+import { TrendBars, trendChange, TrendControls, useTrendSettings } from "@/components/trend-bars";
 import { Button, ErrorText, Textarea } from "@/components/ui";
 import { useRememberedOpen } from "@/lib/collapsed";
 import { addDays, dayLabel } from "@/lib/schedule";
@@ -16,6 +18,7 @@ import {
   useScores,
   useToday,
 } from "@/lib/mood";
+import { spanDays, type TrendSettings, trendSpan } from "@/lib/trend";
 
 /** Five buttons for a check-in's scores: mood −2 (awful) to 2 (great), stress −2 (very low) to 2 (very high). */
 export function ScorePicker({
@@ -59,18 +62,18 @@ export function ScorePicker({
 
 export const MoodPicker = (props: Omit<Parameters<typeof ScorePicker>[0], "kind">) => <ScorePicker kind="mood" {...props} />;
 
-const HISTORY_DAYS = 30;
 const KINDS: CheckInKind[] = ["mood", "stress"];
 
 /**
- * Readiness page: mood and stress for one day (today unless another is
- * picked). A check-in already logged shows as its 30-day trend; Change opens
- * it again. The section can be collapsed to its header.
+ * Readiness page: mood, stress and sleep for one day (today unless another is
+ * picked). One already logged shows as its trend; Change opens it again. The
+ * section can be collapsed to its header.
  */
 export function CheckIns() {
   const today = useToday();
   const [picked, setPicked] = useState<string | null>(null);
   const [open, toggle] = useRememberedOpen("1stplate:readiness-today-open");
+  const [trend, setTrend] = useTrendSettings();
   if (!today) return null;
   const day = picked ?? today;
   const pick = (d: string) => setPicked(d === today ? null : d);
@@ -99,13 +102,33 @@ export function CheckIns() {
           </>
         )}
       </div>
-      {open && KINDS.map((kind) => <CheckInCard key={`${kind}-${day}`} kind={kind} day={day} today={today} onPick={pick} />)}
+      {open && (
+        <>
+          <TrendControls settings={trend} today={today} onChange={setTrend} />
+          {KINDS.map((kind) => (
+            <CheckInCard key={`${kind}-${day}`} kind={kind} day={day} today={today} trend={trend} onPick={pick} />
+          ))}
+          <SleepCheckIn key={`sleep-${day}`} day={day} today={today} trend={trend} onPick={pick} />
+        </>
+      )}
     </section>
   );
 }
 
 /** One check-in: its trend once the day is logged, else the picker. Either can switch to the other. */
-function CheckInCard({ kind, day, today, onPick }: { kind: CheckInKind; day: string; today: string; onPick: (day: string) => void }) {
+function CheckInCard({
+  kind,
+  day,
+  today,
+  trend,
+  onPick,
+}: {
+  kind: CheckInKind;
+  day: string;
+  today: string;
+  trend: TrendSettings;
+  onPick: (day: string) => void;
+}) {
   const saved = useScoreOn(kind, day);
   // Null until the person switches: then the trend shows once the day is logged.
   const [view, setView] = useState<"log" | "trend" | null>(null);
@@ -117,7 +140,7 @@ function CheckInCard({ kind, day, today, onPick }: { kind: CheckInKind; day: str
     </button>
   );
   return shown === "trend" ? (
-    <History kind={kind} today={today} selected={day} onPick={onPick} action={switcher(saved.data ? "Change" : "Log", "log")} />
+    <History kind={kind} today={today} selected={day} picked={saved.data ?? null} trend={trend} onPick={onPick} action={switcher(saved.data ? "Change" : "Log", "log")} />
   ) : (
     <DayCheckIn kind={kind} day={day} today={today} onPicked={() => setView("log")} onTrend={() => setView("trend")} />
   );
@@ -192,34 +215,30 @@ function DayCheckIn({
   );
 }
 
-/**
- * One bar per day. Bars grow from a 0 line, up or down. The bad side is grey:
- * low mood, high stress. Empty days stay blank.
- */
+/** A check-in's trend, with the picked day's score and note. The bad side is grey: low mood, high stress. */
 function History({
   kind,
   today,
   selected,
+  picked,
+  trend,
   onPick,
   action,
 }: {
   kind: CheckInKind;
   today: string;
   selected: string;
+  /** The selected day's check-in. */
+  picked: { score: number; note: string | null } | null;
+  trend: TrendSettings;
   onPick: (day: string) => void;
   action?: React.ReactNode;
 }) {
   const { title, format, higherIsBetter, options } = CHECK_INS[kind];
-  const scores = useScores(kind, HISTORY_DAYS);
-  const days = scores.data ?? [];
-  const byDay = new Map(days.map((d) => [d.day, d]));
-  const keys = Array.from({ length: HISTORY_DAYS }, (_, i) => addDays(today, i - HISTORY_DAYS + 1));
-  const label = new Intl.DateTimeFormat(undefined, { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
-  const scored = days.filter((d) => d.day >= keys[0]);
-  const average = scored.length ? scored.reduce((n, d) => n + d.score, 0) / scored.length : null;
-  const browsing = selected !== today;
-  const picked = byDay.get(selected);
-  const top = options.at(-1)!.score;
+  const span = trendSpan(trend, today);
+  const scores = useScores(kind, span);
+  const values = (scores.data ?? []).filter((d) => d.day >= span.from && d.day <= span.to).map((d) => ({ day: d.day, value: d.score, note: d.note }));
+  const average = values.length ? values.reduce((n, d) => n + d.value, 0) / values.length : null;
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
@@ -236,38 +255,25 @@ function History({
         {action}
       </div>
       {picked?.note && <p className="text-sm text-muted">{picked.note}</p>}
-      <div className="relative flex h-24 gap-0.5" role="group" aria-label={`${title}: ${scored.length} check-ins in the last ${HISTORY_DAYS} days`}>
-        <span className="absolute inset-x-0 top-1/2 h-px bg-line" />
-        {keys.map((k) => {
-          const d = byDay.get(k);
-          const on = browsing && selected === k;
-          const style = d && { [d.score < 0 ? "top" : "bottom"]: "50%", height: `${Math.max(4, (Math.abs(d.score) / top) * 50)}%` };
-          const bad = d && (higherIsBetter ? d.score < 0 : d.score > 0);
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              aria-label={`${label.format(new Date(`${k}T00:00:00Z`))}: ${d ? `${format(d.score)} ${scoreLabel(kind, d.score)}${d.note ? ", has a note" : ""}` : "no check-in"}`}
-              onClick={() => onPick(k)}
-              className={`relative flex-1 rounded-sm ${on ? "bg-raised ring-1 ring-accent" : "hover:bg-raised"}`}
-            >
-              {d && (
-                <span
-                  className={`absolute inset-x-0 rounded-sm ${bad ? "bg-muted" : "bg-accent"} ${browsing && !on ? "opacity-40" : ""}`}
-                  style={style}
-                />
-              )}
-              {/* A dot marks days with a note. */}
-              {d?.note && <span className="absolute top-0 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground/50" />}
-            </button>
-          );
-        })}
-      </div>
+      <TrendBars
+        title={title}
+        values={values}
+        span={span}
+        min={options[0].score}
+        max={options.at(-1)!.score}
+        baseline={0}
+        line={trend.line}
+        selected={selected === today ? null : selected}
+        isBad={(v) => (higherIsBetter ? v < 0 : v > 0)}
+        describe={(v) => `${format(v, Number.isInteger(v) ? 0 : 1)} ${scoreLabel(kind, Math.round(v))}`}
+        onPick={onPick}
+      />
       <p className="font-mono text-xs text-muted">
-        {average === null
-          ? "No check-ins yet"
-          : `${HISTORY_DAYS}-day average ${format(average, 1)} (${scoreLabel(kind, Math.round(average)).toLowerCase()})`}
+        {scores.isPending
+          ? "Loading…"
+          : average === null
+            ? "No check-ins in these dates"
+            : `${spanDays(span)}-day average ${format(average, 1)} (${scoreLabel(kind, Math.round(average)).toLowerCase()})${trend.line ? trendChange(values, span, (v) => format(v, 1)) : ""}`}
       </p>
       <ErrorText>{scores.isError && "Could not load check-ins."}</ErrorText>
     </div>

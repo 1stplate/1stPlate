@@ -181,3 +181,27 @@ test("an exercise added elsewhere survives a change made here", async ({ page })
   await expect(page.getByRole("heading", { name: "Push-Up" })).toBeVisible();
   await expect.poll(async () => (await read()).exercises.map((e: { sets: { weightKg: number }[] }) => e.sets[0].weightKg)).toEqual([105, null]);
 });
+
+test("a template card opens its preview, its name opens the editor, and Move to lists folders", async ({ page }) => {
+  await page.request.post("/api/v1/templates", { data: { name: "Leg day", exercises: [] } });
+  await page.request.post("/api/v1/templates/folders", { data: { name: "Winter" } });
+  await page.goto("/fitness/workout");
+
+  await page.getByText("No exercises yet").click();
+  const preview = page.getByRole("dialog", { name: "Leg day preview" });
+  await expect(preview).toBeVisible();
+  await preview.getByRole("button", { name: "Close" }).click();
+
+  const menu = page.getByRole("menu");
+  await page.getByRole("button", { name: "Leg day options" }).click();
+  await expect(menu.getByRole("button", { name: "Winter" })).toHaveCount(0);
+  await menu.getByRole("button", { name: "Move to" }).click();
+  await expect(menu.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await menu.getByRole("button", { name: "Winter" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Winter (1)" })).toBeVisible();
+  await expect(preview).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Leg day" }).click();
+  await expect(page).toHaveURL(/\/fitness\/templates\/[0-9a-f-]+$/);
+});

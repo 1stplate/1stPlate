@@ -51,3 +51,34 @@ test("the health score says what to add, and links there", async ({ page }) => {
   await page.getByRole("link", { name: /Log three nights of sleep/ }).click();
   await expect(page.getByRole("heading", { name: "Sleep" })).toBeVisible();
 });
+
+test("sleep sits with mood and stress, with a trend for the dates picked", async ({ page }) => {
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  await page.request.patch("/api/v1/profile", { data: { timezone: "UTC" } });
+  for (const [ago, wake] of [[1, "07:00"], [2, "06:00"], [3, "05:00"], [40, "04:00"]] as const) {
+    const res = await page.request.put(`/api/v1/sleep/${day(ago)}`, { data: { bedAt: `${day(ago + 1)}T23:00:00Z`, wakeAt: `${day(ago)}T${wake}:00Z` } });
+    expect(res.ok()).toBe(true);
+  }
+  await page.goto("/readiness");
+  const sleep = page.getByRole("region", { name: "Check-ins" }).getByRole("region", { name: "Sleep" });
+  // Today isn't logged, so its form shows.
+  await expect(sleep.getByRole("button", { name: "Log last night" })).toBeVisible();
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(sleep.getByText(/Yesterday: \d+/)).toBeVisible();
+  await expect(sleep.getByRole("group", { name: "Sleep: 3 logged in 30 days" })).toBeVisible();
+  await expect(sleep.locator("[data-trend-line]")).toBeVisible();
+
+  await page.getByLabel("Trend line").uncheck();
+  await expect(sleep.locator("[data-trend-line]")).toHaveCount(0);
+  await page.getByLabel("Chart range").selectOption("90 days");
+  await expect(sleep.getByRole("group", { name: "Sleep: 4 logged in 90 days" })).toBeVisible();
+  await page.getByLabel("Chart range").selectOption("Custom dates");
+  await page.getByLabel("From", { exact: true }).fill(day(2));
+  await page.getByLabel("To", { exact: true }).fill(day(1));
+  await expect(sleep.getByRole("group", { name: "Sleep: 2 logged in 2 days" })).toBeVisible();
+
+  // The choice is kept.
+  await page.reload();
+  await expect(page.getByLabel("Chart range")).toHaveValue("custom");
+  await expect(page.getByLabel("Trend line")).not.toBeChecked();
+});
