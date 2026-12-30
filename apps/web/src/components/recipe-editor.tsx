@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "@/components/icons";
-import { Button, ErrorText, Field, Input, Select, selectAll, Textarea } from "@/components/ui";
+import { newStep, RecipeSteps } from "@/components/recipe-steps";
+import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { type Food, foodNote, formatGrams, formatKcal, servingLabel, useFoodSearch } from "@/lib/food";
 import { MACROS, macroLabels } from "@/lib/nutrition";
 import { useProfile } from "@/lib/profile";
@@ -53,11 +54,14 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
   const toUnit = (kg: number) => trim(massUnit === "oz" ? kg / OZ_KG : kg * 1000);
   const [cooked, setCooked] = useState(recipe?.cookedMassKg ? toUnit(recipe.cookedMassKg) : "");
   const [items, setItems] = useState<Item[]>(() => recipe?.ingredients.map((i) => toItem(i, massUnit)) ?? []);
-  const [steps, setSteps] = useState(recipe?.steps.join("\n") ?? "");
+  const [steps, setSteps] = useState(() => {
+    const saved = recipe?.steps.flatMap((text) => parseSteps(text)) ?? [];
+    return (saved.length > 0 ? saved : [""]).map((text) => newStep(text));
+  });
   const [adding, setAdding] = useState(!recipe);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const stepList = parseSteps(steps);
+  const stepList = steps.map((s) => s.text.trim()).filter(Boolean);
   const count = num(servings);
   const masses = items.map(massOf);
   const ingredientMass = masses.reduce((n, m) => n + (m > 0 ? m : 0), 0);
@@ -115,7 +119,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
           <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
             {items.map((item, i) => (
               <li key={item.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <span className="min-w-0 flex-1 basis-48">
+                <span className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] sm:basis-48">
                   <span className="block truncate text-sm font-medium">{item.food.name}</span>
                   <span className="block truncate font-mono text-xs text-muted">
                     {masses[i] > 0 ? `${item.food.massUnknown ? "" : `${formatGrams(masses[i])} g · `}${formatKcal((item.food.energyKcal * masses[i]) / 0.1)} kcal` : "–"}
@@ -127,7 +131,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
                   value={item.amount}
                   onFocus={selectAll}
                   onChange={(e) => update(item.key, { amount: e.target.value })}
-                  className="w-20!"
+                  className="order-1 w-20! sm:order-none"
                 />
                 <Select
                   aria-label={`${item.food.name} serving`}
@@ -138,7 +142,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
                     const fromMass = item.how === "g" || item.how === "oz";
                     update(item.key, { how: next, ...(toMass !== fromMass && { amount: next === "g" ? "100" : "1" }) });
                   }}
-                  className="max-w-48"
+                  className="order-1 min-w-0 flex-1 sm:order-none sm:max-w-48"
                 >
                   {item.food.servings.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -181,9 +185,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
         )}
       </section>
 
-      <Field label="Steps (optional, one per line)">
-        <Textarea rows={5} placeholder={"Soak the oats overnight\nTop with berries"} value={steps} onChange={(e) => setSteps(e.target.value)} />
-      </Field>
+      <RecipeSteps steps={steps} onChange={setSteps} />
 
       <Field label={`Cooked weight (${massUnit}, optional)`}>
         <Input
