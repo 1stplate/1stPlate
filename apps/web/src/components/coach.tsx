@@ -9,6 +9,7 @@ import { Button, ErrorText, PageHeader, SectionHeading, Textarea } from "@/compo
 import {
   type Change,
   type Chat,
+  coachReady,
   type CoachStatus,
   SendError,
   sendMessage,
@@ -32,14 +33,12 @@ const leftToday = (s: CoachStatus) => (s.ownKey || s.today.limit === null ? null
 export function CoachHome() {
   const status = useCoachStatus();
   const s = status.data;
-  // Pro or Athlete on this instance's key, or the person's own key.
-  const usable = !!s?.available && (s.ownKey || s.today.limit !== 0);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="AI coach" />
       {status.isPending && <p className="text-sm text-muted">Loading…</p>}
       <ErrorText>{status.isError && "Could not load the coach. Reload to try again."}</ErrorText>
-      {s && (usable && s.enabled ? <Chats status={s} /> : <AiSetup status={s} />)}
+      {s && (coachReady(s) ? <Chats status={s} /> : <AiSetup status={s} />)}
       {s?.enabled && <Settings />}
     </div>
   );
@@ -106,6 +105,7 @@ function Settings() {
   );
 }
 
+const aboutClient = (name: string) => [`How is ${name} doing this week?`, `What should ${name} work on next?`];
 const SUGGESTIONS = ["How did my training go this week?", "Am I on track for my goals?", "I had two eggs and toast for breakfast"];
 
 const ERRORS: Record<string, string> = {
@@ -205,7 +205,7 @@ export function ChatView({ id }: { id: string }) {
 
       {messages.length === 0 && !pending && (
         <div className="flex flex-wrap gap-2">
-          {SUGGESTIONS.map((s) => (
+          {(chat.data.clients[0] ? aboutClient(chat.data.clients[0].name) : SUGGESTIONS).map((s) => (
             <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-line px-3 py-1.5 text-sm hover:bg-raised">
               {s}
             </button>

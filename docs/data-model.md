@@ -37,6 +37,11 @@ chat removes it for good, not a soft delete. `profile.coach_enabled` says the
 person turned it on. The export has the person's words, the replies and the
 changes, not tool calls.
 
+`coach_chat_client` lists the clients whose data a coach's chat has read
+(`server/client-ai.ts`). A client allows it with `shares.ai`. When they turn
+off that or a part the AI can read, disconnect or close their account, those
+chats are deleted. API tokens and MCP apps can't see these chats or read clients.
+
 `ai_key` holds a person's own AI key, one per account: the provider
 (`anthropic`, or `openai` with an optional `base_url` for compatible servers),
 the model, and the key encrypted (`server/secret-box.ts`). The API and the

@@ -26,6 +26,8 @@ test("a new person signs up from a coach's invite, and gets a program", async ({
   await expect(them.getByLabel(/^Training/)).toBeChecked();
   await expect(them.getByLabel(/^Sleep/)).not.toBeChecked();
   await them.getByLabel(/^Sleep/).check();
+  await expect(them.getByLabel(/^Let their AI read this/)).not.toBeChecked();
+  await them.getByLabel(/^Let their AI read this/).check();
   await them.getByRole("button", { name: "Accept" }).click();
   await expect(them.getByText("Your coach", { exact: true })).toBeVisible();
 
@@ -33,6 +35,16 @@ test("a new person signs up from a coach's invite, and gets a program", async ({
   await page.getByRole("link", { name: /Robin Client/ }).click();
   await expect(page.getByRole("region", { name: "Sleep" })).toBeVisible();
   await expect(page.getByText(/Not shared with you: weight and body, food/)).toBeVisible();
+
+  // Ask the AI about them, when the server has one.
+  if ((await (await page.request.get("/api/v1/coach")).json()).available) {
+    await page.request.put("/api/v1/coach", { data: { enabled: true } });
+    await page.reload();
+    await page.getByRole("button", { name: "Ask AI about Robin Client" }).click();
+    await expect(page.getByRole("button", { name: "How is Robin Client doing this week?" })).toBeVisible();
+    await page.goto("/coach/people");
+    await page.getByRole("link", { name: /Robin Client/ }).click();
+  }
   await page.getByRole("combobox", { name: /^Program/ }).selectOption({ label: "Coach block" });
   await page.getByRole("button", { name: "Assign program" }).click();
   await page.getByRole("link", { name: /Coach block/ }).click();

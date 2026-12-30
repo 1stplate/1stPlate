@@ -86,7 +86,8 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   the dashboard ([#195](https://github.com/1stplate/1stplate/issues/195)).
 - People, next to the AI coach under Coach: connect by a private invite link. Buddies see
   each other's workouts. A coach sees what the client shares and can assign
-  workouts and programs.
+  workouts and programs. If the client allows it, the coach can ask their AI
+  about them ([#219](https://github.com/1stplate/1stplate/issues/219)).
 - Trend weight (smoothed weigh-ins) on the Body tile, and expenditure
   (calories a day to hold your weight, from the last 4 weeks of food and
   weigh-ins) on the Nutrition page

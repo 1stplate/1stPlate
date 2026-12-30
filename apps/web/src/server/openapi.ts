@@ -173,7 +173,7 @@ const DOCS: Record<string, Doc> = {
   "GET /coach": { summary: "AI coach: whether it is available and on, and today's messages", description: "A `today.limit` of 0 means the plan doesn't include it on this instance." },
   "PUT /coach": { summary: "Turn the AI coach on or off", description: "While on, messages and the data the coach reads go to the AI model." },
   "GET /coach/chats": { summary: "Coach chats, newest first" },
-  "POST /coach/chats": { summary: "Start a chat" },
+  "POST /coach/chats": { summary: "Start a chat", description: "Tokens can't start or read chats about a client." },
   "DELETE /coach/chats": { summary: "Delete every chat for good" },
   "GET /coach/chats/{id}": { summary: "A chat: your messages and the coach's replies, with the changes it made" },
   "DELETE /coach/chats/{id}": { summary: "Delete a chat for good" },

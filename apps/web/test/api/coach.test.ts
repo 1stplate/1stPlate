@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { after, before, test } from "node:test";
-import { type Client, signUp } from "./client.ts";
+import { type Client, origin, signUp } from "./client.ts";
 
 /**
  * The AI coach against a stand-in for the Anthropic API that streams scripted
@@ -10,7 +10,7 @@ import { type Client, signUp } from "./client.ts";
  */
 const stubUrl = new URL(process.env.ANTHROPIC_BASE_URL ?? "http://127.0.0.1:4010");
 
-type Reply = { text?: string; tools?: { name: string; input: unknown }[] };
+type Reply = { before?: () => Promise<unknown>; text?: string; tools?: { name: string; input: unknown }[] };
 /** What the stub streams next, one per model call, and the requests it was sent. */
 let replies: Reply[] = [];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- request bodies are checked with asserts
@@ -81,7 +81,7 @@ before(async () => {
   stub = createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
+    req.on("end", async () => {
       // Checking a key before it's saved.
       if (req.method === "GET") {
         if (req.url === "/openrouter/models") return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: OPENROUTER_MODELS }));
@@ -101,6 +101,7 @@ before(async () => {
         return res.end(openAiSse(replies.shift() ?? { text: "Done." }));
       }
       const reply = replies.shift() ?? { text: "Done." };
+      await reply.before?.();
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(sse(reply, request.model));
     });
@@ -409,4 +410,115 @@ test("coach: signing in with OpenRouter", async (t) => {
   assert.equal((await own.call("PUT", "/ai-key", { provider: "openai", key: BROKE_KEY, baseUrl, model: "new/chat" })).status, 200);
   const broke = await send(chat, "Hello?", own);
   assert.equal(broke.events.find((e) => e.event === "error")?.data.error, "own_key_credit");
+});
+
+const CLIENT_TOOLS = /^(list_clients|list_client_|get_client_)/;
+const toolNames = (request: { tools: { name: string }[] }) => request.tools.map((t) => t.name).filter((n) => CLIENT_TOOLS.test(n));
+/** Connects `client` to a new coach whose AI is on. */
+async function coaching(shares: Record<string, boolean>) {
+  const [coach, client] = await Promise.all([signUp(), signUp()]);
+  await coach.call("PUT", "/coach", { enabled: true });
+  const invite = (await coach.call("POST", "/people/invites", { kind: "client" })).body;
+  const all = { training: false, body: false, sleep: false, food: false, mood: false, photos: false, ...shares };
+  const link = await client.call("POST", "/people/invites/accept", { token: invite.url.split("#")[1], shares: all });
+  assert.equal(link.status, 201, JSON.stringify(link.body));
+  await client.call("POST", "/measurements", { metric: "body_mass", value: 81.25 });
+  return { coach, client, id: link.body.id as string, all };
+}
+/** Runs one tool in a chat and returns its result as the model was sent it. */
+async function runInChat(coach: Client, chat: string, name: string, input: unknown) {
+  requests = [];
+  replies = [{ tools: [{ name, input }] }, { text: "OK." }];
+  await send(chat, "How are they doing?", coach);
+  return requests[1].messages.at(-1).content[0] as { is_error?: boolean; content: string };
+}
+
+test("coach: reads a client only when they allow it, and only what they share", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const { coach, client, id, all } = await coaching({ training: true, body: true, photos: true });
+  const body = { clientId: id, part: "body" };
+
+  // Shared with the coach, but not with their AI.
+  let chat = await newChat(coach);
+  assert.equal((await runInChat(coach, chat, "list_clients", {})).content, "[]");
+  assert.equal((await runInChat(coach, chat, "get_client_records", body)).is_error, true);
+  assert.equal((await coach.call("POST", "/coach/chats", { clientId: id })).status, 404);
+
+  // Only the client can turn it on.
+  assert.equal((await coach.call("PATCH", `/people/${id}`, { shares: { ...all, ai: true } })).status, 404);
+  assert.equal((await client.call("PATCH", `/people/${id}`, { shares: { ...all, ai: true } })).body.shares.ai, true);
+  // An app from before the switch existed leaves it alone.
+  assert.equal((await client.call("PATCH", `/people/${id}`, { shares: all })).body.shares.ai, true);
+
+  const made = await coach.call("POST", "/coach/chats", { clientId: id });
+  assert.equal(made.status, 201);
+  chat = made.body.id;
+  assert.match((await runInChat(coach, chat, "get_client_records", body)).content, /81\.25/);
+  assert.match(requests[0].messages[0].content[0].text, new RegExp(`Clients in this chat: .*${id}`));
+  assert.deepEqual(JSON.parse((await runInChat(coach, chat, "list_clients", {})).content), [{ clientId: id, name: "API Test", shares: ["training", "body"] }]);
+  assert.deepEqual(JSON.parse((await runInChat(coach, chat, "list_client_workouts", { clientId: id })).content), []);
+  // Not shared, and photos never.
+  assert.equal((await runInChat(coach, chat, "get_client_records", { clientId: id, part: "sleep" })).is_error, true);
+  assert.equal((await runInChat(coach, chat, "get_client_records", { clientId: id, part: "photos" })).is_error, true);
+
+  // The client can't read their coach, and someone else can't use the link.
+  const other = await coaching({ training: true, ai: true });
+  assert.equal((await runInChat(other.coach, await newChat(other.coach), "get_client_records", body)).is_error, true);
+  await client.call("PUT", "/coach", { enabled: true });
+  requests = [];
+  await send(await newChat(client), "Hi", client);
+  assert.deepEqual(toolNames(requests[0]), []);
+});
+
+test("coach: tokens can't reach clients or chats about them", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const { coach, id } = await coaching({ body: true, ai: true });
+  const about = (await coach.call("POST", "/coach/chats", { clientId: id })).body.id as string;
+  const plain = await newChat(coach);
+  const { token } = (await coach.call("POST", "/connections/tokens", { name: "script", expiresInDays: null })).body;
+  const asToken = (method: string, path: string, body?: unknown) =>
+    fetch(`${origin}/api/v1${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+
+  assert.deepEqual(((await (await asToken("GET", "/coach/chats")).json()) as { id: string }[]).map((c) => c.id), [plain]);
+  assert.equal((await asToken("GET", `/coach/chats/${about}`)).status, 404);
+  assert.equal((await asToken("POST", `/coach/chats/${about}/messages`, { text: "Hi" })).status, 404);
+  assert.equal((await asToken("POST", "/coach/chats", { clientId: id })).status, 403);
+  requests = [];
+  replies = [{ tools: [{ name: "get_client_records", input: { clientId: id, part: "body" } }] }, { text: "OK." }];
+  await (await asToken("POST", `/coach/chats/${plain}/messages`, { text: "Hi" })).text();
+  assert.deepEqual(toolNames(requests[0]), []);
+  assert.match(requests[1].messages.at(-1).content[0].content, /No tool named/);
+});
+
+test("coach: chats about a client go when they stop sharing", async (t) => {
+  if (!available) return t.skip("ANTHROPIC_API_KEY not set on the server");
+  const start = { training: true, body: true, photos: true, ai: true };
+  const ways: Record<string, (x: Awaited<ReturnType<typeof coaching>>) => Promise<{ status: number }>> = {
+    "AI off": ({ client, id, all }) => client.call("PATCH", `/people/${id}`, { shares: { ...all, ai: false } }),
+    "a part off": ({ client, id, all }) => client.call("PATCH", `/people/${id}`, { shares: { ...all, body: false } }),
+    disconnected: ({ coach, id }) => coach.call("DELETE", `/people/${id}`),
+    "account closed": ({ client }) => client.call("POST", "/account/delete", { password: "correct-horse-9" }),
+  };
+  for (const [name, stop] of Object.entries(ways)) {
+    const x = await coaching(start);
+    const plain = await newChat(x.coach);
+    const chat = await newChat(x.coach);
+    await runInChat(x.coach, chat, "get_client_records", { clientId: x.id, part: "body" });
+    // The AI can't see photos, so turning them off changes nothing.
+    if (name === "AI off") await x.client.call("PATCH", `/people/${x.id}`, { shares: { ...x.all, photos: false } });
+    assert.equal((await x.coach.call("GET", `/coach/chats/${chat}`)).status, 200, name);
+    assert.ok((await stop(x)).status < 300, name);
+    assert.equal((await x.coach.call("GET", `/coach/chats/${chat}`)).status, 404, name);
+    assert.equal((await x.coach.call("GET", `/coach/chats/${plain}`)).status, 200, name);
+  }
+
+  // In the middle of an answer: nothing of it is kept.
+  const x = await coaching(start);
+  const chat = await newChat(x.coach);
+  replies = [
+    { tools: [{ name: "get_client_records", input: { clientId: x.id, part: "body" } }] },
+    { before: () => x.client.call("PATCH", `/people/${x.id}`, { shares: { ...x.all, ai: false } }), text: "They weigh 81." },
+  ];
+  assert.equal((await send(chat, "How are they?", x.coach)).events.at(-1)?.event, "error");
+  assert.equal((await x.coach.call("GET", `/coach/chats/${chat}`)).status, 404);
 });

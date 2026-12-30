@@ -3,8 +3,8 @@ import { check, index, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uui
 import { user } from "./auth.ts";
 import { id, syncColumns } from "./_shared.ts";
 
-/** What a client lets their coach see. */
-export type Shares = { training: boolean; body: boolean; sleep: boolean; food: boolean; mood: boolean; photos: boolean };
+/** What a client lets their coach see. `ai`: the coach's AI may read it too, except photos. */
+export type Shares = { training: boolean; body: boolean; sleep: boolean; food: boolean; mood: boolean; photos: boolean; ai?: boolean };
 
 /** What the person who accepts becomes to the person who invited them. */
 export const inviteKind = pgEnum("invite_kind", ["buddy", "coach", "client"]);

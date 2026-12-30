@@ -8,9 +8,13 @@ export const SHARES = [
   { id: "photos", label: "Progress photos", note: "All of them." },
 ] as const;
 
+/** Lets the coach's AI read what is ticked too. */
+export const AI_SHARE = { id: "ai", label: "Let their AI read this", note: "Sends it to the AI your coach picks. Never photos." } as const;
+
 export type ShareId = (typeof SHARES)[number]["id"];
-export type Shares = Record<ShareId, boolean>;
-export const DEFAULT_SHARES: Shares = { training: true, body: false, sleep: false, food: false, mood: false, photos: false };
+/** `ai`: the coach's AI may read what is shared too, except photos. Off until the client turns it on. */
+export type Shares = Record<ShareId, boolean> & { ai?: boolean };
+export const DEFAULT_SHARES: Required<Shares> = { training: true, body: false, sleep: false, food: false, mood: false, photos: false, ai: false };
 
 export const INVITE_DAYS = 7;
 /** Holds an invite while someone signs in or signs up. */

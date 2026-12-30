@@ -11,6 +11,7 @@ import { SharePicker } from "@/components/share-picker";
 import { Button, ErrorText, Field, Input, Select } from "@/components/ui";
 import { WorkoutList } from "@/components/workout-list";
 import { WorkoutSummary } from "@/components/workout-summary";
+import { coachReady, useCoachStatus, useNewChat } from "@/lib/coach";
 import { formatGrams, formatKcal } from "@/lib/food";
 import { formatDay } from "@/lib/goals";
 import { METRICS } from "@/lib/metrics";
@@ -103,6 +104,7 @@ function Sharing({ person: p }: { person: Person }) {
     <section aria-label="Sharing" className={`flex flex-col gap-2 p-4 md:p-5 ${card}`}>
       <SharePicker value={shares} disabled={share.isPending} onChange={(next) => share.mutate({ id: p.id, shares: next })} />
       <p className="text-xs text-muted">Changes save right away. Programs they add are under Fitness.</p>
+      {shares.ai && <p className="text-xs text-muted">Turning something off deletes their AI chats about you.</p>}
       <ErrorText>{share.isError && "Could not save. Try again."}</ErrorText>
     </section>
   );
@@ -125,11 +127,30 @@ function Workouts({ person: p }: { person: Person }) {
   );
 }
 
+/** Starts a chat with the person's AI coach about this client. */
+function AskAi({ person: p }: { person: Person }) {
+  const router = useRouter();
+  const status = useCoachStatus().data;
+  const create = useNewChat();
+  if (!p.shares?.ai) return <p className="text-sm text-muted">Your AI can&apos;t read their data unless they turn it on.</p>;
+  if (!status) return null;
+  const ask = () => (coachReady(status) ? create.mutate(p.id, { onSuccess: (chat) => router.push(`/coach/${chat.id}`) }) : router.push("/coach"));
+  return (
+    <div className="flex flex-col gap-2">
+      <Button type="button" className="self-start" disabled={create.isPending} onClick={ask}>
+        Ask AI about {p.name}
+      </Button>
+      <ErrorText>{create.isError && "Could not start a chat. Try again."}</ErrorText>
+    </div>
+  );
+}
+
 function Client({ person: p, unit }: { person: Person; unit: UnitSystem }) {
   const s = p.shares ?? DEFAULT_SHARES;
   const hidden = SHARES.filter((x) => !s[x.id]);
   return (
     <>
+      <AskAi person={p} />
       {s.training && <Assign person={p} />}
       {s.training && <Programs person={p} />}
       {s.body && <Body person={p} unit={unit} />}

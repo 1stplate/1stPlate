@@ -3,6 +3,7 @@
 // instrumentation, which is not bundled with the react-server condition.
 import { schema } from "@1stplate/db";
 import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import { deleteChatsAboutUser } from "./client-ai";
 import { db } from "./db";
 import { mediaStorage } from "./media-storage";
 
@@ -77,6 +78,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * they would stop the delete.
  */
 async function deleteUser(tx: Tx, id: string) {
+  await deleteChatsAboutUser(tx, id);
   await tx.delete(workout).where(eq(workout.userId, id));
   await tx.delete(template).where(eq(template.userId, id));
   await tx.delete(goal).where(eq(goal.userId, id));

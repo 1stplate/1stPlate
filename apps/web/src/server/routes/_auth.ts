@@ -7,26 +7,31 @@ import { limitUser } from "./_rate-limit";
 
 type Session = typeof auth.$Infer.Session;
 type User = Session["user"];
-/** `via`: how the caller signed in. Token callers can't manage the account itself. */
-export type AuthEnv = { Variables: { user: User; via: "session" | "token" } };
+/**
+ * `via`: how the caller signed in. Token callers can't manage the account
+ * itself. `clients` is the in-app coach reading the person's clients: only
+ * the people routes let it in, and only to read.
+ */
+type Via = "session" | "token" | "clients";
+export type AuthEnv = { Variables: { user: User; via: Via } };
 
 /**
  * Requests the MCP server makes to this API on a user's behalf. Keyed by the
  * Request object itself, which only server code can hold, so nothing from
  * outside can claim to be one.
  */
-const internal = new WeakMap<Request, User>();
+const internal = new WeakMap<Request, { user: User; via: Via }>();
 
-/** Marks a request built by the MCP server as coming from `user`. */
-export function asUser(request: Request, user: User) {
-  internal.set(request, user);
+/** Marks a request built by the MCP server or the in-app coach as coming from `user`. */
+export function asUser(request: Request, user: User, via: "token" | "clients" = "token") {
+  internal.set(request, { user, via });
   return request;
 }
 
 /** Who a request is from: an internal MCP call, a personal access token, or a session cookie. */
-async function callerOf(request: Request): Promise<{ user: User; via: "session" | "token" } | null> {
+async function callerOf(request: Request): Promise<{ user: User; via: Via } | null> {
   const inside = internal.get(request);
-  if (inside) return { user: inside, via: "token" };
+  if (inside) return inside;
   const bearer = bearerOf(request.headers);
   if (bearer) {
     const user = await userForToken(bearer);

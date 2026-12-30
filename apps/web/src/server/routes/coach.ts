@@ -1,22 +1,26 @@
 import { schema } from "@1stplate/db";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notExists } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { beginTurn, type ChangeView, changeView, coachAvailable, coachModel, DEFAULT_COACH_MODEL, coachUsedToday, isRunning, runTurn, settleDelete, undoChange } from "../coach";
 import { ownKey, providerName } from "../ai";
+import { chatClients, openClient } from "../client-ai";
 import { db } from "../db";
 import { getPlan } from "../plans";
 import { type AuthEnv, requireUser } from "./_auth";
+import { ApiError } from "./_shared";
 import { validate } from "./_validate";
 
-const { coachChange, coachChat, coachMessage, profile } = schema;
+const { coachChange, coachChat, coachChatClient, coachMessage, profile } = schema;
 
 const idParam = z.object({ id: z.uuid() });
 
 /** Request shapes. */
 export const coachInput = {
   settings: z.object({ enabled: z.boolean() }),
+  /** `clientId`: a client (from /people) the chat is about. */
+  chat: z.object({ clientId: z.uuid().optional() }),
   message: z.object({ text: z.string().trim().min(1).max(4000) }),
 };
 
@@ -44,7 +48,13 @@ async function load(userId: string) {
   return { status, own };
 }
 
-const ownedChat = (userId: string, id: string) => and(eq(coachChat.id, id), eq(coachChat.userId, userId));
+/** The caller's chats. Ones that read a client's data are only for the person signed in, not for tokens. */
+const chatsOf = ({ user, via }: AuthEnv["Variables"]) =>
+  and(
+    eq(coachChat.userId, user.id),
+    via === "session" ? undefined : notExists(db.select({ id: coachChatClient.chatId }).from(coachChatClient).where(eq(coachChatClient.chatId, coachChat.id))),
+  );
+const ownedChat = (caller: AuthEnv["Variables"], id: string) => and(eq(coachChat.id, id), chatsOf(caller));
 const ownedChange = (userId: string, id: string) => and(eq(coachChange.id, id), eq(coachChange.userId, userId));
 
 type Shown = { role: "user" | "assistant"; text: string; createdAt: Date; changes: ChangeView[] };
@@ -85,6 +95,10 @@ async function readChat(chatId: string) {
 
 /** The in-app AI coach: settings, chats, and the changes it made. */
 export const coachRoutes = new Hono<AuthEnv>()
+  .onError((err, c) => {
+    if (err instanceof ApiError) return c.json({ error: err.code }, err.status);
+    throw err;
+  })
   .use(requireUser)
   .get("/", async (c) => c.json((await load(c.get("user").id)).status, 200))
   .put("/", validate("json", coachInput.settings), async (c) => {
@@ -102,15 +116,22 @@ export const coachRoutes = new Hono<AuthEnv>()
     const rows = await db
       .select({ id: coachChat.id, kind: coachChat.kind, title: coachChat.title, createdAt: coachChat.createdAt, updatedAt: coachChat.updatedAt })
       .from(coachChat)
-      .where(eq(coachChat.userId, c.get("user").id))
+      .where(chatsOf(c.var))
       .orderBy(desc(coachChat.updatedAt));
     return c.json(rows, 200);
   })
-  .post("/chats", async (c) => {
-    const [row] = await db
-      .insert(coachChat)
-      .values({ userId: c.get("user").id })
-      .returning({ id: coachChat.id, kind: coachChat.kind, title: coachChat.title, createdAt: coachChat.createdAt, updatedAt: coachChat.updatedAt });
+  .post("/chats", validate("json", coachInput.chat), async (c) => {
+    const userId = c.get("user").id;
+    const { clientId } = c.req.valid("json");
+    if (clientId && c.get("via") !== "session") return c.json({ error: "session_required" }, 403);
+    const row = await db.transaction(async (tx) => {
+      const [chat] = await tx
+        .insert(coachChat)
+        .values({ userId })
+        .returning({ id: coachChat.id, kind: coachChat.kind, title: coachChat.title, createdAt: coachChat.createdAt, updatedAt: coachChat.updatedAt });
+      if (clientId && !(await openClient(tx, userId, chat.id, clientId))) throw new ApiError(404, "not_found");
+      return chat;
+    });
     return c.json(row, 201);
   })
   // Deletes every chat for good.
@@ -123,13 +144,13 @@ export const coachRoutes = new Hono<AuthEnv>()
     const [chat] = await db
       .select({ id: coachChat.id, kind: coachChat.kind, title: coachChat.title, createdAt: coachChat.createdAt, updatedAt: coachChat.updatedAt })
       .from(coachChat)
-      .where(ownedChat(c.get("user").id, id));
+      .where(ownedChat(c.var, id));
     if (!chat) return c.json({ error: "not_found" }, 404);
-    return c.json({ ...chat, running: isRunning(id), messages: await readChat(id) }, 200);
+    return c.json({ ...chat, clients: await chatClients(id), running: isRunning(id), messages: await readChat(id) }, 200);
   })
   // Deletes the chat and its messages for good.
   .delete("/chats/:id", validate("param", idParam), async (c) => {
-    const [row] = await db.delete(coachChat).where(ownedChat(c.get("user").id, c.req.valid("param").id)).returning({ id: coachChat.id });
+    const [row] = await db.delete(coachChat).where(ownedChat(c.var, c.req.valid("param").id)).returning({ id: coachChat.id });
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   })
@@ -138,9 +159,9 @@ export const coachRoutes = new Hono<AuthEnv>()
   .post("/chats/:id/messages", validate("param", idParam), validate("json", coachInput.message), async (c) => {
     const user = c.get("user");
     const { id } = c.req.valid("param");
-    const [chat] = await db.select({ id: coachChat.id }).from(coachChat).where(ownedChat(user.id, id));
+    const [chat] = await db.select({ id: coachChat.id }).from(coachChat).where(ownedChat(c.var, id));
     if (!chat) return c.json({ error: "not_found" }, 404);
-      const { status: s, own } = await load(user.id);
+    const { status: s, own } = await load(user.id);
     if (!s.available) return c.json({ error: "coach_unavailable" }, 503);
     if (!s.enabled) return c.json({ error: "coach_off" }, 403);
     if (!own && s.today.limit === 0) return c.json({ error: "coach_needs_plan" }, 403);
@@ -162,7 +183,7 @@ export const coachRoutes = new Hono<AuthEnv>()
       const emit = (e: Parameters<Parameters<typeof runTurn>[0]["emit"]>[0]) => {
         sending = sending.then(() => stream.writeSSE({ event: e.type, data: JSON.stringify(e) })).catch(() => {});
       };
-      await runTurn({ user, origin, chatId: id, key: own, emit });
+      await runTurn({ user, origin, chatId: id, key: own, signedIn: c.get("via") === "session", emit });
       await sending;
     });
   })
