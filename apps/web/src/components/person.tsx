@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { ProgramEditor } from "@/components/program-editor";
 import { SeasonBar } from "@/components/program-parts";
+import { ProgramWeeks } from "@/components/program-weeks";
 import { programStatus } from "@/components/programs";
 import { showMetric } from "@/components/measurements";
 import { SharePicker } from "@/components/share-picker";
@@ -29,14 +30,13 @@ import {
   usePersonWorkouts,
 } from "@/lib/people-data";
 import { useProfile } from "@/lib/profile";
-import { sessionLine, usePrograms } from "@/lib/program-data";
+import { usePrograms } from "@/lib/program-data";
 import { nextMonday, weekOn } from "@/lib/programs";
-import { addDays, dayKey } from "@/lib/schedule";
+import { dayKey } from "@/lib/schedule";
 import { formatHours } from "@/lib/sleep";
 import { useTemplates } from "@/lib/templates";
 import type { UnitSystem } from "@/lib/units";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const card = "rounded-xl border border-line bg-surface";
 
 function Back({ href, children }: { href: string; children: ReactNode }) {
@@ -490,38 +490,19 @@ export function PersonProgram({ id, programId }: { id: string; programId: string
       </header>
       {p.notes && <p className="text-sm whitespace-pre-line text-muted">{p.notes}</p>}
       <SeasonBar phases={p.phases} weeks={p.weeks} week={week} />
-      <ol className="flex flex-col gap-4">
-        {Array.from({ length: p.weeks }, (_, w) => {
-          const sessions = p.sessions.filter((s) => s.week === w);
-          if (sessions.length === 0) return null;
-          return (
-            <li key={w} className={`flex flex-col gap-1 p-4 ${card}`}>
-              <h2 className="text-sm font-semibold">
-                Week {w + 1}
-                {p.startDay && <span className="font-normal text-muted"> · {formatDay(addDays(p.startDay, w * 7))}</span>}
-              </h2>
-              <ul className="divide-y divide-line">
-                {sessions.map((s) => (
-                  <li key={s.id} className="flex items-start gap-3 py-2 text-sm">
-                    <span className="w-9 shrink-0 font-mono text-xs leading-5 text-muted">{WEEKDAYS[s.weekday]}</span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-medium">{s.name}</span>
-                      <span className="text-muted">{sessionLine(s, unit)}</span>
-                    </span>
-                    {s.workoutId ? (
-                      <Link href={`${PEOPLE_PATH}/${id}/workouts/${s.workoutId}`} className="font-medium text-accent">
-                        Done
-                      </Link>
-                    ) : (
-                      s.done && <span className="text-accent">Done</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ol>
+      <ProgramWeeks
+        program={p}
+        unit={unit}
+        end={(s) =>
+          s.workoutId ? (
+            <Link href={`${PEOPLE_PATH}/${id}/workouts/${s.workoutId}`} className="font-medium text-accent">
+              Done
+            </Link>
+          ) : (
+            s.done && <span className="text-accent">Done</span>
+          )
+        }
+      />
       {p.mine &&
         (asking ? (
           <div className="flex flex-wrap items-center gap-3">

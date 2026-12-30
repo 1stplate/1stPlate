@@ -42,6 +42,23 @@ test("a new person signs up from a coach's invite, and gets a program", async ({
     await page.reload();
     await page.getByRole("button", { name: "Ask AI about Robin Client" }).click();
     await expect(page.getByRole("button", { name: "How is Robin Client doing this week?" })).toBeVisible();
+
+    // It drafts a program. Robin sees it only once it's assigned.
+    await page.getByRole("button", { name: "Draft a 4-week program for Robin Client" }).click();
+    await expect(page.getByText("It's ready for you to review.")).toBeVisible();
+    await page.getByRole("link", { name: "Review" }).click();
+    await expect(page.getByRole("heading", { name: "Strength base" })).toBeVisible();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Robin's base");
+    await page.getByRole("button", { name: "Save program" }).click();
+    await expect(page.getByRole("heading", { name: "Robin's base" })).toBeVisible();
+    await them.goto("/fitness/programs");
+    await expect(them.getByRole("heading", { name: "Programs" }).first()).toBeVisible();
+    await expect(them.getByText("Robin's base")).toHaveCount(0);
+    await page.getByRole("button", { name: "Assign to Robin Client" }).click();
+    await expect(page.getByRole("link", { name: /Robin's base/ })).toBeVisible();
+    await them.reload();
+    await expect(them.getByText("Robin's base").first()).toBeVisible();
     await page.goto("/coach/people");
     await page.getByRole("link", { name: /Robin Client/ }).click();
   }

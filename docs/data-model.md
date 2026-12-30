@@ -32,7 +32,8 @@ all trigger them.
 The in-app coach keeps `coach_chat` (one conversation), `coach_message`
 (each turn exactly as sent to or from the model, so it replays unchanged;
 `text` is what the person sees) and `coach_change` (each change it made, with
-the API calls that undo it, or a delete waiting to be confirmed). Deleting a
+the API calls that undo it, or a delete or a client's program draft waiting to
+be confirmed; `server/program-drafts.ts`). Deleting a
 chat removes it for good, not a soft delete. `profile.coach_enabled` says the
 person turned it on. The export has the person's words, the replies and the
 changes, not tool calls.

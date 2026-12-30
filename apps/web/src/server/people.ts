@@ -4,9 +4,11 @@ import { schema } from "@1stplate/db";
 import { and, eq, isNull, ne, or } from "drizzle-orm";
 import type { ShareId, Shares } from "@/lib/people";
 import { db } from "./db";
+import { sendPush } from "./notifications";
 import { ApiError, type Tx } from "./routes/_shared";
-import type { ProgramContent } from "./routes/programs";
+import { createProgram, type ProgramContent } from "./routes/programs";
 import { createTemplate, readTemplate } from "./routes/templates";
+import { emit } from "./webhooks";
 
 const { exercise, personLink, template, templateFolder, user } = schema;
 
@@ -135,4 +137,20 @@ export async function forClient(tx: Tx, ids: Ids, coachName: string, content: Pr
       blocks: s.blocks.map((b) => ({ ...b, exerciseId: exercises.get(b.exerciseId)! })),
     })),
   };
+}
+
+/** Tells the client's devices and webhooks. Never holds up or fails the coach's request. */
+export function tell(clientId: string, body: string, url: string, event: "program.created" | "program.updated" | "program.deleted" | "template.created", data: unknown) {
+  sendPush(clientId, { title: "From your coach", body, url }).catch((e) => console.error("push failed", e));
+  emit(clientId, event, data).catch((e) => console.error("webhook emit failed", e));
+}
+
+/** Gives a client a copy of a program and tells them. Only while they share training. */
+export async function assignProgram(coach: { id: string; name: string }, linkId: string, content: ProgramContent) {
+  const them = await personFor(coach.id, linkId, "training");
+  const row = await db.transaction(async (tx) =>
+    createProgram(tx, them.id, { ...(await forClient(tx, { from: coach.id, to: them.id }, coach.name, content)), coachLinkId: them.linkId }),
+  );
+  tell(them.id, `${coach.name} added a program: ${row.name}`, `/fitness/programs/${row.id}`, "program.created", row);
+  return row;
 }

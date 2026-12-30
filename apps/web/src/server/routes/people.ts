@@ -6,19 +6,17 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import { GOAL_METRICS } from "@/lib/metrics";
 import { DEFAULT_SHARES, INVITE_DAYS } from "@/lib/people";
-import { mondayOf } from "@/lib/programs";
 import { addDays, dayKey } from "@/lib/schedule";
 import { AI_PARTS, deleteChatsAbout } from "../client-ai";
 import { db } from "../db";
 import { sendPush } from "../notifications";
-import { forClient, giveTemplate, hashInvite, linksOf, newInviteToken, personFor, type Role } from "../people";
-import { emit } from "../webhooks";
+import { assignProgram, forClient, giveTemplate, hashInvite, linksOf, newInviteToken, personFor, type Role, tell } from "../people";
 import { type AuthEnv, requireUser, sessionOnly } from "./_auth";
 import { ApiError, timeZoneOf, day } from "./_shared";
 import { validate as zValidator } from "./_validate";
 import { latestMeasurements } from "./measurements";
 import { photoFile, readyPhotos } from "./photos";
-import { createProgram, listPrograms, programInput, readProgram, saveProgram } from "./programs";
+import { listPrograms, programInput, readProgram, saveProgram } from "./programs";
 import { readNights } from "./sleep";
 import { listWorkouts, readWorkout } from "./workouts";
 
@@ -70,12 +68,6 @@ async function checkAssigned(clientId: string, linkId: string, programId: string
     .from(program)
     .where(and(eq(program.id, programId), eq(program.userId, clientId), assignedThrough(linkId), isNull(program.deletedAt)));
   if (!row) throw new ApiError(404, "not_found");
-}
-
-/** Tells the client's devices and webhooks. Never holds up or fails the coach's request. */
-function tell(clientId: string, body: string, url: string, event: "program.created" | "program.updated" | "program.deleted" | "template.created", data: unknown) {
-  sendPush(clientId, { title: "From your coach", body, url }).catch((e) => console.error("push failed", e));
-  emit(clientId, event, data).catch((e) => console.error("webhook emit failed", e));
 }
 
 /** The last `days` days, ending today where the person is. */
@@ -289,26 +281,22 @@ export const peopleRoutes = new Hono<AuthEnv>()
     const { programId, startDay } = c.req.valid("json");
     const source = await readProgram(db, me.id, programId);
     if (!source) return c.json({ error: "not_found" }, 404);
-    const row = await db.transaction(async (tx) => {
-      const content = await forClient(tx, { from: me.id, to: them.id }, me.name, {
-        name: source.name,
-        notes: source.notes,
-        weeks: source.weeks,
-        phases: source.phases,
-        startDay: startDay && mondayOf(startDay),
-        eventId: null,
-        sessions: source.sessions.map(({ week, weekday, name, notes, templateId, blocks }) => ({
-          week,
-          weekday,
-          name,
-          notes,
-          templateId,
-          blocks: blocks.map(({ exerciseId, sets, reps, percent, durationS, distanceM, notes }) => ({ exerciseId, sets, reps, percent, durationS, distanceM, notes })),
-        })),
-      });
-      return createProgram(tx, them.id, { ...content, coachLinkId: them.linkId });
+    const row = await assignProgram(me, them.linkId, {
+      name: source.name,
+      notes: source.notes,
+      weeks: source.weeks,
+      phases: source.phases,
+      startDay,
+      eventId: null,
+      sessions: source.sessions.map(({ week, weekday, name, notes, templateId, blocks }) => ({
+        week,
+        weekday,
+        name,
+        notes,
+        templateId,
+        blocks: blocks.map(({ exerciseId, sets, reps, percent, durationS, distanceM, notes }) => ({ exerciseId, sets, reps, percent, durationS, distanceM, notes })),
+      })),
     });
-    tell(them.id, `${me.name} added a program: ${row.name}`, `/fitness/programs/${row.id}`, "program.created", row);
     return c.json({ ...row, mine: true }, 201);
   })
   // Change a program you assigned. Templates and exercises can be yours or the client's.

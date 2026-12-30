@@ -105,7 +105,7 @@ function Settings() {
   );
 }
 
-const aboutClient = (name: string) => [`How is ${name} doing this week?`, `What should ${name} work on next?`];
+const aboutClient = (name: string) => [`How is ${name} doing this week?`, `Draft a 4-week program for ${name}`];
 const SUGGESTIONS = ["How did my training go this week?", "Am I on track for my goals?", "I had two eggs and toast for breakfast"];
 
 const ERRORS: Record<string, string> = {
@@ -257,6 +257,20 @@ function ChangeCard({ chatId, change }: { chatId: string; change: Change }) {
   const [settled, setSettled] = useState<Change | null>(null);
   const shown = settled ?? change;
   const act = (action: "undo" | "confirm" | "decline") => settle.mutate({ id: change.id, action }, { onSuccess: setSettled });
+
+  if (change.tool === "draft_client_program")
+    return (
+      <li className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2">
+        <span className="min-w-0 flex-1 text-sm">{shown.summary}</span>
+        {shown.status === "confirm" ? (
+          <Link href={`/coach/${chatId}/drafts/${change.id}`} className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-on-accent hover:opacity-90">
+            Review
+          </Link>
+        ) : (
+          <span className="text-xs text-muted">{shown.status === "done" ? "Assigned" : "Not used"}</span>
+        )}
+      </li>
+    );
 
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-line bg-surface px-3 py-2">
