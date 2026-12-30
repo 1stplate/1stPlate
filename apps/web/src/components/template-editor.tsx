@@ -461,12 +461,11 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
       </ErrorText>
       <ActionBar>
         <Button type="submit" disabled={save.isPending || (!!template && !dirty)}>
-          {save.isPending ? "Saving…" : template ? "Save changes" : "Create template"}
+          {save.isPending ? "Saving…" : template ? (!dirty && save.isSuccess ? "Saved" : "Save") : "Create template"}
         </Button>
         <Button type="button" variant={confirmingCancel ? "danger" : "secondary"} onClick={cancel}>
-          {confirmingCancel ? "Discard changes" : "Cancel"}
+          {confirmingCancel ? "Discard" : "Cancel"}
         </Button>
-        {template && !dirty && save.isSuccess && <span className="text-sm text-muted">Saved</span>}
         {template && (
           <span className="ml-auto flex flex-wrap justify-end gap-2">
             {!confirmingDelete && (
@@ -491,7 +490,7 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
               </>
             ) : (
               <Button type="button" variant="danger" onClick={() => setConfirmingDelete(true)}>
-                Delete template
+                Delete
               </Button>
             )}
           </span>

@@ -3,7 +3,8 @@
 import { type ReactNode, useEffect, useRef } from "react";
 
 /**
- * A page's Save and Delete buttons, stuck above the tab bar. Publishes its
+ * A page's Save and Delete buttons, stuck above the tab bar. Keep labels to a
+ * word or so: four must fit one row on a phone. Publishes its
  * height as `--action-bar-h` so floating buttons (Resume) can sit above it.
  */
 export function ActionBar({ children }: { children: ReactNode }) {
@@ -22,7 +23,7 @@ export function ActionBar({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={bar} data-action-bar className="bleed sticky bottom-(--tabbar-h) flex flex-wrap items-center gap-3 py-3 before:border-t before:border-line">
+    <div ref={bar} data-action-bar className="bleed sticky bottom-(--tabbar-h) flex flex-wrap items-center gap-2 py-3 [&_button]:min-h-10 max-md:[&_button]:px-3 before:border-t before:border-line">
       {children}
     </div>
   );
