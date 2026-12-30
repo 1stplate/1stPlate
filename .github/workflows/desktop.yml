@@ -42,13 +42,12 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # macOS runners are scarce on the free plan and PR jobs often never get
-      # one, so PRs build Windows and Linux only. Pushes to main, releases and
-      # manual runs build all three.
+      # GitHub is often short of macOS runners, so only releases (a version tag,
+      # through desktop-release.yml) and manual runs build it.
       matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]'
-          || '[{"name":"macOS (Apple Silicon)","os":"macos-latest"},{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]') }}
+        include: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+          && '[{"name":"macOS (Apple Silicon)","os":"macos-latest"},{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]'
+          || '[{"name":"Windows","os":"windows-latest"},{"name":"Linux","os":"ubuntu-latest"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
