@@ -89,9 +89,9 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
       }),
     };
     save.mutate({ id: recipe?.id, body }, {
-      onSuccess: () => {
+      onSuccess: (saved) => {
         if (!recipe) onSaved();
-        router.push(RECIPES_PATH);
+        router.push(`${RECIPES_PATH}/${saved.id}`);
       },
     });
   }
@@ -215,7 +215,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
         <Button type="submit" disabled={save.isPending || Boolean(problem)} title={problem ?? undefined}>
           {save.isPending ? "Saving…" : "Save recipe"}
         </Button>
-        <Link href={RECIPES_PATH} className="flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-raised">
+        <Link href={recipe ? `${RECIPES_PATH}/${recipe.id}` : RECIPES_PATH} className="flex min-h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-raised">
           Cancel
         </Link>
         {recipe &&

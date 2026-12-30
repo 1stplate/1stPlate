@@ -1,10 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
+import { entryAmount, formatGrams } from "@/lib/food";
 
 export type RecipeSummary = InferResponseType<typeof api.recipes.$get, 200>[number];
 export type Recipe = InferResponseType<(typeof api.recipes)[":id"]["$get"], 200>;
 export type RecipeBody = InferRequestType<(typeof api.recipes)[":id"]["$put"]>["json"];
+
+const OZ_KG = 0.028349523125;
+
+/** An ingredient's amount, scaled: "2 × cup · 240 g". */
+export function amountOf(i: Recipe["ingredients"][number], imperial: boolean, factor = 1) {
+  const massKg = i.massKg * factor;
+  const mass = imperial ? `${Number((massKg / OZ_KG).toFixed(1))} oz` : `${formatGrams(massKg)} g`;
+  if (!i.servingName || i.quantity === null) return mass;
+  const count = entryAmount({ servingName: i.servingName, quantity: i.quantity * factor, massKg });
+  return i.food.massUnknown ? count : `${count} · ${mass}`;
+}
 
 export const recipesKey = ["recipes"] as const;
 /** Where recipe pages live. */
