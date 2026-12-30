@@ -23,7 +23,7 @@ const ROWS = [
 /** One food to read: what's in it by serving and by weight. It can be logged, and changed if it's the person's own. */
 export function FoodPage({ food }: { food: Food }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"read" | "log" | "edit">("read");
+  const [mode, setMode] = useState<"read" | "log" | "edit" | "copy">("read");
   const [added, setAdded] = useState(false);
 
   if (mode === "edit")
@@ -34,6 +34,19 @@ export function FoodPage({ food }: { food: Food }) {
         onDeleted={() => {
           setMode("read");
           router.push(FOODS_PATH);
+        }}
+        onBack={() => setMode("read")}
+      />
+    );
+
+  if (mode === "copy")
+    return (
+      <FoodForm
+        food={food}
+        copy
+        onSaved={(made) => {
+          setMode("read");
+          router.push(`${FOODS_PATH}/${made.id}`);
         }}
         onBack={() => setMode("read")}
       />
@@ -76,11 +89,9 @@ export function FoodPage({ food }: { food: Food }) {
           >
             Log
           </Button>
-          {food.custom && (
-            <Button type="button" variant="secondary" onClick={() => setMode("edit")}>
-              Edit
-            </Button>
-          )}
+          <Button type="button" variant="secondary" onClick={() => setMode(food.custom ? "edit" : "copy")}>
+            {food.custom ? "Edit" : "Make my own copy"}
+          </Button>
           {added && (
             <span role="status" className="text-sm text-muted">
               Added to today.
