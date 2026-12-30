@@ -4,7 +4,7 @@ import { api, ok } from "@/lib/api";
 import type { ShareId, Shares } from "@/lib/people";
 import type { ProgramBody } from "@/lib/program-data";
 
-export const PEOPLE_PATH = "/profile/people";
+export const PEOPLE_PATH = "/coach/people";
 export const peopleKey = ["people"] as const;
 
 const one = api.people[":id"];

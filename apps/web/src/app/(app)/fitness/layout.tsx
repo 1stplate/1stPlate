@@ -1,4 +1,4 @@
-import { FitnessNav } from "@/components/fitness-nav";
+import { FitnessNav } from "@/components/section-nav";
 
 export default function FitnessLayout({ children }: LayoutProps<"/fitness">) {
   return (

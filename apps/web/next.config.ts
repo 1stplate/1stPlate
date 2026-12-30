@@ -73,6 +73,9 @@ const nextConfig: NextConfig = {
       // Recovery was renamed Readiness.
       { source: "/recovery", destination: "/readiness", permanent: false },
       { source: "/recovery/:path*", destination: "/readiness/:path*", permanent: false },
+      // People moved from Profile to Coach.
+      { source: "/profile/people", destination: "/coach/people", permanent: false },
+      { source: "/profile/people/:path*", destination: "/coach/people/:path*", permanent: false },
     ];
   },
   turbopack: {
