@@ -75,6 +75,8 @@ const DOCS: Record<string, Doc> = {
   "POST /workouts/{id}/finish": { summary: "Finish a workout" },
   "PUT /workouts/{id}/energy": { summary: "Set a workout's calories burned, or null for the estimate" },
   "DELETE /workouts/{id}": { summary: "Delete a workout" },
+  "POST /workouts/edit": { summary: "Rename finished workouts or move them by days", description: "Moving keeps the time of day. A move into the future is refused (400)." },
+  "POST /workouts/delete": { summary: "Delete finished workouts", description: "Send `ids`, or `all: true` to clear the history. The workout in progress is untouched." },
   "POST /import": {
     summary: "Import training history",
     description:

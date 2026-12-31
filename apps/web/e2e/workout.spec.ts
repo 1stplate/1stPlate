@@ -222,3 +222,35 @@ test("the template editor's buttons stay on one row", async ({ page, isMobile })
   await expect(bar.getByRole("button")).toHaveText(["Save", "Cancel", "Yes, delete", "Keep"]);
   expect(await rows()).toBe(1);
 });
+
+test("select workouts in history to edit, delete or clear them", async ({ page }) => {
+  for (const name of ["One", "Two", "Three"]) {
+    const { id } = await (await page.request.post("/api/v1/workouts", { data: { name } })).json();
+    await page.request.post(`/api/v1/workouts/${id}/finish`, { data: {} });
+  }
+  await page.goto("/fitness/history");
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: /^One/ }).check();
+  await page.getByRole("checkbox", { name: /^Two/ }).check();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "New name" }).fill("Push");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Push/ })).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("checkbox", { name: /^Three/ }).check();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Yes, delete" }).click();
+  await expect(page.getByRole("link", { name: /^Three/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Push/ })).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Select", exact: true }).click();
+  await page.getByRole("button", { name: "Clear all…" }).click();
+  const clear = page.getByRole("button", { name: "Clear all history" });
+  await expect(clear).toBeDisabled();
+  await page.getByRole("textbox", { name: "Type DELETE to confirm" }).fill("DELETE");
+  await clear.click();
+  await expect(page.getByText("No finished workouts yet.")).toBeVisible();
+});

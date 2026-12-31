@@ -5,9 +5,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { burnedFor } from "../energy";
+import { emitEach } from "../webhooks";
 import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
-import { ApiError, checkExercises, day, excluded, type Tx } from "./_shared";
+import { ApiError, checkExercises, day, excluded, timeZoneOf, type Tx } from "./_shared";
 
 const { exercise, exerciseNote, profile, program, programSession, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
@@ -85,8 +86,25 @@ const listQuery = z.object({
 });
 const idParam = z.object({ id: z.uuid() });
 
+const bulkIds = z.array(z.uuid()).min(1).max(1000);
+const bulkEditBody = z
+  .object({
+    ids: bulkIds,
+    /** Left out = unchanged. */
+    name: text(120).optional(),
+    /** Days to move by, negative for earlier. The local time of day stays. */
+    moveDays: z.int().min(-3650).max(3650).optional(),
+  })
+  .refine((b) => b.name !== undefined || b.moveDays, { message: "nothing to change" });
+/** `all` has to be spelled out, so a missing list can never clear the history. */
+const bulkDeleteBody = z.union([z.strictObject({ ids: bulkIds }), z.strictObject({ all: z.literal(true) })]);
+
 const ownedBy = (userId: string, id: string) =>
   and(eq(workout.id, id), eq(workout.userId, userId), isNull(workout.deletedAt));
+
+/** The user's finished workouts, only those in `ids` when given. */
+const finishedOf = (userId: string, ids?: string[]) =>
+  and(eq(workout.userId, userId), isNotNull(workout.endedAt), isNull(workout.deletedAt), ids && inArray(workout.id, ids));
 
 const inProgress = (userId: string) =>
   and(eq(workout.userId, userId), isNull(workout.endedAt), isNull(workout.deletedAt));
@@ -738,6 +756,52 @@ export const workoutRoutes = new Hono<AuthEnv>()
     const [row] = await db.update(workout).set(c.req.valid("json")).where(ownedBy(userId, id)).returning({ id: workout.id });
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.json((await readWorkout(db, userId, id))!, 200);
+  })
+  // Rename or move many finished workouts at once. Ids that aren't the user's are skipped.
+  .post("/edit", zValidator("json", bulkEditBody), async (c) => {
+    const userId = c.get("user").id;
+    const { ids, name, moveDays } = c.req.valid("json");
+    const rows = await db.transaction(async (tx) => {
+      const timeZone = await timeZoneOf(userId, tx);
+      // Moved on the local clock, so 07:00 stays 07:00 when the clocks change in between.
+      // In seconds, since adding days would go by the database's own time zone.
+      const moved = sql`(((${workout.startedAt} at time zone ${timeZone}::text) + make_interval(days => ${moveDays ?? 0}::int)) at time zone ${timeZone}::text)`;
+      const shift = sql`make_interval(secs => extract(epoch from (${moved} - ${workout.startedAt}))::double precision)`;
+      if (moveDays) {
+        // Sets first: the shift is worked out from the workout's old start.
+        await tx
+          .update(workoutSet)
+          .set({ completedAt: sql`${workoutSet.completedAt} + ${shift}` })
+          .from(workoutExercise)
+          .innerJoin(workout, eq(workout.id, workoutExercise.workoutId))
+          .where(and(eq(workoutSet.workoutExerciseId, workoutExercise.id), isNotNull(workoutSet.completedAt), finishedOf(userId, ids)));
+      }
+      const updated = await tx
+        .update(workout)
+        .set({
+          name,
+          ...(moveDays && { startedAt: sql`${workout.startedAt} + ${shift}`, endedAt: sql`${workout.endedAt} + ${shift}` }),
+        })
+        .where(finishedOf(userId, ids))
+        .returning({ id: workout.id, endedAt: workout.endedAt });
+      const now = new Date();
+      if (moveDays && moveDays > 0 && updated.some((w) => w.endedAt! > now)) throw new ApiError(400, "in_future");
+      return updated;
+    });
+    emitEach(userId, "workout.updated", rows.map((r) => r.id), (id) => readWorkout(db, userId, id)).catch((e) => console.error("webhook emit failed", e));
+    return c.json({ updated: rows.length }, 200);
+  })
+  // Delete many finished workouts, or the whole history. The workout in progress is left alone.
+  .post("/delete", zValidator("json", bulkDeleteBody), async (c) => {
+    const userId = c.get("user").id;
+    const body = c.req.valid("json");
+    const rows = await db
+      .update(workout)
+      .set({ deletedAt: new Date() })
+      .where(finishedOf(userId, "ids" in body ? body.ids : undefined))
+      .returning({ id: workout.id });
+    emitEach(userId, "workout.deleted", rows.map((r) => r.id), (id) => ({ id })).catch((e) => console.error("webhook emit failed", e));
+    return c.json({ deleted: rows.length }, 200);
   })
   // Discard an in-progress workout, or delete a finished one.
   .delete("/:id", zValidator("param", idParam), async (c) => {

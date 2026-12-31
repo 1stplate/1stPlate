@@ -94,12 +94,33 @@ export function sign(secret: string, body: string, at = Math.floor(Date.now() / 
   return `t=${at},v1=${createHmac("sha256", secret).update(`${at}.${body}`).digest("hex")}`;
 }
 
-/** Queue an event for every enabled webhook of the user that wants it, and start sending. */
-export async function emit(userId: string, event: WebhookEvent, data: unknown) {
-  const hooks = await db
+/** The user's enabled webhooks that want `event`. */
+const hooksFor = (userId: string, event: WebhookEvent) =>
+  db
     .select({ id: webhook.id })
     .from(webhook)
     .where(and(eq(webhook.userId, userId), isNull(webhook.disabledAt), arrayOverlaps(webhook.events, [event, "*"])));
+
+/** After a bulk change, queue one event per id. `load` reads an event's data, and only runs if a webhook wants it. */
+export async function emitEach(userId: string, event: WebhookEvent, ids: string[], load: (id: string) => unknown) {
+  const hooks = await hooksFor(userId, event);
+  if (hooks.length === 0) return;
+  for (const id of ids) {
+    const data = await load(id);
+    const createdAt = new Date();
+    await db.insert(webhookDelivery).values(
+      hooks.map((h) => {
+        const key = crypto.randomUUID();
+        return { id: key, webhookId: h.id, event, createdAt, nextAttemptAt: createdAt, payload: { id: key, event, createdAt: createdAt.toISOString(), data } };
+      }),
+    );
+  }
+  void deliverDue();
+}
+
+/** Queue an event for every enabled webhook of the user that wants it, and start sending. */
+export async function emit(userId: string, event: WebhookEvent, data: unknown) {
+  const hooks = await hooksFor(userId, event);
   if (hooks.length === 0) return;
   const createdAt = new Date();
   await db.insert(webhookDelivery).values(
