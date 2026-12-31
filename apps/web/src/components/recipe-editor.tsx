@@ -6,14 +6,14 @@ import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { newStep, RecipeSteps } from "@/components/recipe-steps";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
-import { type Food, foodNote, formatGrams, formatKcal, servingLabel, useFoodSearch } from "@/lib/food";
+import { type Food, foodNote, foodWeight, formatGrams, formatKcal, servingLabel, useFoodSearch } from "@/lib/food";
 import { MACROS, macroLabels } from "@/lib/nutrition";
 import { useProfile } from "@/lib/profile";
 import { FREEZER_RATINGS, type Recipe, RECIPES_PATH, useDeleteRecipe, useSaveRecipe } from "@/lib/recipes";
 import { MAX_SOURCE_LENGTH } from "@/lib/recipe-source";
 import { MAX_STEP_LENGTH, MAX_STEPS, parseSteps } from "@/lib/steps";
+import { type FoodUnit, foodToKg, formatFood } from "@/lib/units";
 
-const OZ_KG = 0.028349523125;
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 /** Up to two decimals, no trailing zeros. */
 const trim = (n: number) => String(Number(n.toFixed(2)));
@@ -26,33 +26,35 @@ function massOf(item: Item) {
   const n = num(item.amount);
   if (!(n > 0)) return Number.NaN;
   const serving = item.food.servings.find((s) => s.id === item.how);
-  return serving ? serving.massKg * n : item.how === "oz" ? n * OZ_KG : n / 1000;
+  return serving ? serving.massKg * n : foodToKg(n, item.how === "oz" ? "oz" : "g");
 }
 
 /** A recipe's ingredient back into the form, in the serving it was entered with when that still exists. */
-function toItem(i: Recipe["ingredients"][number], massUnit: "g" | "oz"): Item {
+function toItem(i: Recipe["ingredients"][number], massUnit: FoodUnit): Item {
   const serving = i.servingName ? i.food.servings.find((s) => s.name === i.servingName) : undefined;
   if (serving && i.quantity !== null) return { key: i.id, food: i.food, how: serving.id, amount: trim(i.quantity) };
   const only = i.food.massUnknown ? i.food.servings[0] : undefined;
   if (only) return { key: i.id, food: i.food, how: only.id, amount: trim(i.massKg / only.massKg) };
-  return { key: i.id, food: i.food, how: massUnit, amount: trim(massUnit === "oz" ? i.massKg / OZ_KG : i.massKg * 1000) };
+  return { key: i.id, food: i.food, how: massUnit, amount: formatFood(i.massKg, massUnit, 2) };
 }
 
 /** Build a recipe from foods: ingredients, how many servings it makes and, optionally, its cooked weight. */
 export function RecipeEditor({ recipe }: { recipe?: Recipe }) {
   // The page stays mounted in the background, so a saved form is replaced with a clean one.
   const [round, setRound] = useState(0);
-  return <RecipeForm key={round} recipe={recipe} onSaved={() => setRound(round + 1)} />;
+  // The form starts from weights in the user's unit, so wait for it.
+  const massUnit = useProfile().data?.foodUnit;
+  if (!massUnit) return null;
+  return <RecipeForm key={round} recipe={recipe} massUnit={massUnit} onSaved={() => setRound(round + 1)} />;
 }
 
-function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void }) {
+function RecipeForm({ recipe, massUnit, onSaved }: { recipe?: Recipe; massUnit: FoodUnit; onSaved: () => void }) {
   const router = useRouter();
-  const massUnit = useProfile().data?.unitSystem === "imperial" ? "oz" : "g";
   const save = useSaveRecipe();
   const remove = useDeleteRecipe();
   const [name, setName] = useState(recipe?.name ?? "");
   const [servings, setServings] = useState(String(recipe?.servings ?? 1));
-  const toUnit = (kg: number) => trim(massUnit === "oz" ? kg / OZ_KG : kg * 1000);
+  const toUnit = (kg: number) => formatFood(kg, massUnit, 2);
   const [cooked, setCooked] = useState(recipe?.cookedMassKg ? toUnit(recipe.cookedMassKg) : "");
   const [items, setItems] = useState<Item[]>(() => recipe?.ingredients.map((i) => toItem(i, massUnit)) ?? []);
   const [steps, setSteps] = useState(() => {
@@ -68,7 +70,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
   const count = num(servings);
   const masses = items.map(massOf);
   const ingredientMass = masses.reduce((n, m) => n + (m > 0 ? m : 0), 0);
-  const cookedMass = cooked.trim() ? (massUnit === "oz" ? num(cooked) * OZ_KG : num(cooked) / 1000) : null;
+  const cookedMass = cooked.trim() ? foodToKg(num(cooked), massUnit) : null;
   const total = (key: "energyKcal" | `${(typeof MACROS)[number]}Kg`) =>
     items.reduce((n, item, i) => n + (masses[i] > 0 ? (item.food[key] * masses[i]) / 0.1 : 0), 0);
 
@@ -143,7 +145,7 @@ function RecipeForm({ recipe, onSaved }: { recipe?: Recipe; onSaved: () => void 
                 <span className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] sm:basis-48">
                   <span className="block truncate text-sm font-medium">{item.food.name}</span>
                   <span className="block truncate font-mono text-xs text-muted">
-                    {masses[i] > 0 ? `${item.food.massUnknown ? "" : `${formatGrams(masses[i])} g · `}${formatKcal((item.food.energyKcal * masses[i]) / 0.1)} kcal` : "–"}
+                    {masses[i] > 0 ? `${item.food.massUnknown ? "" : `${foodWeight(masses[i], massUnit)} · `}${formatKcal((item.food.energyKcal * masses[i]) / 0.1)} kcal` : "–"}
                   </span>
                 </span>
                 <Input

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { mealNow, useLogFood, useMeals } from "@/lib/food";
-import { useProfile } from "@/lib/profile";
+import { useFoodUnit, useProfile } from "@/lib/profile";
 import { amountOf, type Recipe, RECIPES_PATH } from "@/lib/recipes";
 import { dayKey } from "@/lib/schedule";
 import { useWakeLock } from "@/lib/wake-lock";
@@ -40,7 +40,7 @@ function useProgress(recipe: Recipe) {
 /** Cooking a recipe: its ingredients and steps as a checklist, then logging what was eaten. */
 export function CookRecipe({ recipe }: { recipe: Recipe }) {
   const router = useRouter();
-  const imperial = useProfile().data?.unitSystem === "imperial";
+  const unit = useFoodUnit();
   const [progress, save] = useProgress(recipe);
   useWakeLock(true);
 
@@ -53,7 +53,7 @@ export function CookRecipe({ recipe }: { recipe: Recipe }) {
   };
 
   // Keyed by place and content, so editing the recipe only unticks what changed.
-  const ingredients = recipe.ingredients.map((i, n) => ({ key: `i${n}:${i.food.id}`, text: i.food.name, note: amountOf(i, imperial, factor) }));
+  const ingredients = recipe.ingredients.map((i, n) => ({ key: `i${n}:${i.food.id}`, text: i.food.name, note: amountOf(i, unit, factor) }));
   const steps = recipe.steps.map((text, n) => ({ key: `s${n}:${text}`, text, number: n + 1 }));
 
   return (

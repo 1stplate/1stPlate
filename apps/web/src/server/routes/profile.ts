@@ -39,6 +39,8 @@ export const DASHBOARD_WIDGETS = [
 
 const patchBody = z.object({
   unitSystem: z.enum(["metric", "imperial"]).optional(),
+  /** Unit for weighing food: grams or ounces. */
+  foodUnit: z.enum(profile.foodUnit.enumValues).optional(),
   timezone: z.string().refine(isTimeZone, "unknown time zone").optional(),
   theme: z.enum(profile.theme.enumValues).optional(),
   /** Background of the Glass finish. */
@@ -62,6 +64,7 @@ const patchBody = z.object({
 
 const columns = {
   unitSystem: profile.unitSystem,
+  foodUnit: profile.foodUnit,
   timezone: profile.timezone,
   theme: profile.theme,
   glassScene: profile.glassScene,

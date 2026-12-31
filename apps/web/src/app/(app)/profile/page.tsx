@@ -17,10 +17,10 @@ import { scanKey, useScanStatus } from "@/lib/scan";
 import { signOut } from "@/lib/sign-out";
 import { useProfile } from "@/lib/profile";
 import { applyTheme, GLASS_SCENES, type GlassScene, type Theme, THEMES } from "@/lib/theme";
-import { formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
+import { type FoodUnit, formatWeight, heightParts, parseHeight, toKg, type UnitSystem, weightUnit } from "@/lib/units";
 
 type Profile = InferResponseType<typeof api.profile.$get, 200>;
-type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "timezone" | "theme" | "glassScene" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
+type ProfilePatch = Partial<Pick<Profile, "unitSystem" | "foodUnit" | "timezone" | "theme" | "glassScene" | "sectionsOpen" | "aiPhotos" | "supersetTickAll" | "heightM" | "birthDate" | "sex">>;
 
 export default function ProfilePage() {
   const queryClient = useQueryClient();
@@ -222,12 +222,14 @@ const unitLabels: Record<UnitSystem, string> = {
   metric: "Metric (kg, cm, km)",
   imperial: "Imperial (lb, ft, mi)",
 };
+const foodUnitLabels: Record<FoodUnit, string> = { g: "Grams", oz: "Ounces" };
 
 /** Units and time zone: shown as values, changed and saved together through Edit. */
 function PreferencesSection({ profile }: { profile: Profile }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [unitSystem, setUnitSystem] = useState(profile.unitSystem);
+  const [foodUnit, setFoodUnit] = useState(profile.foodUnit);
   const [timezone, setTimezone] = useState(profile.timezone);
   const save = useMutation({
     mutationFn: async (json: ProfilePatch) => (await ok(api.profile.$patch({ json }))).json(),
@@ -239,6 +241,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
 
   function edit() {
     setUnitSystem(profile.unitSystem);
+    setFoodUnit(profile.foodUnit);
     setTimezone(profile.timezone);
     save.reset();
     setEditing(true);
@@ -252,7 +255,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
           className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate({ unitSystem, timezone });
+            save.mutate({ unitSystem, foodUnit, timezone });
           }}
         >
           <div className="grid gap-4 sm:grid-cols-2">
@@ -260,6 +263,12 @@ function PreferencesSection({ profile }: { profile: Profile }) {
               <Select value={unitSystem} onChange={(e) => setUnitSystem(e.target.value as UnitSystem)}>
                 <option value="metric">{unitLabels.metric}</option>
                 <option value="imperial">{unitLabels.imperial}</option>
+              </Select>
+            </Field>
+            <Field label="Food weights">
+              <Select value={foodUnit} onChange={(e) => setFoodUnit(e.target.value as FoodUnit)}>
+                <option value="g">{foodUnitLabels.g}</option>
+                <option value="oz">{foodUnitLabels.oz}</option>
               </Select>
             </Field>
             <Field label="Time zone">
@@ -279,6 +288,7 @@ function PreferencesSection({ profile }: { profile: Profile }) {
         <DetailList
           items={[
             { label: "Units", value: unitLabels[profile.unitSystem] },
+            { label: "Food weights", value: foodUnitLabels[profile.foodUnit] },
             { label: "Time zone", value: profile.timezone.replaceAll("_", " ") },
           ]}
         />

@@ -33,14 +33,13 @@ import { useScanStatus } from "@/lib/scan";
 import { reveal, useLogRequest } from "@/lib/quick-log";
 import { MACROS, macroLabels, resolveTarget } from "@/lib/nutrition";
 import { addDays, dayKey, dayLabel } from "@/lib/schedule";
-import type { UnitSystem } from "@/lib/units";
+import { type FoodUnit, foodToKg, formatFood } from "@/lib/units";
 import type { NutritionTarget } from "@/lib/water";
 
-const OZ_KG = 0.028349523125;
 const num = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
 
 /** Nutrition page: a day's food by meal, against the calorie and macro targets. */
-export function FoodDiary({ unit, timeZone, target }: { unit: UnitSystem; timeZone: string; target: NutritionTarget }) {
+export function FoodDiary({ unit, timeZone, target }: { unit: FoodUnit; timeZone: string; target: NutritionTarget }) {
   const today = dayKey(new Date(), timeZone);
   const [day, setDay] = useState(today);
   // Left open past midnight: move on with the day, unless looking at another one.
@@ -194,7 +193,7 @@ function MealSection({
   name: string;
   entries: Entry[];
   meals: Meal[];
-  unit: UnitSystem;
+  unit: FoodUnit;
   adding: boolean;
   onAdd?: () => void;
   addPanel: React.ReactNode;
@@ -247,7 +246,7 @@ function MealSection({
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{e.name}</span>
-                  <span className="block truncate text-xs text-muted">{[e.brand, entryAmount(e)].filter(Boolean).join(" · ")}</span>
+                  <span className="block truncate text-xs text-muted">{[e.brand, entryAmount(e, unit)].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="font-mono text-sm">{formatKcal(e.energyKcal)}</span>
               </button>
@@ -262,13 +261,12 @@ function MealSection({
 }
 
 /** Change an entry's amount or meal, or delete it. */
-function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Meal[]; unit: UnitSystem; onClose: () => void }) {
+function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Meal[]; unit: FoodUnit; onClose: () => void }) {
   const edit = useEditEntry();
   const remove = useRemoveEntry();
   const quick = entry.massKg === null;
   const byServing = entry.servingName !== null && entry.quantity !== null;
-  const massUnit = unit === "imperial" ? "oz" : "g";
-  const startAmount = byServing ? String(entry.quantity) : entry.massKg === null ? "" : String(Number((entry.massKg / (massUnit === "oz" ? OZ_KG : 0.001)).toFixed(1)));
+  const startAmount = byServing ? String(entry.quantity) : entry.massKg === null ? "" : formatFood(entry.massKg, unit);
   const [amount, setAmount] = useState(startAmount);
   const [mealId, setMealId] = useState(meals.some((m) => m.id === entry.mealId) ? entry.mealId : meals[0]?.id);
   const startKcal = String(Math.round(entry.energyKcal));
@@ -287,7 +285,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
       if (!(n > 0)) return setProblem("Enter an amount.");
       const changed = amount !== startAmount;
       if (changed && byServing) body.quantity = n;
-      else if (changed) body.massKg = n * (massUnit === "oz" ? OZ_KG : 0.001);
+      else if (changed) body.massKg = foodToKg(n, unit);
     }
     edit.mutate({ id: entry.id, body }, { onSuccess: onClose });
   }
@@ -300,7 +298,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
             <Input inputMode="decimal" value={kcal} onFocus={selectAll} onChange={(e) => setKcal(e.target.value)} className="w-24!" />
           </Field>
         ) : (
-          <Field label={byServing ? entry.servingName! : massUnit}>
+          <Field label={byServing ? entry.servingName! : unit}>
             <Input inputMode="decimal" value={amount} onFocus={selectAll} onChange={(e) => setAmount(e.target.value)} className="w-24!" />
           </Field>
         )}
@@ -333,7 +331,7 @@ function EntryEditor({ entry, meals, unit, onClose }: { entry: Entry; meals: Mea
 type Step = { kind: "search" } | { kind: "scan" } | { kind: "photo" } | { kind: "quick" } | { kind: "create"; barcode?: string; draft?: LabelDraft } | { kind: "amount"; food: Food } | { kind: "edit"; food: Food };
 
 /** Find a food (search, recent or barcode), pick an amount, add it. Or a quick add, or a new food. */
-function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: UnitSystem; onClose: () => void }) {
+function AddFood({ mealId, day, unit, onClose }: { mealId: string; day: string; unit: FoodUnit; onClose: () => void }) {
   const [step, setStep] = useState<Step>({ kind: "search" });
   const [added, setAdded] = useState<string>();
   const [missing, setMissing] = useState<string>();
@@ -520,19 +518,18 @@ export function AmountForm({
   food: Food;
   mealId: string;
   day: string;
-  unit: UnitSystem;
+  unit: FoodUnit;
   onAdded: (name: string) => void;
   /** Change the food itself; only for the person's own foods. */
   onEdit: () => void;
   onBack: () => void;
 }) {
   const log = useLogFood();
-  const massUnit = unit === "imperial" ? "oz" : "g";
-  const [how, setHow] = useState(food.servings[0]?.id ?? massUnit);
+  const [how, setHow] = useState(food.servings[0]?.id ?? unit);
   const serving = food.servings.find((s) => s.id === how);
-  const [amount, setAmount] = useState(serving ? "1" : massUnit === "g" ? "100" : "1");
+  const [amount, setAmount] = useState(serving ? "1" : unit === "g" ? "100" : "1");
   const n = num(amount);
-  const massKg = serving ? serving.massKg * n : how === "oz" ? n * OZ_KG : n / 1000;
+  const massKg = serving ? serving.massKg * n : foodToKg(n, how === "oz" ? "oz" : "g");
   const factor = massKg / 0.1;
 
   function add(e: React.FormEvent) {

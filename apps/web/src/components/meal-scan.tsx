@@ -6,9 +6,7 @@ import { Button, ErrorText, Input, Select, selectAll } from "@/components/ui";
 import { formatKcal, useLogFood } from "@/lib/food";
 import type { LabelDraft } from "@/lib/label";
 import { type MealItem, useReadMeal, useScanStatus } from "@/lib/scan";
-import type { UnitSystem } from "@/lib/units";
-
-const OZ_KG = 0.028349523125;
+import { type FoodUnit, foodToKg, formatFood } from "@/lib/units";
 
 /** `amount` is in g or oz, or a count of servings when the chosen food's weight isn't known. */
 type Row = { name: string; foodId: string; amount: string; on: boolean; massKg: number; matches: MealItem["matches"] };
@@ -24,7 +22,7 @@ export function MealScan({
 }: {
   mealId: string;
   day: string;
-  unit: UnitSystem;
+  unit: FoodUnit;
   onAdded: (names: string) => void;
   /** Save the label read from the photo as a new food. */
   onLabel: (draft: LabelDraft) => void;
@@ -36,9 +34,8 @@ export function MealScan({
   const [rows, setRows] = useState<Row[]>();
   const [label, setLabel] = useState<LabelDraft | null>(null);
   const [problem, setProblem] = useState<string>();
-  const oz = unit === "imperial";
-  const toAmount = (kg: number) => String(oz ? Math.round((kg / OZ_KG) * 10) / 10 : Math.round(kg * 1000));
-  const toKg = (text: string) => (Number(text) || 0) * (oz ? OZ_KG : 0.001);
+  const toAmount = (kg: number) => formatFood(kg, unit, unit === "oz" ? 1 : 0);
+  const toKg = (text: string) => foodToKg(Number(text) || 0, unit);
 
   function photo(file: File) {
     setRows(undefined);
@@ -73,7 +70,7 @@ export function MealScan({
 
   const unitOf = (r: Row) => {
     const food = foodOf(r);
-    return food?.massUnknown ? food.servings[0]!.name : oz ? "oz" : "g";
+    return food?.massUnknown ? food.servings[0]!.name : unit;
   };
 
   async function add() {

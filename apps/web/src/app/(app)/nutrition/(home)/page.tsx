@@ -24,7 +24,7 @@ export default function NutritionPage() {
       {(profile.isPending || target.isPending) && <p className="text-sm text-muted">Loading…</p>}
       {profile.data && target.data && (
         <>
-          <FoodDiary unit={profile.data.unitSystem} timeZone={profile.data.timezone} target={target.data} />
+          <FoodDiary unit={profile.data.foodUnit} timeZone={profile.data.timezone} target={target.data} />
           <WaterCard unit={profile.data.unitSystem} timeZone={profile.data.timezone} />
           <SupplementsCard timeZone={profile.data.timezone} />
           <ExpenditureCard calorieTarget={target.data.energyKcal} />

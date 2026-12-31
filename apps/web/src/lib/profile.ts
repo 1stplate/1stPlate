@@ -12,6 +12,9 @@ export function useProfile() {
 /** The user's unit system, once the profile has loaded. */
 export const useUnitSystem = () => useProfile().data?.unitSystem;
 
+/** The unit the user weighs food in; grams until the profile has loaded. */
+export const useFoodUnit = () => useProfile().data?.foodUnit ?? "g";
+
 /**
  * Sign-up stashes the browser's time zone here when the account has no session yet because its
  * email still needs confirming. The app shell applies it on the first signed-in visit.
