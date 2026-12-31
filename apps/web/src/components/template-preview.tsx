@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Button, ErrorText } from "@/components/ui";
+import { planLabel, supersetFrom } from "@/lib/intervals";
 import { useUnitSystem } from "@/lib/profile";
 import { setsLabel } from "@/lib/template-sets";
 import { TEMPLATES_PATH, useTemplate } from "@/lib/templates";
@@ -41,11 +42,12 @@ export function TemplatePreview({ id, name, onClose }: { id: string; name: strin
             <ol className="flex flex-col divide-y divide-line">
               {template.data.exercises.map((e, i, all) => {
                 const superset = e.supersetGroup !== null && [all[i - 1], all[i + 1]].some((x) => x?.supersetGroup === e.supersetGroup);
+                const plan = supersetFrom(all, i).length > 0 && template.data!.supersets.find((s) => s.supersetGroup === e.supersetGroup);
                 return (
                   <li key={e.id} className="flex flex-col gap-0.5 py-2.5">
                     <span className="font-medium">
                       {e.exercise.name}
-                      {superset && <span className="ml-2 text-xs text-accent">Superset</span>}
+                      {superset && <span className="ml-2 text-xs text-accent">Superset{plan && ` · ${planLabel(plan.intervals)}`}</span>}
                     </span>
                     <span className="text-sm text-muted">{setsLabel(e.sets, unit)}</span>
                   </li>

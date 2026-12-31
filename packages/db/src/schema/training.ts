@@ -19,6 +19,9 @@ export type ProgramBlock = {
 
 /** An interval timer: work and rest in seconds, and how many rounds. */
 export type IntervalPlan = { work: number; rest: number; rounds: number };
+
+/** An interval timer that steps through a superset's exercises each round. `supersetGroup` is theirs. */
+export type SupersetPlan = { supersetGroup: number; intervals: IntervalPlan };
 import {
   boolean,
   check,
@@ -144,6 +147,8 @@ export const template = pgTable(
     name: text().notNull(),
     notes: text(),
     position: integer().notNull().default(0),
+    /** Interval timers for its supersets, at most one each. */
+    supersets: jsonb().$type<SupersetPlan[]>().notNull().default([]),
     ...syncColumns,
   },
   (t) => [index().on(t.userId)],
@@ -364,6 +369,8 @@ export const workout = pgTable(
     endedAt: timestamp({ withTimezone: true }),
     /** Active calories the user entered, e.g. from a watch. Null = estimated (`lib/energy.ts`). */
     activeKcal: numeric({ mode: "number" }),
+    /** Copied from the template; fills in the interval timers of its supersets. */
+    supersets: jsonb().$type<SupersetPlan[]>().notNull().default([]),
     /** Null when logged in 1stPlate; "import:strong", "import:fitness.md", ... when imported. */
     source: text(),
     /** The import's own key for the workout: its start time and name. */

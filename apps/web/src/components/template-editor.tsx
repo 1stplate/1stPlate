@@ -8,12 +8,13 @@ import { ActionBar } from "@/components/action-bar";
 import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Icon } from "@/components/icons";
-import { type IntervalPlan, IntervalSetup } from "@/components/interval-timer";
+import { IntervalSetup, SupersetIntervals } from "@/components/interval-timer";
 import { StickyNote } from "@/components/sticky-note";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Field, Input, Select, selectAll } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { useFormDraft } from "@/lib/form-draft";
 import { useDragSort } from "@/lib/drag-sort";
+import { type IntervalPlan, planLabel } from "@/lib/intervals";
 import { useUnitSystem } from "@/lib/profile";
 import { capitalize, RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles, trackingTypeLabels } from "@/lib/labels";
 import { TEMPLATES_PATH, type TemplateDetail, templatesKey, useTemplates } from "@/lib/templates";
@@ -54,6 +55,8 @@ type DraftExercise = {
   restSeconds: number | null;
   /** Interval timer for timed exercises, filled in when starting intervals in the workout. */
   intervals: IntervalPlan | null;
+  /** Interval timer for the superset this one starts. */
+  supersetIntervals: IntervalPlan | null;
   /** Auto increase in the user's weight unit, as text; "" = off. */
   progression: string;
   /** An older note that is not a sticky note yet; saving makes it one. */
@@ -113,14 +116,16 @@ function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: stri
     stickies: {},
     exercises: t.exercises.map((e, i, all) => {
       const prev = all[i - 1];
+      const linked = prev !== undefined && e.supersetGroup !== null && prev.supersetGroup === e.supersetGroup;
       return {
         id: e.id,
         exerciseId: e.exerciseId,
         name: e.exercise.name,
         trackingType: e.exercise.trackingType,
-        linked: prev !== undefined && e.supersetGroup !== null && prev.supersetGroup === e.supersetGroup,
+        linked,
         restSeconds: e.restSeconds,
         intervals: e.intervals,
+        supersetIntervals: linked ? null : (t.supersets.find((s) => s.supersetGroup === e.supersetGroup)?.intervals ?? null),
         progression: e.progressionKg === null ? "" : formatWeight(e.progressionKg, unit),
         notes: e.notes ?? "",
         sets: e.sets.map((s) => ({
@@ -146,11 +151,15 @@ function toDraft(t: TemplateDetail | undefined, unit: UnitSystem, folderId: stri
 function toBody(d: Draft, unit: UnitSystem, saved: Record<string, string>): { body: Body } | { error: string } {
   if (!d.name.trim()) return { error: "Give the template a name." };
   const exercises: NonNullable<Body["exercises"]> = [];
+  const supersets: NonNullable<Body["supersets"]> = [];
   let group = 0;
   for (const [i, e] of d.exercises.entries()) {
     const next = d.exercises[i + 1];
     const startsGroup = !e.linked && next?.linked === true;
-    if (startsGroup) group += 1;
+    if (startsGroup) {
+      group += 1;
+      if (e.supersetIntervals) supersets.push({ supersetGroup: group, intervals: e.supersetIntervals });
+    }
     const sets: NonNullable<NonNullable<Body["exercises"]>[number]["sets"]> = [];
     for (const [n, s] of e.sets.entries()) {
       const where = `${e.name}, set ${n + 1}`;
@@ -195,19 +204,28 @@ function toBody(d: Draft, unit: UnitSystem, saved: Record<string, string>): { bo
     });
   }
   return {
-    body: { name: d.name.trim(), notes: d.notes.trim() || null, folderId: d.folderId || null, exercises },
+    body: { name: d.name.trim(), notes: d.notes.trim() || null, folderId: d.folderId || null, exercises, supersets },
   };
+}
+
+/** How many exercises are in the superset that starts at `index`. */
+function supersetSize(list: DraftExercise[], index: number) {
+  const after = list.slice(index + 1).findIndex((e) => !e.linked);
+  return after < 0 ? list.length - index : after + 1;
 }
 
 /**
  * `list` without the exercise at `index`. If that exercise started a superset,
- * the next one starts it instead; if it sat inside one, the rest stay together.
+ * the next one starts it instead and takes its timer; if it sat inside one, the rest stay together.
  */
 function detach(list: DraftExercise[], index: number): DraftExercise[] {
   const removed = list[index];
   return list
     .filter((_, i) => i !== index)
-    .map((e, i) => (i === 0 || (i === index && !removed.linked) ? { ...e, linked: false } : e));
+    .map((e, i) => {
+      if (i === index && e.linked && !removed.linked) return { ...e, linked: false, supersetIntervals: removed.supersetIntervals };
+      return i === 0 ? { ...e, linked: false } : e;
+    });
 }
 
 /**
@@ -344,7 +362,7 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
       const item = d.exercises[from];
       const exercises = detach(d.exercises, from);
       // A moved exercise leaves its superset and does not join one where it lands.
-      exercises.splice(to, 0, { ...item, linked: false });
+      exercises.splice(to, 0, { ...item, linked: false, supersetIntervals: null });
       const after = exercises[to + 1];
       if (after) exercises[to + 1] = { ...after, linked: false };
       return { ...d, exercises };
@@ -402,6 +420,17 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
       <ol {...sort.list} className="flex flex-col">
         {draft.exercises.map((e, i) => (
           <li key={e.id} {...sort.item(i)} className={`${e.linked ? "" : i > 0 ? "mt-3" : ""} data-dragging:shadow-lg`}>
+            {!sort.dragging && !e.linked && draft.exercises[i + 1]?.linked && (
+              <div className="mb-2">
+                <SupersetIntervals
+                  exercises={supersetSize(draft.exercises, i)}
+                  plan={e.supersetIntervals}
+                  saving
+                  onPlan={(plan) => updateExercise(e.id, (x) => ({ ...x, supersetIntervals: plan }))}
+                  onRemove={() => updateExercise(e.id, (x) => ({ ...x, supersetIntervals: null }))}
+                />
+              </div>
+            )}
             <ExerciseCard
               exercise={e}
               unit={unit}
@@ -436,6 +465,7 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
                   linked: false,
                   restSeconds: null,
                   intervals: null,
+                  supersetIntervals: null,
                   progression: "",
                   notes: "",
                   sets: [emptySet()],
@@ -796,7 +826,7 @@ function ExerciseCard({
             <span className="flex items-center gap-2 text-muted">
               <button type="button" className="hover:text-foreground" onClick={() => setSettingIntervals(true)}>
                 {e.intervals
-                  ? `Intervals ${formatDuration(e.intervals.work)} on, ${formatDuration(e.intervals.rest)} off × ${e.intervals.rounds}`
+                  ? `Intervals ${planLabel(e.intervals)}`
                   : "Set intervals"}
               </button>
               {e.intervals && (

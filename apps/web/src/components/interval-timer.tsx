@@ -2,46 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, DURATION_LIST_ID, Input } from "@/components/ui";
+import { type IntervalPlan, type IntervalRow, type Intervals, intervalState, MAX_SETS, planLabel, planLength, stepAt } from "@/lib/intervals";
 import { formatDuration, parseDuration } from "@/lib/units";
 import { useNow } from "@/lib/workouts";
 import { useWakeLock } from "@/lib/wake-lock";
-
-/** Countdown before the first round. */
-const READY_S = 5;
-
-export type IntervalPlan = { work: number; rest: number; rounds: number };
-
-/** A running interval timer. Times are epoch ms, so a reload picks up where it was. */
-export type Intervals = IntervalPlan & {
-  id: string;
-  /** The workout exercise row that finished rounds are logged to. */
-  rowId: string;
-  name: string;
-  startedAt: number;
-  pausedAt: number | null;
-  pausedMs: number;
-  /** Work rounds already logged as sets. */
-  logged: number;
-};
-
-type Phase = "ready" | "work" | "rest" | "done";
-
-/** Where the timer is at `now`: the phase, its seconds left and how many work rounds are done. */
-export function intervalState(iv: Intervals, now: number) {
-  const t = ((iv.pausedAt ?? now) - iv.startedAt - iv.pausedMs) / 1000;
-  if (t < READY_S) return { phase: "ready" as Phase, round: 1, left: READY_S - t, length: READY_S, workDone: 0 };
-  const x = t - READY_S;
-  const cycle = iv.work + iv.rest;
-  // The last round has no rest after it.
-  if (x >= iv.rounds * iv.work + (iv.rounds - 1) * iv.rest) {
-    return { phase: "done" as Phase, round: iv.rounds, left: 0, length: 0, workDone: iv.rounds };
-  }
-  const n = Math.floor(x / cycle);
-  const within = x - n * cycle;
-  return within < iv.work
-    ? { phase: "work" as Phase, round: n + 1, left: iv.work - within, length: iv.work, workDone: n }
-    : { phase: "rest" as Phase, round: n + 1, left: cycle - within, length: iv.rest, workDone: n + 1 };
-}
 
 let audio: AudioContext | null = null;
 /** Call from a tap: browsers only allow sound after one. */
@@ -69,7 +33,9 @@ export function useIntervals(workoutId: string) {
   const key = `1stplate.intervals.${workoutId}`;
   const [iv, setIv] = useState<Intervals | null>(() => {
     try {
-      return JSON.parse(localStorage.getItem(key) ?? "null");
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      // One started before supersets had timers names its only exercise directly.
+      return saved && !saved.rows ? { ...saved, rows: [{ id: saved.rowId, name: saved.name }] } : saved;
     } catch {
       return null;
     }
@@ -90,9 +56,9 @@ export function useIntervals(workoutId: string) {
   );
 
   const start = useCallback(
-    (rowId: string, name: string, plan: IntervalPlan) => {
+    (rows: IntervalRow[], plan: IntervalPlan) => {
       unlockAudio();
-      update(() => ({ ...plan, id: crypto.randomUUID(), rowId, name, startedAt: Date.now(), pausedAt: null, pausedMs: 0, logged: 0 }));
+      update(() => ({ ...plan, id: crypto.randomUUID(), rows, startedAt: Date.now(), pausedAt: null, pausedMs: 0, logged: 0 }));
     },
     [update],
   );
@@ -119,10 +85,11 @@ export function useIntervals(workoutId: string) {
 
 /**
  * The running timer, floating above the tab bar. Calls `onRounds` with the
- * number of work rounds done each time one finishes.
+ * number of work intervals done each time one finishes.
  */
 export function IntervalBar({
   intervals: iv,
+  targetOf,
   onRounds,
   onPause,
   onResume,
@@ -130,6 +97,8 @@ export function IntervalBar({
   onStop,
 }: {
   intervals: Intervals;
+  /** What to do in a round of a superset's exercise, like "10 reps". */
+  targetOf: (row: IntervalRow, round: number) => string;
   onRounds: (done: number) => void;
   onPause: () => void;
   onResume: () => void;
@@ -146,21 +115,22 @@ export function IntervalBar({
   }, [s.workDone, iv.logged, onRounds]);
 
   // Short beeps for the last three seconds, a long one as each phase starts.
-  const last = useRef({ phase: s.phase, round: s.round, left });
+  const last = useRef({ phase: s.phase, step: s.step, left });
   useEffect(() => {
     const was = last.current;
-    last.current = { phase: s.phase, round: s.round, left };
+    last.current = { phase: s.phase, step: s.step, left };
     if (paused) return;
-    if (was.phase !== s.phase || was.round !== s.round) {
+    if (was.phase !== s.phase || was.step !== s.step) {
       beep(true);
       navigator.vibrate?.(s.phase === "done" ? [200, 100, 200, 100, 400] : 300);
     } else if (left !== was.left && left <= 3 && left > 0) {
       beep(false);
     }
-  }, [s.phase, s.round, left, paused]);
+  }, [s.phase, s.step, left, paused]);
 
   useWakeLock(!paused && s.phase !== "done");
 
+  const superset = iv.rows.length > 1;
   if (s.phase === "done") {
     return (
       <button
@@ -172,7 +142,7 @@ export function IntervalBar({
       >
         <span className="text-5xl font-semibold tracking-tight">Intervals done</span>
         <span className="text-lg">
-          {iv.rounds} {iv.rounds === 1 ? "round" : "rounds"} of {iv.name} logged
+          {iv.rounds} {iv.rounds === 1 ? "round" : "rounds"} of {superset ? `${iv.rows.length} exercises` : iv.rows[0].name} logged
         </span>
         <span className="mt-6 text-sm opacity-80">Tap anywhere to close</span>
       </button>
@@ -181,6 +151,23 @@ export function IntervalBar({
 
   const label = { ready: "Get ready", work: "Work", rest: "Rest" }[s.phase];
   const working = s.phase === "work";
+  const { row, round } = stepAt(iv, s.step);
+  const describe = (step: number) => {
+    const at = stepAt(iv, step);
+    return [at.row.name, targetOf(at.row, at.round)].filter(Boolean).join(" · ");
+  };
+  // In a superset, the exercise is the headline while working, and the next one is always named.
+  const next = s.phase === "ready" ? 0 : s.step + 1;
+  const title = paused ? "Paused" : superset && working ? describe(s.step) : label;
+  const detail = !superset
+    ? `${row.name} · Round ${round + 1} of ${iv.rounds}`
+    : [
+        paused && working && describe(s.step),
+        `Round ${round + 1} of ${iv.rounds}`,
+        next < iv.rounds * iv.rows.length && `Next: ${working ? stepAt(iv, next).row.name : describe(next)}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
   return (
     <div data-floating className="fixed inset-x-0 bottom-(--tabbar-h) z-30 px-4 pb-3 md:left-(--sidebar-w) md:px-8 md:pb-6">
       <div
@@ -194,9 +181,9 @@ export function IntervalBar({
         />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
           <span className="flex flex-col leading-tight">
-            <span className="text-sm font-semibold">{paused ? "Paused" : label}</span>
+            <span className="text-sm font-semibold">{title}</span>
             <span className={`text-xs ${working ? "opacity-80" : "text-muted"}`}>
-              {iv.name} · Round {s.round} of {iv.rounds}
+              {detail}
             </span>
           </span>
           <span className="text-3xl font-semibold tabular-nums" role="timer" aria-live="off">
@@ -228,30 +215,38 @@ export function IntervalBar({
 }
 
 const DEFAULT_PLAN: IntervalPlan = { work: 30, rest: 30, rounds: 8 };
-const planKey = (exerciseId: string) => `1stplate.intervals.plan.${exerciseId}`;
+/** Every minute on the minute. */
+const DEFAULT_SUPERSET_PLAN: IntervalPlan = { work: 60, rest: 0, rounds: 5 };
+const planKey = (id: string) => `1stplate.intervals.plan.${id}`;
 
 /**
- * Work, rest and rounds for an exercise: the template's plan when it has one,
+ * Work, rest and rounds for an exercise, or a superset of `exercises`: the template's plan when it has one,
  * else the last ones used with it. In a template (`saving`) the button saves the plan instead.
  */
 export function IntervalSetup({
-  exerciseId,
+  exerciseId = "superset",
+  exercises = 1,
   initial,
   saving = false,
   onStart,
   onCancel,
 }: {
-  exerciseId: string;
+  /** Left out for a superset. */
+  exerciseId?: string;
+  exercises?: number;
   initial?: IntervalPlan | null;
   saving?: boolean;
   onStart: (plan: IntervalPlan) => void;
   onCancel: () => void;
 }) {
+  const superset = exercises > 1;
+  const maxRounds = superset ? MAX_SETS : 100;
   const [text, setText] = useState(() => {
-    let plan = initial ?? DEFAULT_PLAN;
+    const fallback = superset ? DEFAULT_SUPERSET_PLAN : DEFAULT_PLAN;
+    let plan = initial ?? fallback;
     if (!initial) {
       try {
-        plan = { ...DEFAULT_PLAN, ...JSON.parse(localStorage.getItem(planKey(exerciseId)) ?? "{}") };
+        plan = { ...fallback, ...JSON.parse(localStorage.getItem(planKey(exerciseId)) ?? "{}") };
       } catch {
         // Start from the defaults.
       }
@@ -264,10 +259,10 @@ export function IntervalSetup({
   const ok = {
     work: work !== undefined && work !== null && work > 0 && work <= 3600,
     rest: rest !== undefined && rest !== null && rest <= 3600,
-    rounds: Number.isInteger(rounds) && rounds >= 1 && rounds <= 100,
+    rounds: Number.isInteger(rounds) && rounds >= 1 && rounds <= maxRounds,
   };
   const valid = ok.work && ok.rest && ok.rounds;
-  const total = valid ? rounds * work! + (rounds - 1) * rest! : null;
+  const total = valid ? planLength({ work: work!, rest: rest!, rounds }, exercises) : null;
 
   function start() {
     if (!valid) return;
@@ -303,6 +298,7 @@ export function IntervalSetup({
         {field("rounds", "Rounds")}
         {total !== null && <span className="pb-1.5 text-sm text-muted">Total {formatDuration(total)}</span>}
       </div>
+      {superset && <p className="text-xs text-muted">Each round does every exercise in turn. For every minute on the minute: work 1:00, rest 0.</p>}
       <p className="text-xs text-muted">{saving ? "Filled in when you start intervals in the workout." : "Each work round is logged as a set."}</p>
       <div className="flex gap-2">
         <Button type="button" disabled={!valid} onClick={start}>
@@ -313,5 +309,57 @@ export function IntervalSetup({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** The interval timer of a superset of `exercises`, shown above its first one. In a template (`saving`) it sets the plan. */
+export function SupersetIntervals({
+  exercises,
+  plan,
+  saving = false,
+  disabled = false,
+  onPlan,
+  onRemove,
+}: {
+  exercises: number;
+  plan: IntervalPlan | null;
+  saving?: boolean;
+  /** Another interval timer is running. */
+  disabled?: boolean;
+  onPlan: (plan: IntervalPlan) => void;
+  onRemove?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (open && !disabled) {
+    return (
+      <IntervalSetup
+        exercises={exercises}
+        initial={plan}
+        saving={saving}
+        onCancel={() => setOpen(false)}
+        onStart={(p) => {
+          setOpen(false);
+          onPlan(p);
+        }}
+      />
+    );
+  }
+  return (
+    <span className="flex items-center gap-2 text-sm text-muted">
+      <button
+        type="button"
+        className="hover:text-foreground disabled:opacity-30"
+        disabled={disabled}
+        title={disabled ? "An interval timer is already running" : undefined}
+        onClick={() => setOpen(true)}
+      >
+        {plan ? `Superset intervals ${planLabel(plan)}` : saving ? "Set superset intervals" : "Superset intervals"}
+      </button>
+      {plan && onRemove && (
+        <button type="button" aria-label="Remove superset intervals" className="text-danger" onClick={onRemove}>
+          ×
+        </button>
+      )}
+    </span>
   );
 }

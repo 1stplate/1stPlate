@@ -386,6 +386,13 @@
       "when": 1798681411060,
       "tag": "0054_mean_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798731936733,
+      "tag": "0055_superset_intervals",
+      "breakpoints": true
     }
   ]
 }

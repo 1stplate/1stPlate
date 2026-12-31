@@ -254,3 +254,58 @@ test("select workouts in history to edit, delete or clear them", async ({ page }
   await clear.click();
   await expect(page.getByText("No finished workouts yet.")).toBeVisible();
 });
+
+test("an EMOM steps through a superset and ticks each exercise's set", async ({ page }) => {
+  const exercises = await (await page.request.get("/api/v1/exercises")).json();
+  const names = ["Uppercut", "Push-Up", "Nordic Curl", "Nordic Extension"];
+  const res = await page.request.post("/api/v1/templates", {
+    data: {
+      name: "EMOM",
+      exercises: names.map((name) => ({
+        exerciseId: exercises.find((e: { name: string }) => e.name === name).id,
+        supersetGroup: 1,
+        // The last has no reps to log.
+        sets: [name === "Nordic Extension" ? {} : { targetRepsMin: 10, targetRepsMax: 10 }],
+      })),
+    },
+  });
+  const { id } = await res.json();
+
+  // Set in the template editor, and still there after saving.
+  await page.goto(`/fitness/templates/${id}`);
+  await page.getByRole("button", { name: "Set superset intervals" }).click();
+  await expect(page.getByText("Total 20:00")).toBeVisible();
+  await page.getByRole("button", { name: "Set intervals", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const saved = await (await page.request.get(`/api/v1/templates/${id}`)).json();
+  expect(saved.supersets).toEqual([{ supersetGroup: 1, intervals: { work: 60, rest: 0, rounds: 5 } }]);
+
+  await page.request.post("/api/v1/workouts", { data: { templateId: id } });
+  await page.clock.install();
+  await page.goto("/fitness/workout");
+  await page.getByRole("button", { name: "Superset intervals 1:00 on × 5" }).click();
+  await page.getByRole("button", { name: "Start intervals" }).click();
+  await expect(page.getByText("0 of 20 sets done")).toBeVisible();
+  await expect(page.getByText("Next: Uppercut · 10 reps")).toBeVisible();
+
+  await page.clock.runFor(6_000);
+  await expect(page.getByText("Uppercut · 10 reps", { exact: true })).toBeVisible();
+  await expect(page.getByText("Round 1 of 5 · Next: Push-Up")).toBeVisible();
+  // Ticking the set early does not make the minute tick another.
+  await page.getByRole("button", { name: "Set 1 done" }).first().click();
+  await page.clock.runFor(60_000);
+  await expect(page.getByText("Push-Up · 10 reps", { exact: true })).toBeVisible();
+  await expect(page.getByText("1 of 20 sets done")).toBeVisible();
+
+  // Closed for a while, it catches up. Sets with no reps are left, and marked.
+  await page.clock.fastForward(180_000);
+  await expect(page.getByText("Round 2 of 5 · Next: Push-Up")).toBeVisible();
+  await expect(page.getByText("3 of 20 sets done")).toBeVisible();
+  await expect(page.getByText("Fill in the highlighted fields.")).toBeVisible();
+
+  await page.clock.fastForward(16 * 60_000);
+  await expect(page.getByText("5 rounds of 4 exercises logged")).toBeVisible();
+  await page.getByRole("alertdialog").click();
+  await expect(page.getByText("15 of 20 sets done")).toBeVisible();
+});
