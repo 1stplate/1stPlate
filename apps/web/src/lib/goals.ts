@@ -39,7 +39,7 @@ export const subjectOf = (g: Goal): GoalSubject =>
       ? { kind: "measurement", metric: g.metric! }
       : { kind: "lift", recordKind: g.recordKind! };
 
-const goalsKey = ["goals"] as const;
+export const goalsKey = ["goals"] as const;
 
 export function useGoals() {
   return useQuery({ queryKey: goalsKey, queryFn: async () => (await ok(api.goals.$get())).json() });

@@ -118,6 +118,55 @@ test("workouts: start, log sets, finish, list; one at a time", async () => {
   assert.equal((await me.call("GET", "/workouts?limit=5")).body.length, 0);
 });
 
+test("workouts: edit and delete many, or clear the history", async () => {
+  const log = async (who: Client, startedAt: string) => {
+    const w = await who.call("POST", "/workouts", { name: "Log", startedAt });
+    assert.equal(w.status, 201, JSON.stringify(w.body));
+    const at = new Date(Date.parse(startedAt) + 1_800_000).toISOString();
+    await who.call("PUT", `/workouts/${w.body.id}`, { name: "Log", exercises: [{ exerciseId, sets: [{ weightKg: 50, reps: 5, completedAt: at }] }] });
+    const end = await who.call("POST", `/workouts/${w.body.id}/finish`, { endedAt: new Date(Date.parse(startedAt) + 3_600_000).toISOString() });
+    assert.equal(end.status, 200, JSON.stringify(end.body));
+    return w.body.id as string;
+  };
+  await me.call("PATCH", "/profile", { timezone: "America/New_York" });
+  // The US clocks went forward on 8 March 2026: 07:00 is 12:00 UTC before, 11:00 UTC after.
+  const a = await log(me, "2026-03-07T12:00:00.000Z");
+  const b = await log(me, "2026-03-01T12:00:00.000Z");
+  const d = await log(me, "2026-02-01T12:00:00.000Z");
+  const theirs = await log(other, "2026-03-07T12:00:00.000Z");
+  const open = (await me.call("POST", "/workouts", { name: "Now" })).body.id;
+
+  const edited = await me.call("POST", "/workouts/edit", { ids: [a, b, theirs, open], name: "Push", moveDays: 2 });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.deepEqual(edited.body, { updated: 2 }, "someone else's and the one in progress are skipped");
+  const moved = (await me.call("GET", `/workouts/${a}`)).body;
+  assert.equal(moved.name, "Push");
+  assert.equal(moved.startedAt, "2026-03-09T11:00:00.000Z", "the local time stays");
+  assert.equal(moved.endedAt, "2026-03-09T12:00:00.000Z");
+  assert.equal(moved.exercises[0].sets[0].completedAt, "2026-03-09T11:30:00.000Z", "sets move too");
+  assert.equal((await me.call("GET", `/workouts/${b}`)).body.startedAt, "2026-03-03T12:00:00.000Z");
+  assert.equal((await other.call("GET", `/workouts/${theirs}`)).body.name, "Log");
+
+  assert.equal((await me.call("POST", "/workouts/edit", { ids: [a], moveDays: 3650 })).status, 400, "not into the future");
+  assert.equal((await me.call("GET", `/workouts/${a}`)).body.startedAt, "2026-03-09T11:00:00.000Z", "a refused move changes nothing");
+  assert.equal((await me.call("POST", "/workouts/edit", { ids: [a] })).status, 400, "nothing to change");
+
+  for (const bad of [{}, { ids: [] }, { all: false }, { ids: [a], all: true }]) {
+    assert.equal((await me.call("POST", "/workouts/delete", bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.deepEqual((await me.call("POST", "/workouts/delete", { ids: [a, theirs, open] })).body, { deleted: 1 });
+  assert.equal((await me.call("GET", `/workouts/${a}`)).status, 404);
+  assert.equal((await me.call("GET", `/workouts/${d}`)).status, 200);
+
+  assert.deepEqual((await me.call("POST", "/workouts/delete", { all: true })).body, { deleted: 2 });
+  assert.deepEqual((await me.call("GET", "/workouts")).body, []);
+  assert.equal((await me.call("GET", "/workouts/current")).body.id, open, "the one in progress stays");
+  assert.equal((await other.call("GET", `/workouts/${theirs}`)).status, 200);
+  await me.call("DELETE", `/workouts/${open}`);
+  await other.call("DELETE", `/workouts/${theirs}`);
+  await me.call("PATCH", "/profile", { timezone: "UTC" });
+});
+
 test("routines: schedule and tick off an item", async () => {
   const made = await me.call("POST", "/routines", {
     name: "Morning",

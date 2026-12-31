@@ -157,6 +157,8 @@ mobile, then readiness. Paid add-ons are optional and never gate the core.
   until an admin approves a video, which is then deleted
   ([#37](https://github.com/1stplate/1stplate/issues/37)).
 - Testing happens on the hosted instance, not locally.
+- History: select past workouts to rename, move by days or delete, or clear
+  them all.
 - Import: workouts, templates and weigh-ins from a Strong or Hevy CSV export
   or a [fitness.md](fitness-md.md) file, under Profile → Import history or
   through the API and AI coaches. A preview shows problems by line and how
