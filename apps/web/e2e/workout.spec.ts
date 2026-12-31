@@ -216,11 +216,24 @@ test("the template editor's buttons stay on one row", async ({ page, isMobile })
   await page.goto(`/fitness/templates/${id}`);
   const bar = page.locator("[data-action-bar]");
   const rows = async () => new Set(await bar.getByRole("button").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size;
-  await expect(bar.getByRole("button")).toHaveText(["Save", "Cancel", "Duplicate", "Delete"]);
+  await expect(bar.getByRole("button")).toHaveText(["Save", "Close", "Duplicate", "Delete"]);
   expect(await rows()).toBe(1);
   await bar.getByRole("button", { name: "Delete" }).click();
-  await expect(bar.getByRole("button")).toHaveText(["Save", "Cancel", "Yes, delete", "Keep"]);
+  await expect(bar.getByRole("button")).toHaveText(["Save", "Close", "Yes, delete", "Keep"]);
   expect(await rows()).toBe(1);
+});
+
+test("the template editor says Close, or Cancel with unsaved changes", async ({ page }) => {
+  const { id } = await (await page.request.post("/api/v1/templates", { data: { name: "Leg day", exercises: [] } })).json();
+  await page.goto(`/fitness/templates/${id}`);
+  const bar = page.locator("[data-action-bar]");
+  await expect(bar.getByRole("button", { name: "Close" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Name" }).fill("Leg day B");
+  await expect(bar.getByRole("button", { name: "Cancel" })).toBeVisible();
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(bar.getByRole("button")).toHaveText(["Saved", "Close", "Duplicate", "Delete"]);
+  await bar.getByRole("button", { name: "Close" }).click();
+  await expect(page).toHaveURL(/\/fitness\/workout$/);
 });
 
 test("select workouts in history to edit, delete or clear them", async ({ page }) => {
