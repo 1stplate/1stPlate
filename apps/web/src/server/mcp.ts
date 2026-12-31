@@ -241,7 +241,7 @@ export function coachTools(call: Call): CoachTool[] {
     "create_template",
     {
       title: "Create template",
-      description: "Create a workout template: exercises in order, each with target sets (reps, weight in kg, RPE, duration, distance).",
+      description: "Create a workout template: exercises in order, each with target sets (reps, weight in kg, RPE, duration, distance). For an EMOM or circuit, give the exercises one supersetGroup and set its timer in supersets.",
       inputSchema: templateInput.create,
       annotations: WRITE,
     },
@@ -252,7 +252,7 @@ export function coachTools(call: Call): CoachTool[] {
     "update_template",
     {
       title: "Update template",
-      description: "Replace a template's name, notes, folder and full exercise list. Read it first and keep what shouldn't change.",
+      description: "Replace a template's name, notes, folder, full exercise list and superset timers. Read it first and keep what shouldn't change.",
       inputSchema: z.object({ id: z.uuid(), template: templateInput.content }),
       annotations: WRITE,
     },

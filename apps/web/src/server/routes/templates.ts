@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
-import { ApiError, checkExercises, excluded, saveStickyNote, type Tx } from "./_shared";
+import { ApiError, checkExercises, checkSupersets, excluded, intervalPlan, liveSupersets, saveStickyNote, supersetPlans, type Tx } from "./_shared";
 
 const { exercise, exerciseNote, routineItem, template, templateExercise, templateFolder, templateSet, workout } = schema;
 
@@ -38,10 +38,7 @@ const exerciseBody = z.object({
   supersetGroup: count(1000),
   restSeconds: count(3600),
   /** Interval timer: work and rest in seconds, and rounds. Null = none set. */
-  intervals: z
-    .object({ work: z.int().min(1).max(3600), rest: z.int().min(0).max(3600), rounds: z.int().min(1).max(100) })
-    .nullable()
-    .default(null),
+  intervals: intervalPlan.nullable().default(null),
   /** Kilograms added to last time's weights when every working set hit its target reps. Null = off. */
   progressionKg: z.number().min(0).max(100).nullable().default(null),
   /** Copied into each workout as that workout's note. */
@@ -63,6 +60,7 @@ const contentBody = z.object({
   folderId: z.uuid().nullable().default(null),
   /** The full ordered list. Rows left out are deleted; array order sets position. */
   exercises: z.array(exerciseBody).max(50).default([]),
+  supersets: supersetPlans,
 });
 
 const createBody = contentBody.extend({ id: z.uuid().optional() });
@@ -191,6 +189,7 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
       name: template.name,
       notes: template.notes,
       folderId: template.folderId,
+      supersets: template.supersets,
       updatedAt: template.updatedAt,
     })
     .from(template)
@@ -246,6 +245,7 @@ export async function readTemplate(tx: Tx | typeof db, userId: string, id: strin
 
   return {
     ...head,
+    supersets: liveSupersets(head.supersets, exercises),
     exercises: exercises.map((e) => ({ ...e, sets: sets.filter((s) => s.templateExerciseId === e.id).map((s) => s.set) })),
   };
 }
@@ -274,6 +274,7 @@ async function nextPosition(tx: Tx, userId: string) {
 
 export async function createTemplate(tx: Tx, userId: string, { exercises, ...head }: z.infer<typeof createBody>) {
   await checkFolder(tx, userId, head.folderId);
+  checkSupersets(head.supersets, exercises);
   const [created] = await tx
     .insert(template)
     .values({ ...head, userId, position: await nextPosition(tx, userId) })
@@ -417,6 +418,7 @@ export const templateRoutes = new Hono<AuthEnv>()
           name: `${source.name} (copy)`.slice(0, 120),
           notes: source.notes,
           folderId: source.folderId,
+          supersets: source.supersets,
           position: await nextPosition(tx, userId),
         })
         .returning({ id: template.id });
@@ -454,13 +456,14 @@ export const templateRoutes = new Hono<AuthEnv>()
     if (!row) return c.json({ error: "not_found" }, 404);
     return c.body(null, 204);
   })
-  // Replace a template's name, notes, folder, exercises and sets in one go.
+  // Replace a template's name, notes, folder, exercises, sets and superset timers in one go.
   .put("/:id", zValidator("param", idParam), zValidator("json", contentBody), async (c) => {
     const userId = c.get("user").id;
     const { id } = c.req.valid("param");
     const { exercises, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       await checkFolder(tx, userId, head.folderId);
+      checkSupersets(head.supersets, exercises);
       const [updated] = await tx.update(template).set(head).where(ownedBy(userId, id)).returning({ id: template.id });
       if (!updated) return undefined;
       await writeContent(tx, userId, id, exercises);

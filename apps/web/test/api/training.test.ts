@@ -63,6 +63,44 @@ test("templates: intervals carry into a workout started from them", async () => 
   await me.call("DELETE", `/templates/${made.body.id}`);
 });
 
+test("templates: a superset's intervals are checked, kept and carried into a workout", async () => {
+  const supersets = [{ supersetGroup: 1, intervals: { work: 60, rest: 0, rounds: 5 } }];
+  const pair = [1, 1].map((supersetGroup) => ({ exerciseId, supersetGroup, sets: [{ targetRepsMin: 10, targetRepsMax: 10 }] }));
+  const made = await me.call("POST", "/templates", { name: "EMOM", exercises: pair, supersets });
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  assert.deepEqual(made.body.supersets, supersets);
+  const path = `/templates/${made.body.id}`;
+
+  const alone = await me.call("POST", "/templates", { name: "Bad", exercises: [pair[0]], supersets });
+  assert.equal(alone.status, 400);
+  assert.equal(alone.body.error, "unknown_superset");
+  assert.equal((await me.call("POST", "/templates", { name: "Bad", exercises: pair, supersets: [...supersets, ...supersets] })).body.error, "duplicate_superset");
+  assert.equal((await me.call("PUT", path, { name: "EMOM", exercises: [pair[0]], supersets })).status, 400);
+
+  assert.deepEqual((await me.call("PUT", path, { name: "EMOM", exercises: pair })).body.supersets, supersets, "left out, they stay");
+  const copied = await me.call("POST", `${path}/copy`);
+  assert.deepEqual(copied.body.supersets, supersets);
+
+  const started = await me.call("POST", "/workouts", { templateId: made.body.id });
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+  assert.deepEqual(started.body.supersets, supersets);
+  const split = await me.call("PUT", `/workouts/${started.body.id}`, { name: "EMOM", exercises: [pair[0]] });
+  assert.deepEqual(split.body.supersets, [], "gone with its superset");
+  await me.call("DELETE", `/workouts/${started.body.id}`);
+
+  assert.deepEqual((await me.call("PUT", path, { name: "EMOM", exercises: pair, supersets: [] })).body.supersets, []);
+  await me.call("DELETE", path);
+  await me.call("DELETE", `/templates/${copied.body.id}`);
+});
+
+test("exercises: uppercut and the nordics track weight and reps", async () => {
+  for (const name of ["Uppercut", "Nordic Curl", "Nordic Extension"]) {
+    const found = (await me.call("GET", `/exercises?q=${encodeURIComponent(name)}`)).body;
+    const list: { name: string; trackingType: string }[] = Array.isArray(found) ? found : found.exercises;
+    assert.equal(list.find((e) => e.name === name)?.trackingType, "weight_reps", name);
+  }
+});
+
 test("exercises: clear history removes it from finished workouts", async () => {
   const found = (await me.call("GET", "/exercises?q=squat")).body;
   const squatId = (Array.isArray(found) ? found : found.exercises).find((x: { id: string }) => x.id !== exerciseId).id;

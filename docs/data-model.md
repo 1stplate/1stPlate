@@ -169,7 +169,7 @@ exercise                      library; owner_id null = built-in, else custom
 exercise_note                 a user's sticky note on an exercise, shown every workout
 exercise_alias                an exercise name from another app, matched once on import
 template_folder               optional grouping of templates
-template                      a saved workout
+template                      a saved workout; `supersets` holds an interval timer per superset group (EMOMs, circuits)
 └─ template_exercise          ordered; optional superset group and rest time
    └─ template_set            targets: reps range, weight, RPE, duration, distance
 routine                       a checklist, optionally scheduled on weekdays at one time

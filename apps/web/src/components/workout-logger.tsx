@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClosedNotes } from "@/components/closed-notes";
 import { ExercisePicker } from "@/components/exercise-picker";
-import { IntervalBar, type IntervalPlan, IntervalSetup, useIntervals } from "@/components/interval-timer";
+import { IntervalBar, IntervalSetup, SupersetIntervals, useIntervals } from "@/components/interval-timer";
 import { StickyNote } from "@/components/sticky-note";
 import { Button, DURATION_LIST_ID, DurationSuggestions, ErrorText, Input, Select, selectAll, Textarea } from "@/components/ui";
 import { api, ok } from "@/lib/api";
 import { type SaveStatus, useAutosave } from "@/lib/autosave";
 import { carriesLoad } from "@/lib/energy";
+import { type IntervalPlan, type IntervalRow, MAX_SETS, stepAt, supersetFrom } from "@/lib/intervals";
 import { useProfile } from "@/lib/profile";
 import { RPE_OPTIONS, SET_TYPE_ORDER, setTypeLabels, setTypeMarks, setTypeStyles } from "@/lib/labels";
 import { RECORD_LABELS, type RecordKind, recordsBroken } from "@/lib/records";
@@ -266,42 +267,104 @@ export function WorkoutLogger({
 
   function startIntervals(e: DraftExercise, plan: IntervalPlan) {
     timer.stop();
-    intervals.start(e.id, e.name, plan);
+    intervals.start([{ id: e.id, name: e.name }], plan);
   }
 
-  /** Ticks a set for each finished work round: the next open sets first, then copies of the last. */
+  /** Steps through a superset. Each round has its own set of each exercise: the open ones first, then copies of the last. */
+  function startSuperset(group: DraftExercise[], plan: IntervalPlan) {
+    timer.stop();
+    const added = new Map<string, DraftSet[]>();
+    const rows = group.map((e): IntervalRow => {
+      const open = e.sets.filter((s) => !s.completedAt && s.setType !== "warmup").slice(0, plan.rounds);
+      const last = e.sets.findLast((s) => s.setType !== "warmup") ?? emptySet();
+      const missing = Math.max(0, Math.min(plan.rounds - open.length, MAX_SETS - e.sets.length));
+      const more = Array.from({ length: missing }, () => ({ ...last, id: crypto.randomUUID(), rpe: null, completedAt: null }));
+      added.set(e.id, more);
+      return { id: e.id, name: e.name, setIds: [...open, ...more].map((s) => s.id) };
+    });
+    update((d) => ({ ...d, exercises: d.exercises.map((e) => ({ ...e, sets: [...e.sets, ...(added.get(e.id) ?? [])] })) }));
+    intervals.start(rows, plan);
+  }
+
+  /** A set as a finished superset round logs it, or null if it lacks its reps. Timed sets take the work time unless they have their own. */
+  function roundSet(e: DraftExercise, set: DraftSet, work: number): DraftSet | null {
+    if (e.trackingType === "duration" || e.trackingType === "distance_duration") {
+      return { ...set, duration: set.duration.trim() || formatDuration(work) };
+    }
+    const result = filledSet(e, set);
+    return "set" in result ? result.set : null;
+  }
+
+  function targetOf(row: IntervalRow, round: number) {
+    const e = draft.exercises.find((x) => x.id === row.id);
+    const n = e ? e.sets.findIndex((s) => s.id === row.setIds?.[round]) : -1;
+    if (!e || n < 0) return "";
+    const before = previous[e.exerciseId]?.sets[n];
+    const last = before && fieldText(before, unit);
+    const value = (f: Field) => (fieldsOf(e).includes(f) ? e.sets[n][f].trim() || last?.[f] || "" : "");
+    const [reps, weight, duration, distance] = [value("reps"), value("weight"), value("duration"), value("distance")];
+    return [
+      reps && `${reps} ${reps === "1" ? "rep" : "reps"}`,
+      Number(weight) !== 0 && `${weight} ${weightUnit(unit)}`,
+      distance && `${distance} ${distanceUnit(unit)}`,
+      duration,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  }
+
+  /**
+   * Ticks a set for each finished work interval. In a superset, that round's set
+   * of the exercise; otherwise the next open sets first, then copies of the last.
+   */
   const loggedTo = useRef<{ id: string; n: number } | null>(null);
-  const logRounds = useCallback(
-    (done: number) => {
-      const iv = intervals.intervals;
-      if (!iv) return;
-      // Guards against the same rounds being logged twice before state catches up.
-      const from = loggedTo.current?.id === iv.id ? Math.max(iv.logged, loggedTo.current.n) : iv.logged;
-      if (done <= from) return;
-      loggedTo.current = { id: iv.id, n: done };
-      const count = done - from;
-      markLogged(done);
-      const at = new Date().toISOString();
-      const duration = formatDuration(iv.work);
-      setDraft((d) => ({
-        ...d,
-        exercises: d.exercises.map((x) => {
-          if (x.id !== iv.rowId) return x;
-          const sets = [...x.sets];
-          for (let i = 0; i < count; i++) {
-            const open = sets.findIndex((s) => !s.completedAt);
-            if (open >= 0) sets[open] = { ...sets[open], duration, completedAt: at };
-            else {
-              const prev = sets.at(-1);
-              sets.push({ ...(prev ?? emptySet()), id: crypto.randomUUID(), duration, rpe: null, completedAt: at });
-            }
+  function logRounds(done: number) {
+    const iv = intervals.intervals;
+    if (!iv) return;
+    // Guards against the same rounds being logged twice before state catches up.
+    const from = loggedTo.current?.id === iv.id ? Math.max(iv.logged, loggedTo.current.n) : iv.logged;
+    if (done <= from) return;
+    loggedTo.current = { id: iv.id, n: done };
+    markLogged(done);
+    const at = new Date().toISOString();
+    const duration = formatDuration(iv.work);
+    const steps = Array.from({ length: done - from }, (_, i) => stepAt(iv, from + i));
+    const setIds = new Set(steps.flatMap(({ row, round }) => row.setIds?.[round] ?? []));
+
+    // A set with no reps to log is left for the person, with the field marked.
+    const missing = draft.exercises.flatMap((e) =>
+      e.sets.filter((s) => setIds.has(s.id) && !s.completedAt && !roundSet(e, s, iv.work)).map((s) => `${s.id}:reps`),
+    );
+    if (missing.length > 0) setInvalid((x) => new Set([...x, ...missing]));
+
+    setDraft((d) => ({
+      ...d,
+      exercises: d.exercises.map((x) => {
+        const own = steps.filter(({ row }) => row.id === x.id);
+        if (own.length === 0) return x;
+        if (own[0].row.setIds) {
+          return {
+            ...x,
+            sets: x.sets.map((s) => {
+              // One already ticked by hand stays as it is.
+              const set = setIds.has(s.id) && !s.completedAt ? roundSet(x, s, iv.work) : null;
+              return set ? { ...set, completedAt: at } : s;
+            }),
+          };
+        }
+        const sets = [...x.sets];
+        for (let i = 0; i < own.length; i++) {
+          const open = sets.findIndex((s) => !s.completedAt);
+          if (open >= 0) sets[open] = { ...sets[open], duration, completedAt: at };
+          else {
+            const prev = sets.at(-1);
+            sets.push({ ...(prev ?? emptySet()), id: crypto.randomUUID(), duration, rpe: null, completedAt: at });
           }
-          return { ...x, sets };
-        }),
-      }));
-    },
-    [intervals.intervals, markLogged],
-  );
+        }
+        return { ...x, sets };
+      }),
+    }));
+  }
 
   const finish = useMutation({
     mutationFn: async () => {
@@ -386,10 +449,11 @@ export function WorkoutLogger({
     });
   }
 
-  const intervalRow = intervals.intervals && draft.exercises.some((e) => e.id === intervals.intervals!.rowId);
+  const intervalRow = intervals.intervals && draft.exercises.some((e) => intervals.intervals!.rows.some((r) => r.id === e.id));
   const restBar = finished ? null : intervalRow ? (
     <IntervalBar
       intervals={intervals.intervals!}
+      targetOf={targetOf}
       onRounds={logRounds}
       onPause={intervals.pause}
       onResume={intervals.resume}
@@ -550,7 +614,15 @@ export function WorkoutLogger({
 
       <ol className="flex flex-col gap-3">
         {draft.exercises.map((e, i) => (
-          <li key={e.id}>
+          <li key={e.id} className="flex flex-col gap-2">
+            {!finished && supersetFrom(draft.exercises, i).length > 0 && (
+              <SupersetIntervals
+                exercises={supersetFrom(draft.exercises, i).length}
+                plan={draft.supersets.find((s) => s.supersetGroup === e.supersetGroup)?.intervals ?? null}
+                disabled={!!intervals.intervals}
+                onPlan={(plan) => startSuperset(supersetFrom(draft.exercises, i), plan)}
+              />
+            )}
             <ExerciseCard
               exercise={e}
               unit={unit}
@@ -573,7 +645,7 @@ export function WorkoutLogger({
               onToggle={(s) => toggleDone(i, s)}
               onMove={(by) => move(i, by)}
               onRemove={() => {
-                if (intervals.intervals?.rowId === e.id) intervals.stop();
+                if (intervals.intervals?.rows.some((r) => r.id === e.id)) intervals.stop();
                 update((d) => ({ ...d, exercises: d.exercises.filter((x) => x.id !== e.id) }));
               }}
             />

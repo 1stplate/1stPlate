@@ -100,6 +100,7 @@ export async function giveTemplate(tx: Tx, ids: Ids, coachName: string, template
     name: source.name,
     notes: source.notes,
     folderId: await folderFor(tx, ids.to, coachName),
+    supersets: source.supersets,
     exercises: source.exercises.map((e) => ({
       exerciseId: exercises.get(e.exerciseId)!,
       supersetGroup: e.supersetGroup,

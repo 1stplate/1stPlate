@@ -8,7 +8,7 @@ import { burnedFor } from "../energy";
 import { emitEach } from "../webhooks";
 import { type AuthEnv, requireUser } from "./_auth";
 import { bestsBefore } from "./_records";
-import { ApiError, checkExercises, day, excluded, timeZoneOf, type Tx } from "./_shared";
+import { ApiError, checkExercises, checkSupersets, day, excluded, intervalPlan, liveSupersets, supersetPlans, timeZoneOf, type Tx } from "./_shared";
 
 const { exercise, exerciseNote, profile, program, programSession, routine, routineCheck, routineItem, template, templateExercise, templateSet, workout, workoutExercise, workoutSet } = schema;
 
@@ -38,10 +38,7 @@ const exerciseBody = z.object({
   supersetGroup: count(1000),
   restSeconds: count(3600),
   /** Interval timer: work and rest in seconds, and rounds. Null = none set. */
-  intervals: z
-    .object({ work: z.int().min(1).max(3600), rest: z.int().min(0).max(3600), rounds: z.int().min(1).max(100) })
-    .nullable()
-    .default(null),
+  intervals: intervalPlan.nullable().default(null),
   notes: text(1000).nullable().default(null),
   sets: z.array(setBody).max(50).default([]),
 });
@@ -59,6 +56,7 @@ const contentBody = z.object({
   updatedAt: instant.optional(),
   /** The full ordered list. Rows left out are deleted; array order sets position. */
   exercises: z.array(exerciseBody).max(50).default([]),
+  supersets: supersetPlans,
 });
 
 const startBody = z
@@ -246,7 +244,7 @@ async function tickRoutineTemplate(tx: Tx, userId: string, routineId: string, te
 /** A template's exercises and target sets as workout content, targets filled in as values. */
 async function fromTemplate(tx: Tx, userId: string, templateId: string) {
   const [head] = await tx
-    .select({ name: template.name })
+    .select({ name: template.name, supersets: template.supersets })
     .from(template)
     .where(and(eq(template.id, templateId), eq(template.userId, userId), isNull(template.deletedAt)));
   if (!head) throw new ApiError(404, "template_not_found");
@@ -279,6 +277,7 @@ async function fromTemplate(tx: Tx, userId: string, templateId: string) {
 
   return {
     name: head.name,
+    supersets: liveSupersets(head.supersets, exercises),
     exercises: exercises.map(({ id, progressionKg, ...e }) => {
       const own = sets.filter((s) => s.templateExerciseId === id);
       const weights = progressionKg === null ? null : progressedWeights(own, last[e.exerciseId]?.sets ?? [], progressionKg);
@@ -329,6 +328,7 @@ async function fromProgramSession(tx: Tx, userId: string, sessionId: string) {
   const step = prefs?.unitSystem === "imperial" ? 5 / 2.204_622_621_8 : 2.5;
   return {
     ...head,
+    supersets: [],
     exercises: session.blocks.map((b) => {
       const max = b.percent === null ? null : bests[b.exerciseId]?.e1rm;
       const weightKg = max ? Math.round(Math.round((max * b.percent!) / step) * step * 1000) / 1000 : null;
@@ -462,6 +462,7 @@ export async function readWorkout(tx: Tx | typeof db, userId: string, id: string
       startedAt: workout.startedAt,
       endedAt: workout.endedAt,
       activeKcal: workout.activeKcal,
+      supersets: workout.supersets,
       updatedAt: workout.updatedAt,
     })
     .from(workout)
@@ -537,6 +538,7 @@ export async function readWorkout(tx: Tx | typeof db, userId: string, id: string
 
   return {
     ...head,
+    supersets: liveSupersets(head.supersets, exercises),
     /** Active kcal, entered or estimated; null while in progress or with no weight logged. */
     burned: burned ?? { kcal: null, estimated: true },
     exercises: exercises.map((e) => ({
@@ -642,7 +644,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
       }
       const content = programSessionId
         ? await fromProgramSession(tx, userId, programSessionId)
-        : { ...(templateId ? await fromTemplate(tx, userId, templateId) : { name: "Workout", exercises: [] }), notes: null, templateId: templateId ?? null };
+        : { ...(templateId ? await fromTemplate(tx, userId, templateId) : { name: "Workout", supersets: [], exercises: [] }), notes: null, templateId: templateId ?? null };
       const [created] = await tx
         .insert(workout)
         .values({
@@ -653,6 +655,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
           programSessionId: programSessionId ?? null,
           name: name ?? content.name,
           notes: content.notes,
+          supersets: content.supersets,
           startedAt: head.startedAt ?? new Date(),
         })
         .onConflictDoNothing()
@@ -672,6 +675,7 @@ export const workoutRoutes = new Hono<AuthEnv>()
     const { id } = c.req.valid("param");
     const { exercises, updatedAt, ...head } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
+      checkSupersets(head.supersets, exercises);
       if (updatedAt) {
         const [now] = await tx.select({ updatedAt: workout.updatedAt }).from(workout).where(ownedBy(userId, id)).for("update");
         if (now && now.updatedAt.getTime() !== updatedAt.getTime()) throw new ApiError(409, "changed_since");

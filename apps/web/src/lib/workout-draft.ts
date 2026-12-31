@@ -1,8 +1,8 @@
 import type { InferRequestType } from "hono/client";
-import type { IntervalPlan } from "@/components/interval-timer";
 import type { api } from "@/lib/api";
 import { carriesLoad } from "@/lib/energy";
 import type { setTypeLabels, trackingTypeLabels } from "@/lib/labels";
+import { type IntervalPlan, supersetGroups } from "@/lib/intervals";
 import { mergeRows, pick } from "@/lib/merge";
 import { formatDistance, formatDuration, formatWeight, parseDuration, toKg, toMetres, type UnitSystem } from "@/lib/units";
 import type { WorkoutDetail } from "@/lib/workouts";
@@ -40,7 +40,13 @@ export type DraftExercise = {
   sets: DraftSet[];
 };
 
-export type Draft = { name: string; notes: string | null; exercises: DraftExercise[] };
+export type Draft = {
+  name: string;
+  notes: string | null;
+  /** Interval timers for supersets, set in the template. */
+  supersets: { supersetGroup: number; intervals: IntervalPlan }[];
+  exercises: DraftExercise[];
+};
 
 const FIELDS: Record<TrackingType, Field[]> = {
   weight_reps: ["weight", "reps"],
@@ -103,6 +109,7 @@ export function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
   return {
     name: w.name,
     notes: w.notes,
+    supersets: w.supersets,
     exercises: w.exercises.map((e) => ({
       id: e.id,
       exerciseId: e.exerciseId,
@@ -126,10 +133,12 @@ export function toDraft(w: WorkoutDetail, unit: UnitSystem): Draft {
 
 /** Request body from the form. Fields that do not parse are sent empty. */
 export function toBody(d: Draft, unit: UnitSystem): Body {
+  const groups = supersetGroups(d.exercises);
   const value = (f: Field, s: DraftSet) => parseField(f, s[f], unit) ?? null;
   return {
     name: d.name.trim() || "Workout",
     notes: d.notes?.trim() || null,
+    supersets: d.supersets.filter((s) => groups.has(s.supersetGroup)),
     exercises: d.exercises.map((e) => ({
       id: e.id,
       exerciseId: e.exerciseId,
@@ -155,6 +164,7 @@ export function toBody(d: Draft, unit: UnitSystem): Body {
 export const mergeDraft = (base: Draft, mine: Draft, theirs: Draft): Draft => ({
   name: pick(base.name, mine.name, theirs.name),
   notes: pick(base.notes, mine.notes, theirs.notes),
+  supersets: pick(base.supersets, mine.supersets, theirs.supersets),
   exercises: mergeRows(base.exercises, mine.exercises, theirs.exercises, (b, m, t) => ({
     ...pick({ ...b, sets: [] }, { ...m, sets: [] }, { ...t, sets: [] }),
     sets: mergeRows(b.sets, m.sets, t.sets, pick),
