@@ -5,7 +5,7 @@ import { Icon } from "@/components/icons";
 import { useRememberedOpen } from "@/lib/collapsed";
 import { formatGrams, formatKcal } from "@/lib/food";
 import { MACROS, macroLabels } from "@/lib/nutrition";
-import { useProfile } from "@/lib/profile";
+import { useFoodUnit } from "@/lib/profile";
 import { sourceLink } from "@/lib/recipe-source";
 import { amountOf, FREEZER_RATINGS, type Recipe, RECIPES_PATH } from "@/lib/recipes";
 
@@ -13,7 +13,7 @@ const card = "divide-y divide-line rounded-xl border border-line bg-surface";
 
 /** A recipe to read: what a serving holds, its ingredients and steps. Editing and cooking are a tap away. */
 export function RecipeView({ recipe }: { recipe: Recipe }) {
-  const imperial = useProfile().data?.unitSystem === "imperial";
+  const unit = useFoodUnit();
   const [stepsOpen, toggleSteps] = useRememberedOpen("1stplate:recipe-steps-open");
   const perServing = recipe.servingMassKg / 0.1;
   const path = `${RECIPES_PATH}/${recipe.id}`;
@@ -50,7 +50,7 @@ export function RecipeView({ recipe }: { recipe: Recipe }) {
           {recipe.ingredients.map((i) => (
             <li key={i.id} className="flex flex-col gap-0.5 px-4 py-3">
               <span className="text-sm font-medium">{i.food.name}</span>
-              <span className="font-mono text-xs text-muted">{amountOf(i, imperial)}</span>
+              <span className="font-mono text-xs text-muted">{amountOf(i, unit)}</span>
             </li>
           ))}
         </ul>

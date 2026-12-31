@@ -60,6 +60,16 @@ export const parseDuration = (text: string) => {
 /** Times offered beside a time field; typing anything else still works. */
 export const DURATION_SUGGESTIONS = [15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 600, 900, 1200, 1800, 2700, 3600];
 
+/** Unit for weighing food, its own setting beside the unit system. */
+export type FoodUnit = "g" | "oz";
+
+const foodUnitKg = (u: FoodUnit) => (u === "oz" ? 0.028_349_523_125 : 0.001);
+
+/** Kilograms from a food weight in grams or ounces. */
+export const foodToKg = (value: number, u: FoodUnit) => value * foodUnitKg(u);
+/** A food weight in grams or ounces, as a bare number. */
+export const formatFood = (kg: number, u: FoodUnit, places = 1) => trim(kg / foodUnitKg(u), places);
+
 const M_PER_IN = 0.0254;
 
 /** Tape measurements: centimetres or inches. */

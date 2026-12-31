@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { api, ok } from "@/lib/api";
-import { entryAmount, formatGrams } from "@/lib/food";
+import { entryAmount, foodWeight } from "@/lib/food";
+import type { FoodUnit } from "@/lib/units";
 
 export type RecipeSummary = InferResponseType<typeof api.recipes.$get, 200>[number];
 export type Recipe = InferResponseType<(typeof api.recipes)[":id"]["$get"], 200>;
@@ -11,14 +12,12 @@ export type RecipeBody = InferRequestType<(typeof api.recipes)[":id"]["$put"]>["
 /** What each freezer rating means, from 1 to 5. */
 export const FREEZER_RATINGS = ["Freezes badly", "Freezes poorly", "Freezes OK", "Freezes well", "Freezes very well"];
 
-const OZ_KG = 0.028349523125;
-
 /** An ingredient's amount, scaled: "2 × cup · 240 g". */
-export function amountOf(i: Recipe["ingredients"][number], imperial: boolean, factor = 1) {
+export function amountOf(i: Recipe["ingredients"][number], unit: FoodUnit, factor = 1) {
   const massKg = i.massKg * factor;
-  const mass = imperial ? `${Number((massKg / OZ_KG).toFixed(1))} oz` : `${formatGrams(massKg)} g`;
+  const mass = foodWeight(massKg, unit);
   if (!i.servingName || i.quantity === null) return mass;
-  const count = entryAmount({ servingName: i.servingName, quantity: i.quantity * factor, massKg });
+  const count = entryAmount({ servingName: i.servingName, quantity: i.quantity * factor, massKg }, unit);
   return i.food.massUnknown ? count : `${count} · ${mass}`;
 }
 

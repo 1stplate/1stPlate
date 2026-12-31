@@ -145,13 +145,13 @@ export function coachTools(call: Call): CoachTool[] {
     },
   );
 
-  tool("get_profile", { title: "Profile", description: "Units, time zone, height, birth date, sex, weekly check-in day and hidden dashboard widgets.", annotations: READ }, async () =>
+  tool("get_profile", { title: "Profile", description: "Units, food weight unit, time zone, height, birth date, sex, weekly check-in day and hidden dashboard widgets.", annotations: READ }, async () =>
     text(await call("GET", "/profile")),
   );
 
   tool(
     "update_profile",
-    { title: "Update profile", description: "Change height (m), birth date, sex, units, time zone or which dashboard widgets are hidden.", inputSchema: profileInput.patch, annotations: WRITE },
+    { title: "Update profile", description: "Change height (m), birth date, sex, units, food weight unit (g or oz), time zone or which dashboard widgets are hidden.", inputSchema: profileInput.patch, annotations: WRITE },
     async (args) => text(await call("PATCH", "/profile", args)),
   );
 

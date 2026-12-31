@@ -2,6 +2,8 @@ import { boolean, date, integer, numeric, pgEnum, pgTable, text, timestamp } fro
 import { user } from "./auth.ts";
 
 export const unitSystem = pgEnum("unit_system", ["metric", "imperial"]);
+/** Unit for weighing food, whatever the unit system. */
+export const foodUnit = pgEnum("food_unit", ["g", "oz"]);
 /** Colour finish for the UI. Light or dark follows the device; this picks the palette. */
 export const theme = pgEnum("theme", ["steel", "graphite", "patina", "notebook", "glass"]);
 /** What sits behind the Glass finish. */
@@ -15,6 +17,7 @@ export const profile = pgTable("profile", {
     .primaryKey()
     .references(() => user.id, { onDelete: "cascade" }),
   unitSystem: unitSystem().notNull().default("metric"),
+  foodUnit: foodUnit().notNull().default("g"),
   /** IANA zone, e.g. "Australia/Perth". Decides which calendar day a record belongs to. */
   timezone: text().notNull().default("UTC"),
   theme: theme().notNull().default("steel"),

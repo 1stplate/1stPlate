@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import type { InferRequestType, InferResponseType } from "hono/client";
 import { useEffect, useState } from "react";
 import { api, ok } from "@/lib/api";
+import { type FoodUnit, formatFood } from "@/lib/units";
 
 export type Food = InferResponseType<typeof api.foods.$get, 200>[number];
 export type FoodBody = InferRequestType<(typeof api.foods)[":id"]["$put"]>["json"];
@@ -25,6 +26,9 @@ export function formatGrams(kg: number | null) {
   return g < 10 ? String(Math.round(g * 10) / 10) : String(Math.round(g));
 }
 
+/** A food's weight in the user's unit: "150 g" or "5.3 oz". */
+export const foodWeight = (kg: number, unit: FoodUnit) => (unit === "oz" ? `${formatFood(kg, unit)} oz` : `${formatGrams(kg)} g`);
+
 /** "1 Tbsp (17 g)", or just "180 g" when the name already says the grams, or just "1 can" when the weight isn't known. */
 export const servingLabel = (s: { name: string; massKg: number }, massUnknown = false) =>
   massUnknown || /\d\s*g\b|gram/i.test(s.name) ? s.name : `${s.name} (${formatGrams(s.massKg)} g)`;
@@ -35,10 +39,10 @@ export function foodNote(f: { brand: string | null; massUnknown: boolean; servin
   return [f.brand, s ? servingLabel(s, f.massUnknown) : null].filter(Boolean).join(" · ");
 }
 
-/** "2 × 1 cup" or "150 g": how much an entry was. */
-export function entryAmount(e: Pick<Entry, "servingName" | "quantity" | "massKg">) {
+/** "2 × 1 cup", "150 g" or "5.3 oz": how much an entry was. */
+export function entryAmount(e: Pick<Entry, "servingName" | "quantity" | "massKg">, unit: FoodUnit) {
   if (e.servingName && e.quantity !== null) return `${e.quantity === 1 ? "" : `${Number(e.quantity.toFixed(2))} × `}${e.servingName}`;
-  if (e.massKg !== null) return `${formatGrams(e.massKg)} g`;
+  if (e.massKg !== null) return foodWeight(e.massKg, unit);
   return "Quick add";
 }
 

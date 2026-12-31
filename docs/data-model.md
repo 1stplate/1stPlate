@@ -5,7 +5,7 @@ Source of truth: `packages/db/src/schema`. This file explains the shape.
 ## Accounts
 
 `user`, `session`, `account`, `verification` are owned by Better Auth.
-`profile` holds per-user preferences (unit system, time zone, colour finish)
+`profile` holds per-user preferences (unit system, food weight unit, time zone, colour finish)
 and slow-changing body facts (height, date of birth, sex). Body weight and
 body fat are measurements, not profile fields, so they keep a history.
 

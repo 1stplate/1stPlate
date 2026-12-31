@@ -160,7 +160,7 @@ function LogFood({ food, onAdded, onEdit, onBack }: { food: Food; onAdded: () =>
           ))}
         </Select>
       </Field>
-      <AmountForm food={food} mealId={mealId} day={dayKey(new Date(), profile.timezone)} unit={profile.unitSystem} onAdded={onAdded} onEdit={onEdit} onBack={onBack} />
+      <AmountForm food={food} mealId={mealId} day={dayKey(new Date(), profile.timezone)} unit={profile.foodUnit} onAdded={onAdded} onEdit={onEdit} onBack={onBack} />
     </section>
   );
 }

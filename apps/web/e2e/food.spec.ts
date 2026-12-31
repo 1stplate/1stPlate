@@ -228,3 +228,25 @@ test("dropping a recipe doesn't scroll the page", async ({ page }) => {
   await expect(rows.nth(1)).toContainText("Recipe 11");
   expect(await page.evaluate(() => window.scrollY)).toBe(40);
 });
+
+test("food weights stay in grams with imperial units, and switch to ounces on their own", async ({ page }) => {
+  await page.request.patch("/api/v1/profile", { data: { unitSystem: "imperial" } });
+  const food = await (await page.request.post("/api/v1/foods", { data: { name: "My oats", energyKcal: 380, proteinKg: 0.013, carbsKg: 0.06, fatKg: 0.007 } })).json();
+  await page.request.post("/api/v1/recipes", { data: { name: "Porridge", servings: 1, ingredients: [{ foodId: food.id, massKg: 0.1 }] } });
+  const ingredients = page.getByRole("region", { name: "Ingredients" });
+  const open = async () => {
+    await page.goto("/nutrition/recipes");
+    await page.getByRole("link", { name: /Porridge/ }).click();
+  };
+  await open();
+  await expect(ingredients).toContainText("100 g");
+
+  await page.goto("/profile");
+  const units = page.locator("section").filter({ has: page.getByRole("heading", { name: "Units and time zone" }) }).last();
+  await units.getByRole("button", { name: "Edit" }).click();
+  await units.getByRole("combobox", { name: "Food weights" }).selectOption("oz");
+  await units.getByRole("button", { name: "Save" }).click();
+  await expect(units).toContainText("Ounces");
+  await open();
+  await expect(ingredients).toContainText("3.5 oz");
+});
