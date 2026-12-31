@@ -494,7 +494,7 @@ function EditorForm({ template, unit: currentUnit, folderId }: { template?: Temp
           {save.isPending ? "Saving…" : template ? (!dirty && save.isSuccess ? "Saved" : "Save") : "Create template"}
         </Button>
         <Button type="button" variant={confirmingCancel ? "danger" : "secondary"} onClick={cancel}>
-          {confirmingCancel ? "Discard" : "Cancel"}
+          {confirmingCancel ? "Discard" : dirty ? "Cancel" : "Close"}
         </Button>
         {template && (
           <span className="ml-auto flex flex-wrap justify-end gap-2">
