@@ -7,7 +7,8 @@
  * with recent ones counting more: a point's weight halves every
  * `HALF_LIFE_DAYS`. A line through many points shrugs off one odd weigh-in in
  * a way that "latest minus first" does not. The projected date is where that
- * line meets the target.
+ * line meets the target. Only observations since the goal was set count, so a
+ * new goal starts fresh (see `trendSince`).
  *
  * A goal can also carry a plan: the weekly change the person means to make
  * (see `lib/pace.ts`). With a plan there is a date from day one, read from the
@@ -28,6 +29,13 @@ const MAX_DAYS = 3 * 365;
 /** How much data before the trend outweighs the plan entirely. */
 const TRUST_DAYS = 28;
 const TRUST_POINTS = 7;
+
+/**
+ * From when observations count for a goal set at `startedAt`: the day before,
+ * so that morning's weigh-in is included, but never beyond the window.
+ */
+export const trendSince = (startedAt: Date, now: Date) =>
+  new Date(Math.max(startedAt.getTime() - DAY, now.getTime() - WINDOW_DAYS * DAY));
 
 export type TrendPoint = { at: Date; value: number };
 

@@ -21,3 +21,17 @@ test("goals: an abandoned goal stays listed, can't be edited, and frees its metr
 
   assert.equal((await (await signUp()).call("POST", `/goals/${second.body.id}/abandon`)).status, 404, "someone else's goal");
 });
+
+test("goals: a new goal isn't judged on what was logged before it", async () => {
+  const me = await signUp();
+  for (const days of [28, 21, 14, 7, 0]) {
+    const recordedAt = new Date(Date.now() - days * 86_400_000 - 60_000).toISOString();
+    const logged = await me.call("POST", "/measurements", { metric: "body_mass", value: 90 - days * 0.1, recordedAt });
+    assert.equal(logged.status, 201, JSON.stringify(logged.body));
+  }
+  const goal = await me.call("POST", "/goals", { kind: "measurement", metric: "body_mass", target: 80, pace: 0.005 });
+  assert.equal(goal.status, 201, JSON.stringify(goal.body));
+  assert.equal(goal.body.start, 90);
+  assert.equal(goal.body.status, null);
+  assert.equal(goal.body.projection.trendPerWeek, null, "projected from the plan alone");
+});

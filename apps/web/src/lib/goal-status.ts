@@ -32,11 +32,10 @@ export function goalStatus(g: StatusInput): { status: GoalStatus | null; note: S
   if (g.abandonedAt) return { status: "abandoned", note: null };
   if (g.achieved) return { status: "achieved", note: null };
   const p = g.projection;
-  if (!p) return { status: null, note: null };
+  // Until there is a trend, the projection comes from the plan alone: nothing to compare.
+  if (!p || p.trendPerWeek === null) return { status: null, note: null };
   if (p.trend === "away" || p.trend === "flat") return { status: "at_risk", note: p.trend };
   if (g.plan) {
-    // Until there is a trend, the projection comes from the plan alone: nothing to compare.
-    if (p.trendPerWeek === null) return { status: null, note: null };
     const ratio = p.trendPerWeek / g.plan.perWeek;
     if (ratio < 1 - SLACK) return { status: "off_track", note: "behind" };
     return { status: "on_track", note: ratio > 1 + SLACK ? "ahead" : null };

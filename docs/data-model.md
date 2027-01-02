@@ -316,10 +316,11 @@ the target date) or `on_track`; null with too little logged. The rules are in
 `apps/web/src/lib/goal-status.ts`.
 
 The API also returns a `projection` for each open goal: the date the recent
-trend reaches the target. It fits a straight line to the last 90 days of
-observations (measurements, or each workout's best set for a lift goal),
-weighting recent ones more (a point's weight halves every 30 days), and reads
-off where the line meets the target. It needs at least three observations
+trend reaches the target. It fits a straight line to the observations since
+the day before the goal was set, at most the last 90 days (measurements, or
+each workout's best set for a lift goal), weighting recent ones more (a
+point's weight halves every 30 days), and reads off where the line meets the
+target. It needs at least three observations
 spread over a week; otherwise it is null. A trend heading the wrong way, or
 one too slow to arrive within three years, gives `away` or `flat` and no
 date. The maths is in `apps/web/src/lib/projection.ts`.

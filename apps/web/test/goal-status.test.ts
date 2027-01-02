@@ -23,6 +23,7 @@ test("goal status: against a plan, behind by more than 15% is off track", () => 
   assert.equal(status({ plan, projection: toward(-0.8) }), "off_track");
   assert.deepEqual(goalStatus({ ...base, plan, projection: toward(-1.5) }), { status: "on_track", note: "ahead" });
   assert.equal(status({ plan, projection: toward(null) }), null, "no trend yet");
+  assert.equal(status({ plan, projection: { trend: "flat", trendPerWeek: null, projectedAt: null } }), null, "a slow plan is not a lack of progress");
 });
 
 test("goal status: against a date, more than a week late is off track", () => {

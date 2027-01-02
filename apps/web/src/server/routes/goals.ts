@@ -6,7 +6,7 @@ import { z } from "zod";
 import { BLOOD_PREFIX, isBloodMetric, type MarkerInfo } from "@/lib/blood";
 import { GOAL_METRICS, inRange, type Metric } from "@/lib/metrics";
 import { isPaceMetric, MAX_PACE, planFor } from "@/lib/pace";
-import { projectGoal, WINDOW_DAYS } from "@/lib/projection";
+import { projectGoal, trendSince } from "@/lib/projection";
 import { RECORD_KINDS, type RecordKind } from "@/lib/records";
 import { db } from "../db";
 import { type AuthEnv, requireUser } from "./_auth";
@@ -129,8 +129,8 @@ function measurementsSince(userId: string, metric: string, since: Date) {
 }
 
 /**
- * Goals with their progress, abandoned ones included. `projection` is when the recent trend
- * reaches the target (see `lib/projection.ts`); null once the goal is reached
+ * Goals with their progress, abandoned ones included. `projection` is when the trend since
+ * the goal was set reaches the target (see `lib/projection.ts`); null once the goal is reached
  * or while too little is logged to call a trend. `plan` is the weekly change
  * the user means to make on a weight or body-fat goal, from its chosen pace or
  * its target date (see `lib/pace.ts`); the projection leans on it until the
@@ -157,7 +157,6 @@ async function loadGoals(userId: string, onlyId?: string) {
   const liftIds = rows.flatMap((r) => (r.goal.exerciseId ? [r.goal.exerciseId] : []));
   const bestsNow = await bestsBefore(db, userId, liftIds, null, null);
   const now = new Date();
-  const since = new Date(now.getTime() - WINDOW_DAYS * 86_400_000);
 
   return Promise.all(
     rows.map(async ({ goal: g, exercise: ex }) => {
@@ -180,6 +179,7 @@ async function loadGoals(userId: string, onlyId?: string) {
       const direction = down ? ("down" as const) : ("up" as const);
       const metric = g.metric as Metric | null;
       const live = !g.abandonedAt && !achieved;
+      const since = trendSince(g.startedAt, now);
       const plan =
         isPaceMetric(metric) && current !== null && live
           ? planFor({ ...g, metric, start, current, direction })
